@@ -2,6 +2,8 @@ import { resolve } from "node:path"
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({
+  css: { postcss: { plugins: [] } },
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: { "@": resolve(__dirname, "./src") },
   },

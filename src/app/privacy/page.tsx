@@ -134,6 +134,23 @@ export default function PrivacyPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Bio page</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>
+            Short links opened from the bio page use the same aggregated,
+            cookie-free click counting as other redirects. Direct links are
+            outside this counting.
+          </p>
+          <p>
+            Bio page images are served through the Next.js image proxy
+            (next/image), so your browser loads them from this site.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Geolocation</CardTitle>
         </CardHeader>
         <CardContent>

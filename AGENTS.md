@@ -14,9 +14,9 @@ documentation.
   React 19, and Turbopack.
 - PostgreSQL through `pg` and raw SQL; there is no ORM or external migration
   tool.
-- `next-auth` v4 with Google OAuth, `@ts-rest/*` for the API contract/handler,
-  Zod for validation, TanStack Query for dashboard fetching, and
-  Tailwind CSS 4 + shadcn/Radix UI.
+- `openid-client` v6 + `iron-session` v9 for OIDC PKCE authentication,
+  `@ts-rest/*` for the API contract/handler, Zod for validation, TanStack Query
+  for dashboard fetching, and Tailwind CSS 4 + shadcn/Radix UI.
 - pnpm is required: the pinned package manager is `pnpm@10.18.1`; keep
   `pnpm-lock.yaml` in sync with dependency changes.
 
@@ -40,18 +40,24 @@ There is no dedicated unit/integration test script or test directory. CI runs
 
 ```
 src/app/                         Next routes and root layout
-  [shortCode]/page.tsx            lookup, click count, redirect
+  [shortCode]/route.ts            cached lookup, 307 redirect, click count after response
   admin/page.tsx                  session-gated dashboard page
-  api/[...ts-rest]/route.ts       REST implementation, base path /api
-  api/auth/[...nextauth]/route.ts NextAuth handlers
+  api/[...ts-rest]/route.ts       authenticated REST implementation, base path /api
+  auth/login/route.ts             OIDC PKCE S256 login redirect
+  auth/openiddict/route.ts        OIDC callback (also aliased at /auth/callback)
+  auth/logout/route.ts            session logout
+  session/route.ts                current session inspection endpoint
   api/route.tsx                   Scalar API reference at /api
   openapi.json/route.ts           generated-at-request OpenAPI document
 src/lib/
   contract.ts                     ts-rest route/request/response source of truth
   validations.ts, schemas.ts      Zod input and database/API shapes
   url-service.ts                  URL business logic and SQL operations
-  db.ts                           Pool, schema initialization, startup migrations
-  auth.ts                         Google provider and email allow-list
+  db.ts                           Pool and ensureDatabaseInitialized()
+  db-schema.ts                    idempotent bootstrap SQL (whole schema)
+  url-cache.ts                    redirect Data Cache and per-code invalidation
+  auth.ts                         OIDC client, iron-session, and role/permission mapping
+  api-auth.ts                     REST API session/role authorization helper
   qr-config.ts                    QR option source of truth
 src/components/                  dashboard and feature components
 src/components/ui/               shadcn-style primitive components
@@ -84,30 +90,41 @@ in `url_aliases`; tags live in `url_tags`. `url_aliases.url_id` and
 from `DATABASE_URL`) and otherwise uses `DB_HOST`, `DB_PORT`, `DB_USER`,
 `DB_PASS`, and `DB_NAME`.
 
-On module initialization—unless `SKIP_ENV_VALIDATION` is set—it asynchronously
-creates the `urls` and `url_aliases` tables/indexes, then runs idempotent SQL
-(`ALTER TABLE ... IF NOT EXISTS`, `CREATE TABLE ... IF NOT EXISTS`) to add
-`is_starred`, preserve the older nullable `urls.tag` column, create `url_tags`,
-and copy existing `urls.tag` values into it. There is no migration history,
-transaction wrapper, or migration command. Put compatible, idempotent schema
-changes in `initDatabase()`/`migrateDatabase()` and preserve the ordering.
+The whole schema is one idempotent script, `DATABASE_BOOTSTRAP_SQL` in
+`src/lib/db-schema.ts` (`CREATE ... IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN
+IF NOT EXISTS`, the legacy `urls.tag` backfill and the analytics tables). There
+is no migration history. Put compatible, idempotent changes there and preserve
+the ordering of dependent tables.
 
-`SKIP_ENV_VALIDATION` suppresses that startup initialization as well as env
+`pnpm db:migrate` applies it. On Vercel, `pnpm vercel-build` runs it after a
+successful production build; preview builds never migrate, so a preview
+database must be migrated by hand. Outside Vercel, `src/instrumentation.ts`
+runs it once at startup. Code must not query new tables during `next build`.
+
+`SKIP_ENV_VALIDATION` suppresses startup initialization as well as env
 validation, so it is suitable for builds but not a substitute for a configured
-runtime database.
+runtime database. Tests run against PGlite via `src/lib/test-postgres.ts`.
 
 ## Authentication and authorization
 
-NextAuth is configured only with Google in `src/lib/auth.ts`. Sign-in succeeds
-only when Google reports the one hard-coded `ALLOWED_EMAIL` in that file.
-`/admin` calls `getServerSession(authOptions)` and sends unauthenticated users
-to `/api/auth/signin?callbackUrl=/admin`.
+Authentication uses OpenID Connect (`openid-client` v6 with PKCE `S256`) and
+encrypted HTTP-only cookies (`iron-session` v9, `vigab_cc_session`, default TTL
+1 day via `SESSION_TTL_DAYS`) in `src/lib/auth.ts`. Both public PKCE clients
+(`OIDC_CLIENT_SECRET` omitted) and confidential PKCE clients
+(`OIDC_CLIENT_SECRET` set) are supported.
 
-Important: the ts-rest handlers and server actions contain no session/role
-checks. Therefore the application code itself does **not** protect `/api/urls`,
-`/api/tags`, or mutations there. The OpenAPI document declares Cloudflare Access
-header schemes, but the handlers do not validate those headers. Do not assume
-API authorization exists unless it is implemented here or enforced externally.
+Role mapping from `ROLES_CLAIM` (default `groups`) supports `admin`, `urls`,
+`bio`, and `viewer` via `ROLE_ADMIN`, `ROLE_URLS`, `ROLE_BIO`, and
+`ROLE_VIEWER`. `ALLOWED_EMAILS` (comma-separated, case-insensitive) restricts
+which accounts can receive any role; without `ROLE_*` variables those accounts
+receive `admin`. With neither configured, signed-in users receive no role
+(fail closed). Roles are stored in the session at sign-in, so the session TTL
+bounds how long a role revoked in the IdP keeps working.
+
+In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
+`/api/*` handlers in `src/app/api/[...ts-rest]/route.ts` fail closed if OIDC or
+`SESSION_SECRET` is missing. For local development without an IdP, set
+`ALLOW_ANONYMOUS_LOCAL_ADMIN=true` with `NODE_ENV=development`.
 
 ## Routing, domains, aliases, clicks, and QR codes
 
@@ -126,7 +143,9 @@ API authorization exists unless it is implemented here or enforced externally.
   codes are eight-character `nanoid`s. Aliases use the same validation and are
   checked against both primary codes and other aliases. Database unique
   constraints remain the final guard; generated-code collisions are not
-  retried by the service.
+  retried by the service. The codes `admin`, `api`, `auth`, `session` and
+  `_next` are reserved for new codes, aliases and renames because static
+  routes shadow them.
 - Updating/deleting a URL targets a **primary** `short_code`; resolving an alias
   first and then calling these methods will not update/delete by alias. Alias
   tag endpoints resolve aliases to the owning URL first.
@@ -144,13 +163,23 @@ Use `.env.local` locally; it is ignored. `.env.example` documents only a subset
 of database/port variables and must not be treated as a complete runnable
 configuration. `src/env.ts` verifies the actual names and defaults:
 
-- Required: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXTAUTH_SECRET`.
+- Required for dashboard/API access (unless `NODE_ENV=development` +
+  `ALLOW_ANONYMOUS_LOCAL_ADMIN=true`): `OIDC_URL`, `OIDC_CLIENT_ID`,
+  `SESSION_SECRET` (min 32 chars). The `env.ts` schema keeps them optional so
+  `next build` and public redirects work without them; `/admin`, `/api`, and
+  Server Actions fail closed at runtime when any is missing.
+- Optional OIDC / session: `OIDC_CLIENT_SECRET`, `OIDC_SCOPE` (default
+  `openid profile email`), `OIDC_REDIRECT_URI`, `SESSION_TTL_DAYS` (default
+  `1`), `ROLES_CLAIM` (default `groups`), `ROLE_ADMIN`, `ROLE_URLS`,
+  `ROLE_BIO`, `ROLE_VIEWER`.
+- Access policy (at least one required to sign in): `ALLOWED_EMAILS`,
+  `ROLE_*`.
 - Domain/port: `DOMAIN` (default `vigab.cc`), `PORT` (default `6111`),
-  `NODE_ENV` (`development` or `production`), optional `NEXTAUTH_URL`.
+  `NODE_ENV` (`development` or `production`).
 - Database: `DB_URL` or `DATABASE_URL`; alternatively the optional component
   variables above (`DB_PORT` defaults to `5432`).
-- Optional, currently declared but not used by the auth provider: `GITHUB_ID`
-  and `GITHUB_SECRET`.
+- Analytics / geo: `ANALYTICS_HASH_SECRET` (falls back to `SESSION_SECRET`),
+  `GEO_COUNTRY_HEADER`.
 
 Never commit `.env`, `.env.local`, credentials, OAuth secrets, or database URLs.
 

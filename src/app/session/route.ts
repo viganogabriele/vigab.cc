@@ -1,0 +1,21 @@
+import { getAuthContext, isOIDCConfigured } from "@/lib/auth"
+
+export async function GET() {
+  try {
+    const ctx = await getAuthContext()
+    if (!ctx.authenticated) {
+      return Response.json({
+        isLoggedIn: false,
+        configured: isOIDCConfigured(),
+      })
+    }
+    return Response.json({
+      isLoggedIn: true,
+      userInfo: ctx.userInfo,
+      role: ctx.role,
+      roles: ctx.roles,
+    })
+  } catch {
+    return Response.json({ error: "Failed to read session" }, { status: 500 })
+  }
+}

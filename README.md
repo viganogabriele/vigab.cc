@@ -6,8 +6,8 @@
 `vigab.cc` turns long URLs into short, memorable links and provides the tools to
 manage them over time. It is intentionally small in scope, but built as a
 production-minded full-stack application: typed API contracts, runtime
-validation, PostgreSQL persistence, Google authentication, and generated API
-documentation all live in one codebase.
+validation, PostgreSQL persistence, OpenID Connect authentication, and generated
+API documentation all live in one codebase.
 
 ## Highlights
 
@@ -34,7 +34,7 @@ That makes the codebase easy to inspect, change, and operate.
 | Front end | Next.js 15, React 19, TypeScript | A modern, typed full-stack application with App Router. |
 | API | ts-rest + Zod | One contract for request validation, responses, and OpenAPI output. |
 | Data | PostgreSQL + `pg` | Direct SQL and a transparent schema—no ORM or migration framework required. |
-| Auth | NextAuth + Google OAuth | A simple, familiar sign-in flow for the private dashboard. |
+| Auth | OpenID Connect (`openid-client` + `iron-session`) | Standards-based PKCE sign-in (Pocket ID / OpenIddict) with encrypted session cookies and role mapping. |
 | UI | Tailwind CSS, shadcn/ui, TanStack Query | Accessible primitives and responsive, cache-aware client interactions. |
 | Analytics | Server-side, aggregated events | Useful link insights without cookie-based tracking. |
 
@@ -57,7 +57,7 @@ Browser dashboard ──► Next.js routes / ts-rest handler ──► UrlServic
         │                         │                              │
         └── TanStack Query        └── OpenAPI + Scalar docs      └── URLs, aliases, tags, analytics
 
-Short-link request ──► /[shortCode] ──► resolve code or alias ──► count click ──► redirect
+Short-link request ──► /[shortCode] ──► resolve code or alias ──► 307 redirect ──► count click after response
 ```
 
 `src/lib/contract.ts` is the API source of truth. `UrlService` owns database
@@ -71,7 +71,7 @@ and compatible schema updates run on application startup.
 - Node.js 24+
 - pnpm 10+
 - PostgreSQL
-- A Google OAuth application for dashboard sign-in
+- An OpenID Connect provider (such as [Pocket ID](https://pocket-id.org)) for dashboard sign-in
 
 ### Install and run
 
@@ -87,13 +87,15 @@ Create `.env.local`:
 NODE_ENV=development
 PORT=6111
 DOMAIN=localhost:6111
-NEXTAUTH_URL=http://localhost:6111
 
 DB_URL=postgresql://user:password@localhost:5432/vigab
 
-GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...
-NEXTAUTH_SECRET=replace-with-a-long-random-secret
+OIDC_URL=https://auth.vigab.cc
+OIDC_CLIENT_ID=...
+# Optional: omit for public PKCE clients, set for confidential clients
+OIDC_CLIENT_SECRET=...
+SESSION_SECRET=replace-with-at-least-32-random-characters
+SESSION_TTL_DAYS=1
 ANALYTICS_HASH_SECRET=replace-with-a-different-long-random-secret
 ```
 
@@ -113,12 +115,20 @@ setting `NEXT_PUBLIC_DOMAIN` by itself is not sufficient in this project.
 
 ### Authentication
 
-The `/admin` dashboard uses Google OAuth. The allowed email address is currently
-configured in `src/lib/auth.ts`; update it before deploying your own instance.
+The `/admin` dashboard, Server Actions, and `/api` routes authenticate via OpenID
+Connect (`openid-client` with PKCE `S256` and `iron-session` encrypted cookies).
+Callback URLs default to `https://<DOMAIN>/auth/openiddict` (or
+`http://localhost:6111/auth/openiddict` locally). Access is granted only by
+an explicit policy: `ALLOWED_EMAILS` (comma-separated; these accounts receive
+`admin` when no `ROLE_*` variables are set) and/or `ROLE_*` variables
+(`ROLE_ADMIN`, `ROLE_URLS`, `ROLE_BIO`, `ROLE_VIEWER` read from `ROLES_CLAIM`,
+default `groups`). With neither, signed-in users receive no role. Roles are
+resolved at sign-in, so a role removed in the IdP stops working when the
+session expires (`SESSION_TTL_DAYS`, default 1).
 
-For local dashboard work without OAuth, set both `NODE_ENV=development` and
+For local dashboard work without an IdP, set both `NODE_ENV=development` and
 `ALLOW_ANONYMOUS_LOCAL_ADMIN=true`. This development-only opt-in bypasses the
-admin session check; Google OAuth remains the production access path.
+session check locally and is strictly ignored in production.
 
 ## Commands
 
@@ -128,13 +138,27 @@ pnpm build               # Create a production build
 pnpm start               # Serve the production build
 pnpm check               # Run Biome checks
 pnpm check:fix           # Apply Biome fixes
-pnpm test                # Run Vitest tests
+pnpm test                # Run Vitest with embedded PostgreSQL (PGlite)
+pnpm db:migrate          # Initialize or upgrade the configured database
 pnpm docker:build        # Build the Docker image
 ```
 
 For CI builds that do not have runtime secrets available, use
 `SKIP_ENV_VALIDATION=true`. Do not use it in production: it also disables the
 startup database initialization.
+
+## Vercel deployment
+
+Use `pnpm vercel-build` for Vercel builds. It runs the idempotent database
+migration after a successful production build. Preview builds expect an
+initialized database and never run schema changes. To prepare a separate
+preview database, run `pnpm db:migrate` with its environment loaded.
+Docker and local development still initialize the database at startup.
+
+The redirect handler uses the Next.js Data Cache for successful lookups.
+Changes made through the app invalidate the affected codes. GET requests
+schedule counters and analytics after the response. HEAD requests return
+the same redirect without recording a visit.
 
 ## Docker
 
@@ -143,7 +167,7 @@ pnpm docker:build
 docker run --env-file .env.local -p 6111:6111 tmsu-cc
 ```
 
-Keep `DOMAIN`, `NEXTAUTH_URL`, the Google OAuth callback URL, and the public
+Keep `DOMAIN`, the OIDC callback URL (`/auth/openiddict`), and the public
 deployment URL aligned.
 
 ## Security and privacy notes
@@ -151,9 +175,9 @@ deployment URL aligned.
 - Analytics derives a daily visitor hash server-side and does not require
   cookies; configure `ANALYTICS_HASH_SECRET` for a dedicated stable secret.
 - Never commit `.env.local`, OAuth secrets, or database credentials.
-- The dashboard is authenticated, but API handlers do not currently enforce
-  session or role checks in application code. Protect `/api` at the edge or add
-  application-level authorization before exposing write endpoints publicly.
+- The dashboard, Server Actions, and `/api/*` endpoints enforce session and
+  role permissions (`urls:read` / `urls:write`) in application code and fail
+  closed in production if OIDC is not configured.
 
 ## Project lineage and credits
 

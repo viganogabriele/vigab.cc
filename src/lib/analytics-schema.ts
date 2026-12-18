@@ -6,9 +6,10 @@
  * All tables are AGGREGATE-ONLY: they hold no IP addresses, no User-Agent
  * strings, no referrers, and no per-user rows beyond a short-lived,
  * daily-rotating dedup hash. `alias_id` is a scope tag:
- *   -1 = the whole link, 0 = the primary short_code, >0 = a url_aliases.id.
- * It is a plain integer (not a FK) so the 0/-1 sentinels are allowed; rows are
- * still cleaned up because url_id cascades on URL deletion.
+ *   -2 = bio source, -1 = the whole link, 0 = the primary short_code,
+ *   >0 = a url_aliases.id.
+ * The integer column accepts scope sentinels. Rows are still cleaned up
+ * because url_id cascades on URL deletion.
  */
 export const ANALYTICS_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS click_analytics_buckets (

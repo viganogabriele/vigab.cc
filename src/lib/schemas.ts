@@ -1,4 +1,11 @@
 import { z } from "zod"
+import {
+  type bioBlockPatchSchema,
+  type bioBlockSchema,
+  bioIdSchema,
+  bioPageSchema,
+  makeBioBlockSchema,
+} from "./validations"
 
 export const URLRecord = z.object({
   id: z.coerce.number(),
@@ -57,9 +64,9 @@ export const AnalyticsCountryPoint = z.object({
 })
 
 export const AnalyticsScope = z.object({
-  // "link" (whole link), "primary" (short_code route), or an alias code
+  // "link" (whole link), "primary" (short_code route), "source:bio", or an alias code
   key: z.string(),
-  // -1 = link, 0 = primary short_code, >0 = url_aliases.id
+  // -2 = bio source, -1 = link, 0 = primary short_code, >0 = url_aliases.id
   aliasId: z.number().int(),
   label: z.string(),
   totalClicks: z.number().int().nonnegative(),
@@ -109,3 +116,25 @@ export const GetUrlsQueryParams = z.object({
 export type PaginatedUrlsResponse = z.infer<typeof PaginatedUrlsResponse>
 export type GetUrlsQueryParams = z.infer<typeof GetUrlsQueryParams>
 export type UrlsQueryParams = Partial<GetUrlsQueryParams>
+
+const bioMetadata = z.object({
+  id: bioIdSchema,
+  created_at: z.coerce.date(),
+  updated_at: z.coerce.date(),
+})
+export const BioPageRecord = bioPageSchema.extend({
+  ...bioMetadata.shape,
+  is_root: z.boolean(),
+})
+export const BioBlockRecord = makeBioBlockSchema({
+  ...bioMetadata.shape,
+  page_id: bioIdSchema,
+  position: z.number().int(),
+  short_code: z.string().nullable().optional(),
+})
+export type BioPage = z.infer<typeof BioPageRecord>
+export type BioBlock = z.infer<typeof BioBlockRecord>
+export type BioPageInput = z.input<typeof bioPageSchema>
+export type BioBlockInput = z.input<typeof bioBlockSchema>
+export type BioBlockPatch = z.input<typeof bioBlockPatchSchema>
+export type RootBioPage = { page: BioPage; blocks: BioBlock[] }

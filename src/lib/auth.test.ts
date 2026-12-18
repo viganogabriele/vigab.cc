@@ -1,0 +1,642 @@
+import { NextRequest } from "next/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { SessionData } from "./auth"
+
+const VALID_SECRET = "0123456789abcdef0123456789abcdef"
+
+// In-memory mock session backing `getIronSession` + `next/headers` cookies()
+let mockSessionStore: SessionData & { save: ReturnType<typeof vi.fn> }
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({})),
+}))
+
+vi.mock("iron-session", () => ({
+  getIronSession: vi.fn(async () => mockSessionStore),
+}))
+
+const discoveryMock = vi.fn()
+const randomPKCECodeVerifierMock = vi.fn(() => "pkce-verifier-123")
+const calculatePKCECodeChallengeMock = vi.fn<
+  (...args: unknown[]) => Promise<string>
+>(async () => "pkce-challenge-abc")
+const randomStateMock = vi.fn(() => "random-state-xyz")
+const buildAuthorizationUrlMock = vi.fn(
+  (_config: unknown, params: Record<string, string>) => {
+    const url = new URL("https://auth.vigab.cc/authorize")
+    for (const [k, v] of Object.entries(params)) {
+      url.searchParams.set(k, v)
+    }
+    return url
+  }
+)
+const authorizationCodeGrantMock = vi.fn()
+const fetchUserInfoMock = vi.fn()
+const allowInsecureRequestsMock = vi.fn()
+
+vi.mock("openid-client", () => ({
+  discovery: (...args: unknown[]) => discoveryMock(...args),
+  randomPKCECodeVerifier: () => randomPKCECodeVerifierMock(),
+  calculatePKCECodeChallenge: (...args: unknown[]) =>
+    calculatePKCECodeChallengeMock(...args),
+  randomState: () => randomStateMock(),
+  buildAuthorizationUrl: (config: unknown, params: Record<string, string>) =>
+    buildAuthorizationUrlMock(config, params),
+  authorizationCodeGrant: (...args: unknown[]) =>
+    authorizationCodeGrantMock(...args),
+  fetchUserInfo: (...args: unknown[]) => fetchUserInfoMock(...args),
+  allowInsecureRequests: allowInsecureRequestsMock,
+}))
+
+function resetMockSession(initial?: Partial<SessionData>) {
+  mockSessionStore = {
+    isLoggedIn: false,
+    codeVerifier: undefined,
+    state: undefined,
+    role: undefined,
+    roles: undefined,
+    userInfo: undefined,
+    ...initial,
+    save: vi.fn(async () => {}),
+  }
+}
+
+async function importWithEnv(vars: Record<string, string | undefined>) {
+  vi.resetModules()
+  const allKeys = [
+    "NODE_ENV",
+    "DOMAIN",
+    "ALLOW_ANONYMOUS_LOCAL_ADMIN",
+    "SESSION_SECRET",
+    "SESSION_TTL_DAYS",
+    "OIDC_URL",
+    "OIDC_CLIENT_ID",
+    "OIDC_CLIENT_SECRET",
+    "OIDC_SCOPE",
+    "OIDC_REDIRECT_URI",
+    "ALLOWED_EMAILS",
+    "ROLES_CLAIM",
+    "ROLE_ADMIN",
+    "ROLE_URLS",
+    "ROLE_BIO",
+    "ROLE_VIEWER",
+  ]
+  for (const key of allKeys) {
+    vi.stubEnv(key, "")
+  }
+  for (const [key, value] of Object.entries(vars)) {
+    vi.stubEnv(key, value ?? "")
+  }
+  return await import("./auth")
+}
+
+beforeEach(() => {
+  resetMockSession()
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe("resolveRoles & resolveRole", () => {
+  it("grants no role when neither ALLOWED_EMAILS nor ROLE_* is configured (fail closed)", async () => {
+    const auth = await importWithEnv({
+      NODE_ENV: "production",
+    })
+    expect(auth.isRoleMappingEnabled()).toBe(false)
+    expect(auth.isAccessPolicyConfigured()).toBe(false)
+    expect(auth.resolveRoles({ email: "anyone@example.com" })).toEqual([])
+    expect(auth.resolveRole({ groups: ["vigab-cc"] })).toBeNull()
+  })
+
+  it("grants admin only to ALLOWED_EMAILS (case-insensitive) when no ROLE_* mapping is configured", async () => {
+    const auth = await importWithEnv({
+      NODE_ENV: "production",
+      ALLOWED_EMAILS: "Owner@Example.com, second@example.com",
+    })
+    expect(auth.isAccessPolicyConfigured()).toBe(true)
+    expect(auth.resolveRoles({ email: "owner@example.com" })).toEqual(["admin"])
+    expect(auth.resolveRole({ email: " SECOND@example.com " })).toBe("admin")
+    expect(auth.resolveRoles({ email: "stranger@example.com" })).toEqual([])
+    expect(auth.resolveRoles({})).toEqual([])
+  })
+
+  it("combines ALLOWED_EMAILS with ROLE_* mapping: both must match", async () => {
+    const auth = await importWithEnv({
+      ALLOWED_EMAILS: "owner@example.com",
+      ROLE_ADMIN: "vigab-admin",
+    })
+    expect(
+      auth.resolveRoles({ email: "owner@example.com", groups: ["vigab-admin"] })
+    ).toEqual(["admin"])
+    expect(
+      auth.resolveRoles({ email: "other@example.com", groups: ["vigab-admin"] })
+    ).toEqual([])
+    expect(
+      auth.resolveRoles({ email: "owner@example.com", groups: ["others"] })
+    ).toEqual([])
+  })
+
+  it("maps Pocket ID default `groups` claim onto admin, urls, bio, and viewer roles", async () => {
+    const auth = await importWithEnv({
+      ROLE_ADMIN: "vigab-admin",
+      ROLE_URLS: "vigab-urls",
+      ROLE_BIO: "vigab-bio",
+      ROLE_VIEWER: "vigab-viewer",
+    })
+    expect(auth.isRoleMappingEnabled()).toBe(true)
+
+    expect(auth.resolveRole({ groups: ["vigab-admin"] })).toBe("admin")
+    expect(auth.resolveRole({ groups: ["vigab-urls"] })).toBe("urls")
+    expect(auth.resolveRole({ groups: ["vigab-bio"] })).toBe("bio")
+    expect(auth.resolveRole({ groups: ["vigab-viewer"] })).toBe("viewer")
+    // Also supports space/comma strings and group objects
+    expect(auth.resolveRole({ groups: "other vigab-urls" })).toBe("urls")
+    expect(auth.resolveRole({ groups: [{ name: "vigab-bio" }] })).toBe("bio")
+  })
+
+  it("works when only a subset of ROLE_* variables is configured", async () => {
+    const auth = await importWithEnv({
+      ROLE_ADMIN: "owners",
+      ROLE_BIO: "linktree-editors",
+    })
+    expect(auth.isRoleMappingEnabled()).toBe(true)
+    expect(auth.resolveRole({ groups: ["owners"] })).toBe("admin")
+    expect(auth.resolveRole({ groups: ["linktree-editors"] })).toBe("bio")
+    expect(auth.resolveRole({ groups: ["strangers"] })).toBeNull()
+  })
+
+  it("promotes a user holding both `urls` and `bio` groups to `admin`, and preserves multi-role permissions for `bio` + `viewer`", async () => {
+    const auth = await importWithEnv({
+      ROLE_ADMIN: "vigab-admin",
+      ROLE_URLS: "vigab-urls,shortener-team",
+      ROLE_BIO: "vigab-bio",
+      ROLE_VIEWER: "vigab-viewer",
+    })
+
+    // urls + bio -> full admin
+    expect(
+      auth.resolveRoles({ groups: ["shortener-team", "vigab-bio"] })
+    ).toEqual(["urls", "bio"])
+    expect(auth.resolveRole({ groups: ["shortener-team", "vigab-bio"] })).toBe(
+      "admin"
+    )
+
+    // bio + viewer -> can write bio AND read urls, but cannot write urls
+    const bioViewerRoles = auth.resolveRoles({
+      groups: ["vigab-bio", "vigab-viewer"],
+    })
+    expect(bioViewerRoles).toEqual(["bio", "viewer"])
+    expect(auth.canWriteBio(bioViewerRoles)).toBe(true)
+    expect(auth.canReadBio(bioViewerRoles)).toBe(true)
+    expect(auth.canReadUrls(bioViewerRoles)).toBe(true)
+    expect(auth.canWriteUrls(bioViewerRoles)).toBe(false)
+  })
+
+  it("supports custom ROLES_CLAIM and PoliNetwork OpenIddict identity permission objects", async () => {
+    const identityClaim = "https://auth.polinetwork.org/api/identity"
+    const auth = await importWithEnv({
+      ROLES_CLAIM: identityClaim,
+      ROLE_ADMIN: "shortener:admin",
+      ROLE_URLS: "shortener:write",
+      ROLE_BIO: "bio:write",
+      ROLE_VIEWER: "shortener:read",
+    })
+
+    expect(
+      auth.resolveRole({
+        [identityClaim]: {
+          states: ["socio"],
+          permissions: ["shortener:write"],
+        },
+      })
+    ).toBe("urls")
+
+    expect(
+      auth.resolveRole({
+        [identityClaim]: {
+          states: ["student"],
+          permissions: [],
+        },
+      })
+    ).toBeNull()
+  })
+
+  it("enforces exact permission boundaries across all four roles", async () => {
+    const auth = await importWithEnv({})
+
+    // admin
+    expect(auth.canReadUrls("admin")).toBe(true)
+    expect(auth.canWriteUrls("admin")).toBe(true)
+    expect(auth.canReadBio("admin")).toBe(true)
+    expect(auth.canWriteBio("admin")).toBe(true)
+
+    // urls
+    expect(auth.canReadUrls("urls")).toBe(true)
+    expect(auth.canWriteUrls("urls")).toBe(true)
+    expect(auth.canReadBio("urls")).toBe(false)
+    expect(auth.canWriteBio("urls")).toBe(false)
+
+    // bio
+    expect(auth.canReadUrls("bio")).toBe(false)
+    expect(auth.canWriteUrls("bio")).toBe(false)
+    expect(auth.canReadBio("bio")).toBe(true)
+    expect(auth.canWriteBio("bio")).toBe(true)
+
+    // viewer
+    expect(auth.canReadUrls("viewer")).toBe(true)
+    expect(auth.canWriteUrls("viewer")).toBe(false)
+    expect(auth.canReadBio("viewer")).toBe(true)
+    expect(auth.canWriteBio("viewer")).toBe(false)
+
+    // null / unauthenticated
+    expect(auth.canRead(null)).toBe(false)
+    expect(auth.canWrite(null)).toBe(false)
+    expect(auth.canReadBio(null)).toBe(false)
+    expect(auth.canWriteBio(null)).toBe(false)
+  })
+})
+
+describe("production fail-closed security & local dev bypass", () => {
+  it("never opens /admin or API in production when OIDC or SESSION_SECRET is missing", async () => {
+    const auth = await importWithEnv({
+      NODE_ENV: "production",
+      OIDC_URL: undefined,
+      OIDC_CLIENT_ID: undefined,
+      SESSION_SECRET: undefined,
+    })
+
+    expect(auth.isAuthEnabled()).toBe(true)
+    expect(auth.isOIDCConfigured()).toBe(false)
+    expect(await auth.getAuthContext()).toEqual({
+      authenticated: false,
+      reason: "misconfigured",
+    })
+    expect(await auth.getRole()).toBeNull()
+    expect(await auth.getRoles()).toEqual([])
+  })
+
+  it("strictly ignores ALLOW_ANONYMOUS_LOCAL_ADMIN=true in production", async () => {
+    const auth = await importWithEnv({
+      NODE_ENV: "production",
+      ALLOW_ANONYMOUS_LOCAL_ADMIN: "true",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-cc",
+      SESSION_SECRET: VALID_SECRET,
+    })
+
+    expect(auth.isAnonymousLocalAdminAllowed()).toBe(false)
+    expect(auth.isAuthEnabled()).toBe(true)
+    expect(await auth.getAuthContext()).toEqual({
+      authenticated: false,
+      reason: "unauthenticated",
+    })
+    expect(await auth.getRole()).toBeNull()
+  })
+
+  it("allows anonymous local admin ONLY when NODE_ENV === 'development' and ALLOW_ANONYMOUS_LOCAL_ADMIN === 'true'", async () => {
+    const auth = await importWithEnv({
+      NODE_ENV: "development",
+      ALLOW_ANONYMOUS_LOCAL_ADMIN: "true",
+    })
+
+    expect(auth.isAnonymousLocalAdminAllowed()).toBe(true)
+    expect(auth.isAuthEnabled()).toBe(false)
+    expect(await auth.getAuthContext()).toEqual({
+      authenticated: true,
+      role: "admin",
+      roles: ["admin"],
+    })
+    expect(await auth.getRole()).toBe("admin")
+  })
+
+  it("configures iron-session with 1-day default TTL, custom TTL override, and secure flag in production", async () => {
+    const prodAuth = await importWithEnv({
+      NODE_ENV: "production",
+      SESSION_SECRET: VALID_SECRET,
+    })
+    const prodOpts = prodAuth.getSessionOptions()
+    expect(prodOpts.cookieName).toBe("vigab_cc_session")
+    expect(prodOpts.ttl).toBe(24 * 60 * 60)
+    expect(prodOpts.cookieOptions).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+    })
+
+    const customAuth = await importWithEnv({
+      NODE_ENV: "development",
+      SESSION_SECRET: VALID_SECRET,
+      SESSION_TTL_DAYS: "30",
+    })
+    const customOpts = customAuth.getSessionOptions()
+    expect(customOpts.ttl).toBe(30 * 24 * 60 * 60)
+    expect(customOpts.cookieOptions?.secure).toBe(false)
+  })
+})
+
+describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
+  it("supports both public PKCE clients (no secret) and confidential PKCE clients (with OIDC_CLIENT_SECRET)", async () => {
+    discoveryMock.mockResolvedValue({ serverMetadata: () => ({}) })
+
+    const publicAuth = await importWithEnv({
+      NODE_ENV: "production",
+      DOMAIN: "vigab.cc",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-public",
+      SESSION_SECRET: VALID_SECRET,
+    })
+    expect(publicAuth.getOIDCConfig()).toMatchObject({
+      url: "https://auth.vigab.cc",
+      clientId: "vigab-public",
+      clientSecret: undefined,
+      redirectUri: "https://vigab.cc/auth/openiddict",
+      postLoginRoute: "https://vigab.cc/admin",
+      codeChallengeMethod: "S256",
+    })
+    await publicAuth.getClientConfig()
+    expect(discoveryMock).toHaveBeenLastCalledWith(
+      new URL("https://auth.vigab.cc"),
+      "vigab-public",
+      undefined,
+      undefined,
+      undefined
+    )
+
+    const confidentialAuth = await importWithEnv({
+      NODE_ENV: "development",
+      DOMAIN: "localhost:6111",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-confidential",
+      OIDC_CLIENT_SECRET: "super-secret-pocket-id-key",
+      SESSION_SECRET: VALID_SECRET,
+    })
+    expect(confidentialAuth.getOIDCConfig()).toMatchObject({
+      clientId: "vigab-confidential",
+      clientSecret: "super-secret-pocket-id-key",
+      redirectUri: "http://localhost:6111/auth/openiddict",
+      postLoginRoute: "http://localhost:6111/admin",
+    })
+    await confidentialAuth.getClientConfig()
+    expect(discoveryMock).toHaveBeenLastCalledWith(
+      new URL("https://auth.vigab.cc"),
+      "vigab-confidential",
+      "super-secret-pocket-id-key",
+      undefined,
+      undefined
+    )
+  })
+
+  it("executes full /auth/login -> /auth/openiddict -> /session -> /auth/logout lifecycle", async () => {
+    await importWithEnv({
+      NODE_ENV: "production",
+      DOMAIN: "vigab.cc",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-client",
+      OIDC_CLIENT_SECRET: "client-secret",
+      SESSION_SECRET: VALID_SECRET,
+      ALLOWED_EMAILS: "gabriele@vigab.cc",
+    })
+
+    discoveryMock.mockResolvedValue({
+      serverMetadata: () => ({
+        userinfo_endpoint: "https://auth.vigab.cc/api/oidc/userinfo",
+      }),
+    })
+
+    // 1. /auth/login generates PKCE S256 challenge + state and saves them
+    const { GET: loginGet } = await import("@/app/auth/login/route")
+    const loginRes = await loginGet()
+    expect(loginRes.status).toBe(302)
+    const redirectLocation = new URL(loginRes.headers.get("location") ?? "")
+    expect(redirectLocation.origin).toBe("https://auth.vigab.cc")
+    expect(redirectLocation.searchParams.get("redirect_uri")).toBe(
+      "https://vigab.cc/auth/openiddict"
+    )
+    expect(redirectLocation.searchParams.get("code_challenge")).toBe(
+      "pkce-challenge-abc"
+    )
+    expect(redirectLocation.searchParams.get("code_challenge_method")).toBe(
+      "S256"
+    )
+    expect(redirectLocation.searchParams.get("state")).toBe("random-state-xyz")
+    expect(mockSessionStore.codeVerifier).toBe("pkce-verifier-123")
+    expect(mockSessionStore.state).toBe("random-state-xyz")
+    expect(mockSessionStore.save).toHaveBeenCalledTimes(1)
+
+    // 2. /auth/openiddict exchanges code, merges ID token + userinfo claims, clears PKCE state
+    authorizationCodeGrantMock.mockResolvedValue({
+      access_token: "access-token-1",
+      claims: () => ({
+        sub: "user-gabriele-1",
+        groups: ["vigab-cc"],
+      }),
+    })
+    fetchUserInfoMock.mockResolvedValue({
+      sub: "user-gabriele-1",
+      name: "Gabriele Viganò",
+      email: "gabriele@vigab.cc",
+      groups: undefined, // should not shadow ID token groups
+    })
+
+    const { GET: callbackGet } = await import("@/app/auth/openiddict/route")
+    const callbackReq = new NextRequest(
+      "http://internal-proxy/auth/openiddict?code=auth-code-999&state=random-state-xyz"
+    )
+    const callbackRes = await callbackGet(callbackReq)
+    expect(callbackRes.status).toBe(302)
+    expect(callbackRes.headers.get("location")).toBe("https://vigab.cc/admin")
+
+    // Verify redirect_uri independence from internal proxy host/protocol
+    const passedCallbackUrl = authorizationCodeGrantMock.mock
+      .calls[0]?.[1] as URL
+    expect(passedCallbackUrl.origin).toBe("https://vigab.cc")
+    expect(passedCallbackUrl.pathname).toBe("/auth/openiddict")
+    expect(passedCallbackUrl.searchParams.get("code")).toBe("auth-code-999")
+
+    expect(mockSessionStore.isLoggedIn).toBe(true)
+    expect(mockSessionStore.codeVerifier).toBeUndefined()
+    expect(mockSessionStore.state).toBeUndefined()
+    expect(mockSessionStore.role).toBe("admin")
+    expect(mockSessionStore.roles).toEqual(["admin"])
+    expect(mockSessionStore.userInfo).toEqual({
+      sub: "user-gabriele-1",
+      name: "Gabriele Viganò",
+      email: "gabriele@vigab.cc",
+    })
+
+    // 3. /session reflects logged-in state
+    const { GET: sessionGet } = await import("@/app/session/route")
+    const sessionRes = await sessionGet()
+    expect(await sessionRes.json()).toEqual({
+      isLoggedIn: true,
+      userInfo: {
+        sub: "user-gabriele-1",
+        name: "Gabriele Viganò",
+        email: "gabriele@vigab.cc",
+      },
+      role: "admin",
+      roles: ["admin"],
+    })
+
+    // 4. /auth/logout clears session and redirects back to /admin
+    const { GET: logoutGet } = await import("@/app/auth/logout/route")
+    const logoutRes = await logoutGet()
+    expect(logoutRes.status).toBe(302)
+    expect(logoutRes.headers.get("location")).toBe("https://vigab.cc/admin")
+    expect(mockSessionStore.isLoggedIn).toBe(false)
+    expect(mockSessionStore.userInfo).toBeUndefined()
+    expect(mockSessionStore.role).toBeUndefined()
+  })
+
+  it("redirects safely to /admin?error=... when callback state is missing or token exchange fails", async () => {
+    await importWithEnv({
+      NODE_ENV: "production",
+      DOMAIN: "vigab.cc",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-client",
+      SESSION_SECRET: VALID_SECRET,
+    })
+
+    const { GET: callbackGet } = await import("@/app/auth/openiddict/route")
+
+    // Missing session PKCE verifier/state
+    const missingStateRes = await callbackGet(
+      new NextRequest("https://vigab.cc/auth/openiddict?code=abc")
+    )
+    expect(missingStateRes.status).toBe(302)
+    expect(missingStateRes.headers.get("location")).toBe(
+      "https://vigab.cc/admin?error=invalid_state"
+    )
+
+    // Token grant throws (e.g. access_denied from Pocket ID group restriction)
+    resetMockSession({
+      codeVerifier: "pkce-verifier-123",
+      state: "random-state-xyz",
+    })
+    discoveryMock.mockResolvedValue({ serverMetadata: () => ({}) })
+    authorizationCodeGrantMock.mockRejectedValue(new Error("access_denied"))
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    try {
+      const failedRes = await callbackGet(
+        new NextRequest(
+          "https://vigab.cc/auth/openiddict?error=access_denied&state=random-state-xyz"
+        )
+      )
+      expect(failedRes.status).toBe(302)
+      expect(failedRes.headers.get("location")).toBe(
+        "https://vigab.cc/admin?error=auth_failed"
+      )
+      expect(mockSessionStore.isLoggedIn).toBe(false)
+      expect(mockSessionStore.codeVerifier).toBeUndefined()
+      expect(mockSessionStore.state).toBeUndefined()
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+})
+
+describe("API and Server Actions authorization enforcement", () => {
+  it("blocks anonymous callers (401) and insufficient roles (403) in authorizeApi, while allowing authorized roles", async () => {
+    await importWithEnv({
+      NODE_ENV: "production",
+      DOMAIN: "vigab.cc",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-client",
+      SESSION_SECRET: VALID_SECRET,
+    })
+
+    const { authorizeApi } = await import("./api-auth")
+    const { canReadUrls, canWriteUrls } = await import("./auth")
+
+    // Anonymous -> 401
+    expect(await authorizeApi(canReadUrls)).toEqual({
+      ok: false,
+      response: { status: 401, body: { error: "Authentication required" } },
+    })
+
+    // Viewer -> can read (ok), cannot write (403)
+    resetMockSession({
+      isLoggedIn: true,
+      role: "viewer",
+      roles: ["viewer"],
+      userInfo: { sub: "u1", name: "Viewer", email: "v@vigab.cc" },
+    })
+    expect((await authorizeApi(canReadUrls)).ok).toBe(true)
+    expect(await authorizeApi(canWriteUrls)).toEqual({
+      ok: false,
+      response: {
+        status: 403,
+        body: { error: "Insufficient permissions for this operation" },
+      },
+    })
+
+    // Bio-only -> cannot read or write URLs (403)
+    resetMockSession({
+      isLoggedIn: true,
+      role: "bio",
+      roles: ["bio"],
+      userInfo: { sub: "u2", name: "Bio Editor", email: "b@vigab.cc" },
+    })
+    expect(await authorizeApi(canReadUrls)).toMatchObject({
+      ok: false,
+      response: { status: 403 },
+    })
+
+    // Urls role -> can read and write URLs
+    resetMockSession({
+      isLoggedIn: true,
+      role: "urls",
+      roles: ["urls"],
+      userInfo: { sub: "u3", name: "URL Editor", email: "u@vigab.cc" },
+    })
+    expect((await authorizeApi(canReadUrls)).ok).toBe(true)
+    expect((await authorizeApi(canWriteUrls)).ok).toBe(true)
+  })
+
+  it("rejects anonymous and read-only Server Actions before touching the database", async () => {
+    await importWithEnv({
+      NODE_ENV: "production",
+      DOMAIN: "vigab.cc",
+      OIDC_URL: "https://auth.vigab.cc",
+      OIDC_CLIENT_ID: "vigab-client",
+      SESSION_SECRET: VALID_SECRET,
+    })
+
+    const actions = await import("./actions")
+    const formData = new FormData()
+    formData.set("url", "https://example.com")
+    formData.set("shortCode", "testcode")
+
+    // Anonymous -> rejected
+    const anonResult = await actions.createUrl(
+      { error: null, lastResult: null },
+      formData
+    )
+    expect(anonResult.error).toBe("Authentication required")
+    await expect(actions.addTag(1, "news")).rejects.toThrow(
+      "Authentication required"
+    )
+    await expect(actions.getAliasStatsDirect(1)).rejects.toThrow(
+      "Authentication required"
+    )
+
+    // Viewer -> rejected on mutations
+    resetMockSession({
+      isLoggedIn: true,
+      role: "viewer",
+      roles: ["viewer"],
+      userInfo: { sub: "u1", name: "Viewer", email: "v@vigab.cc" },
+    })
+    const viewerResult = await actions.createUrl(
+      { error: null, lastResult: null },
+      formData
+    )
+    expect(viewerResult.error).toBe("You don't have permission to modify URLs")
+    await expect(actions.removeAlias(1, "myalias")).rejects.toThrow(
+      "You don't have permission to modify URLs"
+    )
+  })
+})

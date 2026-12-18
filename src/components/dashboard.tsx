@@ -12,7 +12,6 @@ import {
 } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { signOut } from "next-auth/react"
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { useDebounce } from "use-debounce"
@@ -42,18 +41,33 @@ import {
 } from "@/components/ui/table"
 import { env } from "@/env"
 import { useAllTags, useUrls } from "@/hooks/urls"
+import type { Role } from "@/lib/auth"
+import { copyToClipboard } from "@/lib/clipboard"
 import type { UrlRecord, UrlsQueryParams } from "@/lib/schemas"
-import { copyToClipboard, getTagColor, makeShortUrl } from "@/lib/utils"
+import { getTagColor, makeShortUrl } from "@/lib/utils"
 import { AliasStatsDialog } from "./alias-stats-dialog"
 import { AnalyticsDialog } from "./analytics-dialog"
 import { CreateUrlDialog } from "./create-url-dialog"
 import { type EditDialogState, EditUrlDialog } from "./edit-url-dialog"
 import { PaginationControls } from "./pagination"
 import { QrCodeDialog } from "./qr-code-dialog"
+import { Badge } from "./ui/badge"
 import { Toggle } from "./ui/toggle"
 import { MobileRow, UrlRecordRow } from "./url-record-row"
 
-export function Dashboard() {
+export interface DashboardProps {
+  user?: { name: string; email: string }
+  userRole?: Role
+  canWrite?: boolean
+  authEnabled?: boolean
+}
+
+export function Dashboard({
+  user,
+  userRole = "admin",
+  canWrite = true,
+  authEnabled = true,
+}: DashboardProps = {}) {
   const [searchInput, setSearchInput] = useState("")
   const [debouncedSearch] = useDebounce(searchInput, 300)
   const [qp, setQueryParams] = useState<UrlsQueryParams>({
@@ -135,7 +149,11 @@ export function Dashboard() {
         toast.success("URL deleted successfully")
         refetch()
       } else {
-        toast.error("Failed to delete URL")
+        // 409: the link is used by a bio block; show the server's reason.
+        const body = (await response.json().catch(() => null)) as {
+          error?: string
+        } | null
+        toast.error(body?.error ?? "Failed to delete URL")
       }
     } catch (error) {
       console.error("Error deleting URL:", error)
@@ -190,15 +208,28 @@ export function Dashboard() {
             </p>
           </div>
         </div>
-        <div className="flex justify-end gap-4 max-md:gap-2 flex-wrap">
-          <Button
-            size="icon-lg"
-            variant="ghost"
-            onClick={() => signOut({ callbackUrl: "/api/auth/signin" })}
-            title="Logout"
-          >
-            <LogOut />
-          </Button>
+        <div className="flex justify-end gap-4 max-md:gap-2 flex-wrap items-center">
+          {!canWrite && (
+            <Badge variant="secondary" className="uppercase text-xs">
+              {userRole} · Read-only
+            </Badge>
+          )}
+          {authEnabled && (
+            <Button
+              asChild
+              size="icon-lg"
+              variant="ghost"
+              title={
+                user
+                  ? `Logout (${user.email || user.name} · ${userRole})`
+                  : "Logout"
+              }
+            >
+              <a href="/auth/logout" aria-label="Logout">
+                <LogOut />
+              </a>
+            </Button>
+          )}
           <a
             href="https://github.com/viganogabriele/vigab.cc"
             className="underline flex items-center gap-1"
@@ -220,10 +251,12 @@ export function Dashboard() {
               <span>API Docs</span>
             </Button>
           </Link>
-          <Button size="lg" onClick={() => setCreateDialogOpen(true)}>
-            <Plus />
-            <span>Create Short URL</span>
-          </Button>
+          {canWrite && (
+            <Button size="lg" onClick={() => setCreateDialogOpen(true)}>
+              <Plus />
+              <span>Create Short URL</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -355,6 +388,7 @@ export function Dashboard() {
                   <MobileRow
                     key={url.id}
                     url={url}
+                    canWrite={canWrite}
                     onCopy={(url) => copyToClipboard(makeShortUrl(url))}
                     onDelete={(url) => handleDelete(url.short_code)}
                     onEdit={(url) => setEditDialog({ open: true, url })}
@@ -386,6 +420,7 @@ export function Dashboard() {
                       <UrlRecordRow
                         key={url.id}
                         url={url}
+                        canWrite={canWrite}
                         onCopy={(url) => copyToClipboard(makeShortUrl(url))}
                         onDelete={(url) => handleDelete(url.short_code)}
                         onEdit={(url) => setEditDialog({ open: true, url })}
@@ -437,6 +472,7 @@ export function Dashboard() {
       <AliasStatsDialog
         open={aliasStatsDialog.open}
         url={aliasStatsDialog.url}
+        canWrite={canWrite}
         onClose={() => setAliasStatsDialog({ open: false })}
         onManageAliases={(url) => {
           setAliasStatsDialog({ open: false })

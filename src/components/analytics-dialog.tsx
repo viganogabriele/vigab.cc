@@ -134,7 +134,7 @@ export function AnalyticsDialog({ open, url, onClose }: AnalyticsDialogProps) {
           </p>
         ) : (
           <div className="flex flex-col gap-4">
-            {/* Scope selector: whole link, primary route, or a specific alias */}
+            {/* Scope selector: whole link, primary route, an alias, or the bio source */}
             {scopes.length > 1 && (
               <Select value={scope.key} onValueChange={setScopeKey}>
                 <SelectTrigger className="w-full sm:w-64">
@@ -148,7 +148,9 @@ export function AnalyticsDialog({ open, url, onClose }: AnalyticsDialogProps) {
                         ? " · whole link"
                         : s.key === "primary"
                           ? " · primary"
-                          : " · alias"}
+                          : s.key.startsWith("source:")
+                            ? ""
+                            : " · alias"}
                     </SelectItem>
                   ))}
                 </SelectContent>

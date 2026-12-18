@@ -19,6 +19,7 @@ import {
 interface AliasStatsDialogProps {
   open: boolean
   url?: UrlRecord
+  canWrite?: boolean
   onClose: () => void
   onManageAliases: (url: UrlRecord) => void
   onQrCode: (url: UrlRecord, aliasCode: string) => void
@@ -78,6 +79,7 @@ function ClickRow({
 export function AliasStatsDialog({
   open,
   url,
+  canWrite = true,
   onClose,
   onManageAliases,
   onQrCode,
@@ -188,7 +190,9 @@ export function AliasStatsDialog({
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => onManageAliases(url)}>Manage aliases</Button>
+          {canWrite && (
+            <Button onClick={() => onManageAliases(url)}>Manage aliases</Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

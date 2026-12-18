@@ -1,8 +1,5 @@
 import type { Metadata } from "next"
 import "./globals.css"
-import { QueryProvider } from "@/components/query-provider"
-import { Toaster } from "@/components/ui/sonner"
-import { TooltipProvider } from "@/components/ui/tooltip"
 
 export const metadata: Metadata = {
   title: "Gabriele Viganò Short URLs",
@@ -44,14 +41,7 @@ export default function RootLayout({
           href="/apple-touch-icon.png?v=10"
         />
       </head>
-      <body>
-        <QueryProvider>
-          <TooltipProvider>
-            {children}
-            <Toaster />
-          </TooltipProvider>
-        </QueryProvider>
-      </body>
+      <body>{children}</body>
     </html>
   )
 }

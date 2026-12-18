@@ -1,24 +1,68 @@
-import { redirect } from "next/navigation"
+import { ShieldAlert } from "lucide-react"
+import { AuthCard } from "@/components/auth-card"
 import { Dashboard } from "@/components/dashboard"
+import { LoginPage } from "@/components/login-page"
+import { NoAccessPage } from "@/components/no-access-page"
+import {
+  canReadUrls,
+  canWriteUrls,
+  getSession,
+  getSessionRoles,
+  isAnonymousLocalAdminAllowed,
+  isOIDCConfigured,
+} from "@/lib/auth"
 
-export default async function AdminPage() {
-  const allowAnonymousLocalAdmin =
-    process.env.NODE_ENV === "development" &&
-    process.env.ALLOW_ANONYMOUS_LOCAL_ADMIN === "true"
+/**
+ * Auth state depends on runtime environment variables and cookies; never
+ * prerender `/admin` during builds where `SKIP_ENV_VALIDATION=true`.
+ */
+export const dynamic = "force-dynamic"
 
-  if (allowAnonymousLocalAdmin) {
-    return <Dashboard />
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ error?: string }>
+}) {
+  if (isAnonymousLocalAdminAllowed()) {
+    return <Dashboard userRole="admin" canWrite authEnabled={false} />
   }
 
-  const [{ getServerSession }, { authOptions }] = await Promise.all([
-    import("next-auth"),
-    import("@/lib/auth"),
+  // Fail closed in production (and any non-bypass run) when OIDC is missing.
+  if (!isOIDCConfigured()) {
+    return (
+      <AuthCard
+        titleIcon={<ShieldAlert className="size-5 shrink-0 text-destructive" />}
+        description="Authentication is not configured for this deployment. Set OIDC_URL, OIDC_CLIENT_ID, and SESSION_SECRET to enable dashboard access."
+      >
+        <p className="text-center text-xs text-muted-foreground">
+          For local development only, set{" "}
+          <code className="font-mono">ALLOW_ANONYMOUS_LOCAL_ADMIN=true</code>{" "}
+          with <code className="font-mono">NODE_ENV=development</code>.
+        </p>
+      </AuthCard>
+    )
+  }
+
+  const [session, resolvedParams] = await Promise.all([
+    getSession(),
+    searchParams,
   ])
-  const session = await getServerSession(authOptions)
 
-  if (!session) {
-    redirect("/api/auth/signin?callbackUrl=/admin")
+  if (!session.isLoggedIn || !session.userInfo) {
+    return <LoginPage error={resolvedParams?.error} />
   }
 
-  return <Dashboard />
+  const roles = getSessionRoles(session)
+  if (!canReadUrls(roles)) {
+    return <NoAccessPage user={session.userInfo} role={session.role ?? null} />
+  }
+
+  return (
+    <Dashboard
+      user={session.userInfo}
+      userRole={session.role ?? "viewer"}
+      canWrite={canWriteUrls(roles)}
+      authEnabled
+    />
+  )
 }

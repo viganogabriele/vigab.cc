@@ -1,5 +1,4 @@
 import { type ClassValue, clsx } from "clsx"
-import { toast } from "sonner"
 import { twMerge } from "tailwind-merge"
 import { env } from "@/env"
 import type { UrlRecord } from "./schemas"
@@ -24,16 +23,6 @@ export function withPages(current: number, total: number) {
         ellipses,
       }
     })
-}
-
-export const copyToClipboard = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.success("Copied to clipboard")
-  } catch (error) {
-    console.error("Error copying to clipboard:", error)
-    toast.error("Failed to copy to clipboard")
-  }
 }
 
 export function makeShortUrl(url: UrlRecord): string {

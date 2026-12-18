@@ -1,32 +1,461 @@
-import type { AuthOptions } from "next-auth"
-import Google from "next-auth/providers/google"
+import {
+  getIronSession,
+  type IronSession,
+  type SessionOptions,
+} from "iron-session"
+import { cookies } from "next/headers"
+import * as client from "openid-client"
 import { env } from "@/env"
 
-const ALLOWED_EMAIL = "gabriviga2005@gmail.com"
+const DEFAULT_SCOPE = "openid profile email"
+const DEFAULT_ROLES_CLAIM = "groups"
+const DEFAULT_SESSION_TTL_DAYS = 1
+const MIN_SESSION_SECRET_LENGTH = 32
 
-export const authOptions: AuthOptions = {
-  providers: [
-    Google({
-      clientId: env.GOOGLE_CLIENT_ID,
-      clientSecret: env.GOOGLE_CLIENT_SECRET,
-      authorization: {
-        params: {
-          prompt: "consent",
-          access_type: "offline",
-          response_type: "code",
-        },
-      },
-    }),
-  ],
-  secret: env.NEXTAUTH_SECRET,
-  callbacks: {
-    async signIn({ user }) {
-      if (user.email === ALLOWED_EMAIL) {
-        return true
-      } else {
-        console.log(`Access denied for user: ${user.email}`)
-        return false
-      }
+/**
+ * Computes the public base URL of this shortener deployment from `DOMAIN`.
+ * Uses HTTP only for `localhost` / `127.0.0.1` development hosts.
+ */
+export function getAppUrl(): string {
+  const domain = env.DOMAIN || "vigab.cc"
+  const isLocal =
+    domain.startsWith("localhost") || domain.startsWith("127.0.0.1")
+  return `${isLocal ? "http" : "https"}://${domain}`
+}
+
+/**
+ * Local development bypass. Strictly requires BOTH `NODE_ENV === "development"`
+ * and `ALLOW_ANONYMOUS_LOCAL_ADMIN === "true"`. Never active in production.
+ */
+export function isAnonymousLocalAdminAllowed(): boolean {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.ALLOW_ANONYMOUS_LOCAL_ADMIN === "true"
+  )
+}
+
+export function isSessionSecretConfigured(): boolean {
+  return (
+    typeof env.SESSION_SECRET === "string" &&
+    env.SESSION_SECRET.length >= MIN_SESSION_SECRET_LENGTH
+  )
+}
+
+export interface OIDCConfig {
+  url: string
+  audience: string
+  clientId: string
+  clientSecret?: string
+  scope: string
+  redirectUri: string
+  postLogoutRedirectUri: string
+  responseType: "code"
+  grantType: "authorization_code"
+  postLoginRoute: string
+  codeChallengeMethod: "S256"
+}
+
+/**
+ * Returns the runtime OIDC client configuration when `OIDC_URL` and
+ * `OIDC_CLIENT_ID` are set. Supports both public PKCE clients (no
+ * `OIDC_CLIENT_SECRET`) and confidential PKCE clients (`OIDC_CLIENT_SECRET` set).
+ */
+export function getOIDCConfig(): OIDCConfig | undefined {
+  if (!env.OIDC_URL || !env.OIDC_CLIENT_ID) {
+    return undefined
+  }
+  const appUrl = getAppUrl()
+  const scope = env.OIDC_SCOPE || DEFAULT_SCOPE
+  return {
+    url: env.OIDC_URL,
+    audience: env.OIDC_URL,
+    clientId: env.OIDC_CLIENT_ID,
+    clientSecret: env.OIDC_CLIENT_SECRET || undefined,
+    scope,
+    redirectUri: env.OIDC_REDIRECT_URI || `${appUrl}/auth/openiddict`,
+    postLogoutRedirectUri: appUrl,
+    responseType: "code",
+    grantType: "authorization_code",
+    postLoginRoute: `${appUrl}/admin`,
+    codeChallengeMethod: "S256",
+  }
+}
+
+export function isOIDCConfigured(): boolean {
+  return Boolean(getOIDCConfig()) && isSessionSecretConfigured()
+}
+
+/**
+ * Unlike `polinet.cc` (where missing OIDC env vars disable authentication),
+ * `vigab.cc` ALWAYS enforces authentication unless the explicit development-only
+ * `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` bypass is active.
+ */
+export function isAuthEnabled(): boolean {
+  return !isAnonymousLocalAdminAllowed()
+}
+
+/**
+ * Internal roles ready for both URL management and the upcoming Bio Pages /
+ * Linktree module:
+ * - `admin`: full read/write access to both short URLs and Bio Pages
+ * - `urls`: read/write access to short URLs
+ * - `bio`: read/write access to Bio Pages only
+ * - `viewer`: read-only access across modules
+ */
+export type Role = "admin" | "urls" | "bio" | "viewer"
+
+export type Permission = "urls:read" | "urls:write" | "bio:read" | "bio:write"
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  admin: ["urls:read", "urls:write", "bio:read", "bio:write"],
+  urls: ["urls:read", "urls:write"],
+  bio: ["bio:read", "bio:write"],
+  viewer: ["urls:read", "bio:read"],
+}
+
+export interface RolesConfig {
+  claim: string
+  admin: string[]
+  urls: string[]
+  bio: string[]
+  viewer: string[]
+}
+
+function parseConfiguredValues(raw: string | undefined): string[] {
+  if (!raw) return []
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+}
+
+/**
+ * Returns the active OIDC claim -> role mapping when at least one `ROLE_*`
+ * variable is configured. When none are set, returns `undefined`: users listed
+ * in `ALLOWED_EMAILS` receive `admin` and everyone else gets no role.
+ */
+export function getRolesConfig(): RolesConfig | undefined {
+  const admin = parseConfiguredValues(env.ROLE_ADMIN)
+  const urls = parseConfiguredValues(env.ROLE_URLS)
+  const bio = parseConfiguredValues(env.ROLE_BIO)
+  const viewer = parseConfiguredValues(env.ROLE_VIEWER)
+
+  if (
+    admin.length === 0 &&
+    urls.length === 0 &&
+    bio.length === 0 &&
+    viewer.length === 0
+  ) {
+    return undefined
+  }
+
+  return {
+    claim: env.ROLES_CLAIM || DEFAULT_ROLES_CLAIM,
+    admin,
+    urls,
+    bio,
+    viewer,
+  }
+}
+
+export function isRoleMappingEnabled(): boolean {
+  return Boolean(getRolesConfig())
+}
+
+/** Lower-cased `ALLOWED_EMAILS` entries, or `undefined` when unset. */
+export function getAllowedEmails(): ReadonlySet<string> | undefined {
+  const emails = parseConfiguredValues(env.ALLOWED_EMAILS).map((email) =>
+    email.toLowerCase()
+  )
+  return emails.length > 0 ? new Set(emails) : undefined
+}
+
+/**
+ * True when at least one access rule is configured. Without `ALLOWED_EMAILS`
+ * or `ROLE_*` variables, signing in grants no role at all (fail closed).
+ */
+export function isAccessPolicyConfigured(): boolean {
+  return Boolean(getAllowedEmails() || getRolesConfig())
+}
+
+function emailFromClaims(claims: Record<string, unknown>): string {
+  return typeof claims.email === "string"
+    ? claims.email.trim().toLowerCase()
+    : ""
+}
+
+export interface SessionUserInfo {
+  sub: string
+  name: string
+  email: string
+}
+
+export interface SessionData {
+  isLoggedIn: boolean
+  codeVerifier?: string
+  state?: string
+  role?: Role
+  roles?: Role[]
+  userInfo?: SessionUserInfo
+}
+
+export const defaultSession: SessionData = {
+  isLoggedIn: false,
+  codeVerifier: undefined,
+  state: undefined,
+  role: undefined,
+  roles: undefined,
+  userInfo: undefined,
+}
+
+export function getSessionOptions(): SessionOptions {
+  if (!isSessionSecretConfigured() || !env.SESSION_SECRET) {
+    throw new Error(
+      `SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} characters`
+    )
+  }
+  const ttlDays = Number(env.SESSION_TTL_DAYS) || DEFAULT_SESSION_TTL_DAYS
+  return {
+    password: env.SESSION_SECRET,
+    cookieName: "vigab_cc_session",
+    cookieOptions: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
     },
-  },
+    ttl: ttlDays * 24 * 60 * 60,
+  }
+}
+
+export async function getSession(): Promise<IronSession<SessionData>> {
+  const cookiesList = await cookies()
+  const session = await getIronSession<SessionData>(
+    cookiesList,
+    getSessionOptions()
+  )
+  if (!session.isLoggedIn) {
+    session.userInfo = defaultSession.userInfo
+    session.role = defaultSession.role
+    session.roles = defaultSession.roles
+  }
+  return session
+}
+
+export async function getClientConfig(): Promise<client.Configuration> {
+  const config = getOIDCConfig()
+  if (!config) {
+    throw new Error("OIDC is not configured")
+  }
+  const issuerUrl = new URL(config.url)
+  const options: client.DiscoveryRequestOptions | undefined =
+    process.env.NODE_ENV === "development" && issuerUrl.protocol === "http:"
+      ? { execute: [client.allowInsecureRequests] }
+      : undefined
+
+  return await client.discovery(
+    issuerUrl,
+    config.clientId,
+    config.clientSecret,
+    undefined,
+    options
+  )
+}
+
+/**
+ * Normalizes a claim value into flat role/group names. Supports:
+ * - string arrays (Pocket ID `groups`, standard `roles`)
+ * - space- or comma-separated strings
+ * - objects with a `permissions` property (PoliNetwork OpenIddict identity claim)
+ * - arrays of group objects carrying `name` or `slug`
+ */
+export function claimToRoleNames(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    const out: string[] = []
+    for (const entry of value) {
+      if (typeof entry === "string") {
+        const trimmed = entry.trim()
+        if (trimmed) out.push(trimmed)
+      } else if (typeof entry === "object" && entry !== null) {
+        if ("name" in entry && typeof entry.name === "string" && entry.name) {
+          out.push(entry.name.trim())
+        } else if (
+          "slug" in entry &&
+          typeof entry.slug === "string" &&
+          entry.slug
+        ) {
+          out.push(entry.slug.trim())
+        }
+      }
+    }
+    return out
+  }
+  if (typeof value === "string") {
+    return value.split(/[\s,]+/).filter(Boolean)
+  }
+  if (typeof value === "object" && value !== null && "permissions" in value) {
+    return claimToRoleNames(value.permissions)
+  }
+  return []
+}
+
+/**
+ * Resolves all internal roles matched by a user's OIDC claims.
+ * - `ALLOWED_EMAILS`, when set, must contain the user's email for any role.
+ * - Without `ROLE_*` mapping, allowed emails receive `["admin"]`.
+ * - With neither configured, nobody receives a role (fail closed): an IdP
+ *   that lets other accounts authenticate must never grant admin by default.
+ */
+export function resolveRoles(claims: Record<string, unknown>): Role[] {
+  const allowedEmails = getAllowedEmails()
+  if (allowedEmails && !allowedEmails.has(emailFromClaims(claims))) {
+    return []
+  }
+  const config = getRolesConfig()
+  if (!config) {
+    return allowedEmails ? ["admin"] : []
+  }
+  const claimValues = new Set(claimToRoleNames(claims[config.claim]))
+  const matchesAny = (targets: string[]) =>
+    targets.some((target) => claimValues.has(target))
+
+  const matched: Role[] = []
+  if (matchesAny(config.admin)) matched.push("admin")
+  if (matchesAny(config.urls)) matched.push("urls")
+  if (matchesAny(config.bio)) matched.push("bio")
+  if (matchesAny(config.viewer)) matched.push("viewer")
+  return matched
+}
+
+/**
+ * Resolves a primary `Role` from OIDC claims (or `null` if role mapping is
+ * active and no configured role matches). A user holding both `urls` and `bio`
+ * roles is promoted to `admin`.
+ */
+export function resolveRole(claims: Record<string, unknown>): Role | null {
+  const roles = resolveRoles(claims)
+  if (roles.includes("admin")) return "admin"
+  if (roles.includes("urls") && roles.includes("bio")) return "admin"
+  return roles[0] ?? null
+}
+
+type RoleInput = Role | readonly Role[] | null | undefined
+
+function normalizeRoleInput(input: RoleInput): readonly Role[] {
+  if (!input) return []
+  if (typeof input === "string") return [input]
+  return input
+}
+
+export function resolvePermissions(input: RoleInput): Set<Permission> {
+  const perms = new Set<Permission>()
+  for (const role of normalizeRoleInput(input)) {
+    for (const perm of ROLE_PERMISSIONS[role]) {
+      perms.add(perm)
+    }
+  }
+  return perms
+}
+
+export function hasPermission(
+  input: RoleInput,
+  permission: Permission
+): boolean {
+  return resolvePermissions(input).has(permission)
+}
+
+export function canReadUrls(input: RoleInput): boolean {
+  return hasPermission(input, "urls:read")
+}
+
+export function canWriteUrls(input: RoleInput): boolean {
+  return hasPermission(input, "urls:write")
+}
+
+export function canReadBio(input: RoleInput): boolean {
+  return hasPermission(input, "bio:read")
+}
+
+export function canWriteBio(input: RoleInput): boolean {
+  return hasPermission(input, "bio:write")
+}
+
+/** Alias matching `polinet.cc` for URL shortener read checks. */
+export const canRead = canReadUrls
+
+/** Alias matching `polinet.cc` for URL shortener write checks. */
+export const canWrite = canWriteUrls
+
+export function getSessionRoles(
+  session: Pick<SessionData, "role" | "roles">
+): Role[] {
+  if (session.roles && session.roles.length > 0) return [...session.roles]
+  if (session.role) return [session.role]
+  return []
+}
+
+export type AuthContext =
+  | {
+      authenticated: true
+      userInfo?: SessionUserInfo
+      role: Role | null
+      roles: Role[]
+    }
+  | {
+      authenticated: false
+      reason: "unauthenticated" | "misconfigured"
+    }
+
+/**
+ * Inspects the current request's authentication state. Fails closed whenever
+ * OIDC or `SESSION_SECRET` is missing outside local anonymous development mode.
+ */
+export async function getAuthContext(): Promise<AuthContext> {
+  if (isAnonymousLocalAdminAllowed()) {
+    return {
+      authenticated: true,
+      role: "admin",
+      roles: ["admin"],
+    }
+  }
+
+  if (!isOIDCConfigured()) {
+    return {
+      authenticated: false,
+      reason: "misconfigured",
+    }
+  }
+
+  const session = await getSession()
+  if (!session.isLoggedIn || !session.userInfo) {
+    return {
+      authenticated: false,
+      reason: "unauthenticated",
+    }
+  }
+
+  const roles = getSessionRoles(session)
+  const role =
+    session.role ??
+    (roles.includes("admin") ||
+    (roles.includes("urls") && roles.includes("bio"))
+      ? "admin"
+      : (roles[0] ?? null))
+
+  return {
+    authenticated: true,
+    userInfo: session.userInfo,
+    role,
+    roles,
+  }
+}
+
+export async function getRoles(): Promise<Role[]> {
+  const ctx = await getAuthContext()
+  return ctx.authenticated ? ctx.roles : []
+}
+
+export async function getRole(): Promise<Role | null> {
+  const ctx = await getAuthContext()
+  return ctx.authenticated ? ctx.role : null
 }
