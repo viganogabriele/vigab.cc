@@ -1,119 +1,120 @@
 import { Pool, type PoolConfig } from "pg"
 import { env } from "@/env"
-import { ANALYTICS_SCHEMA_SQL } from "./analytics-schema"
+import { DATABASE_BOOTSTRAP_SQL } from "./db-schema"
 
-let pool: Pool | null = null
+const globalForDb = globalThis as typeof globalThis & {
+  __vigabPgPool?: Pool
+  __vigabDbInitPromise?: Promise<void>
+}
 
-const DB_CONNECTION: PoolConfig = env.DB_URL
-  ? {
-      connectionString: env.DB_URL,
-    }
-  : {
-      host: env.DB_HOST,
-      port: env.DB_PORT,
-      user: env.DB_USER,
-      password: env.DB_PASS,
-      database: env.DB_NAME,
-    }
+export interface BuildPoolConfigInput {
+  dbUrl?: string
+  host?: string
+  port?: number
+  user?: string
+  password?: string
+  database?: string
+  isServerless: boolean
+}
+
+/**
+ * Build a `pg.PoolConfig` tuned for either Vercel serverless functions
+ * (smaller pool, shorter idle timeout so scale-to-zero Postgres can sleep and
+ * concurrent functions do not exhaust connections) or long-running Node
+ * servers (Docker / self-hosted).
+ */
+export function buildPoolConfig(input: BuildPoolConfigInput): PoolConfig {
+  const connection: PoolConfig = input.dbUrl
+    ? { connectionString: input.dbUrl }
+    : {
+        host: input.host,
+        port: input.port,
+        user: input.user,
+        password: input.password,
+        database: input.database,
+      }
+
+  return {
+    ...connection,
+    max: input.isServerless ? 5 : 10,
+    idleTimeoutMillis: input.isServerless ? 5_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: input.isServerless,
+  }
+}
 
 export function getPool(): Pool {
-  if (!pool) {
-    pool = new Pool(DB_CONNECTION)
-  }
-  return pool
-}
-
-async function initDatabase() {
-  const pool = getPool()
-
-  const createTableQuery = `
-    CREATE TABLE IF NOT EXISTS urls (
-      id SERIAL PRIMARY KEY,
-      is_custom BOOLEAN NOT NULL DEFAULT FALSE,
-      original_url TEXT NOT NULL,
-      short_code VARCHAR(25) UNIQUE NOT NULL,
-      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-      click_count INTEGER DEFAULT 0
-    );
-    
-    CREATE INDEX IF NOT EXISTS idx_short_code ON urls(short_code);
-    CREATE INDEX IF NOT EXISTS idx_created_at ON urls(created_at);
-    CREATE INDEX IF NOT EXISTS idx_updated_at ON urls(updated_at);
-    CREATE INDEX IF NOT EXISTS idx_click_count ON urls(click_count);
-
-    CREATE TABLE IF NOT EXISTS url_aliases (
-      id SERIAL PRIMARY KEY,
-      url_id INTEGER NOT NULL REFERENCES urls(id) ON DELETE CASCADE,
-      alias_code VARCHAR(25) UNIQUE NOT NULL,
-      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_alias_code ON url_aliases(alias_code);
-    CREATE INDEX IF NOT EXISTS idx_alias_url_id ON url_aliases(url_id);
-  `
-
-  try {
-    await pool.query(createTableQuery)
-  } catch (error) {
-    console.error("Error initializing database:", error)
-  }
-}
-
-async function migrateDatabase() {
-  const pool = getPool()
-  try {
-    // Add scalar columns added in previous migrations (idempotent)
-    await pool.query(`
-      ALTER TABLE urls ADD COLUMN IF NOT EXISTS is_starred BOOLEAN NOT NULL DEFAULT FALSE;
-      ALTER TABLE urls ADD COLUMN IF NOT EXISTS tag VARCHAR(50) DEFAULT NULL;
-      CREATE INDEX IF NOT EXISTS idx_is_starred ON urls(is_starred);
-    `)
-
-    // Multi-tag junction table
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS url_tags (
-        url_id INTEGER NOT NULL REFERENCES urls(id) ON DELETE CASCADE,
-        tag_name VARCHAR(50) NOT NULL,
-        PRIMARY KEY (url_id, tag_name)
-      );
-      CREATE INDEX IF NOT EXISTS idx_url_tags_tag_name ON url_tags(tag_name);
-    `)
-
-    // Migrate any existing single-tag values into the new table
-    await pool.query(`
-      INSERT INTO url_tags (url_id, tag_name)
-      SELECT id, tag FROM urls WHERE tag IS NOT NULL
-      ON CONFLICT DO NOTHING;
-    `)
-  } catch (error) {
-    console.error("Error running database migrations:", error)
-  }
-
-  // Per-alias click tracking and last-click timestamps — required for alias stats feature
-  await pool.query(`
-    ALTER TABLE url_aliases ADD COLUMN IF NOT EXISTS click_count INTEGER DEFAULT 0 NOT NULL;
-    ALTER TABLE urls ADD COLUMN IF NOT EXISTS last_clicked_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;
-    ALTER TABLE url_aliases ADD COLUMN IF NOT EXISTS last_clicked_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;
-  `)
-
-  // Privacy-preserving click analytics (aggregate-only). See analytics-schema.ts.
-  await pool.query(ANALYTICS_SCHEMA_SQL)
-}
-
-let init = false
-// Skip initialization if env where not validated
-// this doesn't prevent DB calls to be made, but if the env is not validated
-// it probably means that DB calls will not be made anyway (e.g. during builds)
-// and if they are made, they'll probably fail, as will this initialization
-if (!init && !process.env.SKIP_ENV_VALIDATION) {
-  init = true
-  initDatabase()
-    .then(() => migrateDatabase())
-    .then(() => {
-      console.log("Database initialized and migrated successfully")
+  if (!globalForDb.__vigabPgPool) {
+    const pool = new Pool(
+      buildPoolConfig({
+        dbUrl: env.DB_URL,
+        host: env.DB_HOST,
+        port: env.DB_PORT,
+        user: env.DB_USER,
+        password: env.DB_PASS,
+        database: env.DB_NAME,
+        isServerless: Boolean(process.env.VERCEL),
+      })
+    )
+    // Prevent unhandled 'error' events from crashing Node when a serverless
+    // Postgres instance (e.g. Neon) closes an idle socket on scale-to-zero.
+    pool.on("error", (err) => {
+      console.error("Unexpected idle PostgreSQL client error:", err)
     })
-    .catch((error) => {
-      console.error("Error during database initialization:", error)
-    })
+    globalForDb.__vigabPgPool = pool
+  }
+  return globalForDb.__vigabPgPool
+}
+
+/**
+ * Run idempotent schema bootstrap once per process (and across HMR reloads in
+ * dev). Concurrent callers share the same in-flight promise; failures clear
+ * the cached promise so a subsequent attempt can recover.
+ */
+export async function ensureDatabaseInitialized(
+  pool: Pool = getPool()
+): Promise<void> {
+  if (!globalForDb.__vigabDbInitPromise) {
+    globalForDb.__vigabDbInitPromise = pool
+      .query(DATABASE_BOOTSTRAP_SQL)
+      .then(() => {
+        console.log("Database initialized and migrated successfully")
+      })
+      .catch((error) => {
+        globalForDb.__vigabDbInitPromise = undefined
+        throw error
+      })
+  }
+  return globalForDb.__vigabDbInitPromise
+}
+
+/**
+ * Startup bootstrap with a bounded retry, so a transient failure (e.g. a
+ * scale-to-zero Postgres still waking up) is not accepted as a finished
+ * startup that leaves a legacy schema without its compatibility columns.
+ * Throws the last error once every attempt has failed.
+ */
+export async function initializeDatabaseWithRetry({
+  pool = getPool(),
+  attempts = 4,
+  baseDelayMs = 1_000,
+}: {
+  pool?: Pool
+  attempts?: number
+  baseDelayMs?: number
+} = {}): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await ensureDatabaseInitialized(pool)
+      return
+    } catch (error) {
+      if (attempt >= attempts) throw error
+      console.error(
+        `Database initialization failed (attempt ${attempt}/${attempts}), retrying`
+      )
+      await new Promise((resolve) =>
+        setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1))
+      )
+    }
+  }
 }

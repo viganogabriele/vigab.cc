@@ -40,5 +40,8 @@ jobs:
       - name: Run Biome
         run: pnpm exec biome ci .
 
+      - name: Run regression tests
+        run: pnpm test
+
       - name: Check TypeScript types
         run: pnpm run build

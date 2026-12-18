@@ -15,18 +15,19 @@ pnpm build                   # production build
 pnpm check                   # Biome lint/format check
 pnpm check:fix               # apply Biome fixes
 pnpm exec biome ci .         # CI's Biome command
-pnpm test                    # vitest run (unit tests)
+pnpm test                    # vitest run against embedded PostgreSQL (PGlite)
 pnpm test:watch              # vitest watch mode
+pnpm db:migrate              # apply the idempotent schema to the configured DB
 ```
 
-CI runs `pnpm exec biome ci .` and `pnpm run build` with `SKIP_ENV_VALIDATION=true`.
+CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with `SKIP_ENV_VALIDATION=true`. On Vercel the build command is `pnpm vercel-build`, which runs `pnpm db:migrate` after a successful production build; preview builds never migrate.
 
 ## Architecture
 
 ### Entry points
 
 ```text
-src/app/[shortCode]/page.tsx          lookup, click recording, redirect
+src/app/[shortCode]/route.ts          cached lookup, 307 redirect, click recording after response
 src/app/admin/page.tsx                session-gated dashboard
 src/app/api/[...ts-rest]/route.ts     REST implementation, base path /api
 src/app/api/auth/[...nextauth]/       NextAuth handlers
@@ -42,7 +43,9 @@ src/lib/url-service.ts       all DB operations on urls/url_aliases/url_tags
 src/lib/analytics-service.ts click recording + aggregated analytics queries
 src/lib/analytics-schema.ts  Zod schemas for analytics tables
 src/lib/geo.ts               country detection from request IP
-src/lib/db.ts                pg.Pool singleton; schema init + idempotent migrations
+src/lib/db.ts                pg.Pool singleton (serverless-tuned); ensureDatabaseInitialized()
+src/lib/db-schema.ts         DATABASE_BOOTSTRAP_SQL: the whole idempotent schema
+src/lib/url-cache.ts         Data Cache for redirect lookups + per-code invalidation
 src/lib/auth.ts              Google OAuth; single-email allow-list via ALLOWED_EMAIL
 src/lib/schemas.ts           Zod types for DB rows and API responses
 src/lib/validations.ts       Zod input schemas (create, patch, tags)
@@ -53,7 +56,7 @@ src/hooks/urls.ts            TanStack Query hooks for the dashboard
 
 ### Change cascade
 
-When changing an API: update `contract.ts` → `validations.ts`/`schemas.ts` → `url-service.ts` or `analytics-service.ts` → `src/app/api/[...ts-rest]/route.ts`. Schema changes go in `initDatabase()`/`migrateDatabase()` in `db.ts` as idempotent SQL.
+When changing an API: update `contract.ts` → `validations.ts`/`schemas.ts` → `url-service.ts` or `analytics-service.ts` → `src/app/api/[...ts-rest]/route.ts`. Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQL. Every mutation that changes which code resolves where must call `revalidateUrlCodes()` with the affected codes.
 
 ## Database
 
@@ -68,7 +71,7 @@ Tables and their cascade behaviour:
 - `click_country_analytics` — per-day country breakdown (no PII stored).
 - `daily_unique_click_dedup` — transient HMAC hashes used for same-day unique dedup; purged after `DEDUP_RETENTION_DAYS` (1 day). IPs and User-Agents are **never written to any table**.
 
-Schema changes go in `initDatabase()` / `migrateDatabase()` in `db.ts` as idempotent SQL. There is no migration history or transaction wrapper. `SKIP_ENV_VALIDATION` also skips startup migration (suitable for builds, not runtime).
+Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQL; there is no migration history. It runs via `pnpm db:migrate` (production Vercel builds run it after `next build`) and, outside Vercel, once at startup from `src/instrumentation.ts`. Code must therefore not query new tables during `next build`. `SKIP_ENV_VALIDATION` also skips startup initialization (suitable for builds, not runtime).
 
 ## Authentication and authorization
 
@@ -84,7 +87,7 @@ For local dashboard work without OAuth, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` w
 - `getUrlByShortCode()` accepts both primary codes and alias codes.
 - `next.config.ts` has a `beforeFiles` rewrite mapping `/` to `https://vigab-links.vercel.app`.
 - Short URLs are always `https://${env.NEXT_PUBLIC_DOMAIN}/${short_code}`. `NEXT_PUBLIC_DOMAIN` is read from `process.env.DOMAIN` in `src/env.ts`; setting only `NEXT_PUBLIC_DOMAIN` is ineffective.
-- Custom codes: 2–25 chars `[a-zA-Z0-9_-]`. Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Collisions on generated codes are not retried.
+- Custom codes: 2–25 chars `[a-zA-Z0-9_-]`. Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Generated codes are redrawn up to 5 times on collision.
 - `PUT`/`DELETE` on `/urls/:shortCode` targets the **primary** code; they do not work via alias.
 - Click recording is fire-and-forget (`recordClickSafely` never throws; errors only log).
 
@@ -92,7 +95,7 @@ For local dashboard work without OAuth, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` w
 
 `AnalyticsService` (singleton `analyticsService`) is the only path for recording and querying clicks. It uses HMAC-SHA256 keyed with `ANALYTICS_HASH_SECRET` (falls back to `NEXTAUTH_SECRET`) to produce a daily rotating visitor hash — no cookies, no fingerprinting. `geo.ts` extracts the country from `CF-IPCountry` (or similar headers).
 
-Tests for pure helpers (hash, bucket truncation) are in `src/lib/analytics-service.test.ts` and `src/lib/geo.test.ts`, using `pg-mem` for DB-backed paths.
+Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `resetDatabase()` in `src/lib/test-postgres.ts`, which loads the real `DATABASE_BOOTSTRAP_SQL`.
 
 ## Environment
 

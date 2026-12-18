@@ -57,7 +57,7 @@ Browser dashboard ──► Next.js routes / ts-rest handler ──► UrlServic
         │                         │                              │
         └── TanStack Query        └── OpenAPI + Scalar docs      └── URLs, aliases, tags, analytics
 
-Short-link request ──► /[shortCode] ──► resolve code or alias ──► count click ──► redirect
+Short-link request ──► /[shortCode] ──► resolve code or alias ──► 307 redirect ──► count click after response
 ```
 
 `src/lib/contract.ts` is the API source of truth. `UrlService` owns database
@@ -128,13 +128,27 @@ pnpm build               # Create a production build
 pnpm start               # Serve the production build
 pnpm check               # Run Biome checks
 pnpm check:fix           # Apply Biome fixes
-pnpm test                # Run Vitest tests
+pnpm test                # Run Vitest with embedded PostgreSQL (PGlite)
+pnpm db:migrate          # Initialize or upgrade the configured database
 pnpm docker:build        # Build the Docker image
 ```
 
 For CI builds that do not have runtime secrets available, use
 `SKIP_ENV_VALIDATION=true`. Do not use it in production: it also disables the
 startup database initialization.
+
+## Vercel deployment
+
+Use `pnpm vercel-build` for Vercel builds. It runs the idempotent database
+migration after a successful production build. Preview builds expect an
+initialized database and never run schema changes. To prepare a separate
+preview database, run `pnpm db:migrate` with its environment loaded.
+Docker and local development still initialize the database at startup.
+
+The redirect handler uses the Next.js Data Cache for successful lookups.
+Changes made through the app invalidate the affected codes. GET requests
+schedule counters and analytics after the response. HEAD requests return
+the same redirect without recording a visit.
 
 ## Docker
 

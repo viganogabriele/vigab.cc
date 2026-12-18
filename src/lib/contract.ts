@@ -7,12 +7,17 @@ import {
   PaginatedUrlsResponse,
   URLRecord,
 } from "./schemas"
-import { createUrlSchema, patchUrlSchema, tagSchema } from "./validations"
+import {
+  aliasSchema,
+  createUrlSchema,
+  destinationSchema,
+  patchUrlSchema,
+  tagSchema,
+} from "./validations"
 
 const c = initContract()
 
 const APIError = z.object({ error: z.string() })
-const aliasBody = z.object({ aliasCode: z.string().min(2).max(25) })
 
 export const contract = c.router({
   getAllUrls: {
@@ -38,7 +43,7 @@ export const contract = c.router({
   updateUrl: {
     method: "PUT",
     path: "/urls/:shortCode",
-    body: z.object({ url: z.string().url() }),
+    body: z.object({ url: destinationSchema }),
     responses: { 200: URLRecord, 404: APIError },
     summary: "Update a short URL destination",
   },
@@ -77,7 +82,7 @@ export const contract = c.router({
   addAlias: {
     method: "POST",
     path: "/urls/:shortCode/aliases",
-    body: aliasBody,
+    body: aliasSchema,
     responses: { 201: AliasRecord, 400: APIError, 404: APIError },
     summary: "Add an alias to a short URL",
   },

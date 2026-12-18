@@ -143,84 +143,62 @@ export class AnalyticsService {
     ] as const
 
     // Two scopes per click: the specific route, and the whole link.
+    // Derive the (non-reversible) per-scope daily hashes up front so raw
+    // ip/userAgent are never referenced inside SQL or logs.
     const scopes = [
       { aliasId: input.aliasId, token: `${input.urlId}:${input.aliasId}` },
       { aliasId: LINK_SCOPE, token: `${input.urlId}:link` },
-    ]
+    ].map((s) => ({
+      aliasId: s.aliasId,
+      hash: computeDailyVisitorHash(this.secret, {
+        scopeToken: s.token,
+        dateStr,
+        ip: input.ip,
+        userAgent: input.userAgent,
+      }),
+    }))
+    const [routeScope, linkScope] = scopes
 
-    // All writes for a click run in ONE transaction so the dedup row and the
-    // aggregate increments succeed or fail together — no partial writes, and no
-    // "already deduped but not counted" undercount on a mid-write failure.
-    const client = await this.pool.connect()
-    try {
-      await client.query("BEGIN")
-
-      for (const s of scopes) {
-        // Derive the (non-reversible) per-scope daily hash. After this the raw
-        // ip/userAgent are not referenced by anything we persist.
-        const hash = computeDailyVisitorHash(this.secret, {
-          scopeToken: s.token,
-          dateStr,
-          ip: input.ip,
-          userAgent: input.userAgent,
-        })
-
-        // First sighting of this visitor today (for this scope) → count a
-        // unique. We check-then-insert inside the transaction; the unique
-        // constraint + ON CONFLICT DO NOTHING is the concurrency backstop.
-        const existing = await client.query(
-          `SELECT 1 FROM daily_unique_click_dedup
-           WHERE url_id = $1 AND alias_id = $2 AND bucket_date = $3
-             AND daily_visitor_hash = $4
-           LIMIT 1`,
-          [input.urlId, s.aliasId, dateStr, hash]
-        )
-        const uniqueDelta = existing.rows.length === 0 ? 1 : 0
-        if (uniqueDelta === 1) {
-          await client.query(
-            `INSERT INTO daily_unique_click_dedup
-               (url_id, alias_id, bucket_date, daily_visitor_hash)
-             VALUES ($1, $2, $3, $4)
-             ON CONFLICT (url_id, alias_id, bucket_date, daily_visitor_hash)
-             DO NOTHING`,
-            [input.urlId, s.aliasId, dateStr, hash]
-          )
-        }
-
-        for (const [type, start] of buckets) {
-          await client.query(
-            `INSERT INTO click_analytics_buckets
-               (url_id, alias_id, bucket_type, bucket_start, clicks_count, unique_estimated_count)
-             VALUES ($1, $2, $3, $4, 1, $5)
-             ON CONFLICT (url_id, alias_id, bucket_type, bucket_start)
-             DO UPDATE SET
-               clicks_count = click_analytics_buckets.clicks_count + 1,
-               unique_estimated_count =
-                 click_analytics_buckets.unique_estimated_count + $5,
-               updated_at = CURRENT_TIMESTAMP`,
-            [input.urlId, s.aliasId, type, start, uniqueDelta]
-          )
-        }
-
-        await client.query(
-          `INSERT INTO click_country_analytics
-             (url_id, alias_id, bucket_date, country_code, clicks_count)
-           VALUES ($1, $2, $3, $4, 1)
-           ON CONFLICT (url_id, alias_id, bucket_date, country_code)
-           DO UPDATE SET
-             clicks_count = click_country_analytics.clicks_count + 1,
-             updated_at = CURRENT_TIMESTAMP`,
-          [input.urlId, s.aliasId, dateStr, country]
-        )
-      }
-
-      await client.query("COMMIT")
-    } catch (e) {
-      await client.query("ROLLBACK")
-      throw e
-    } finally {
-      client.release()
-    }
+    // One PostgreSQL statement is atomic. Only the transaction that inserted
+    // the visitor hash gets a unique increment, even on concurrent requests.
+    await this.pool.query(
+      `WITH scopes(alias_id, visitor_hash) AS (
+         VALUES ($2::integer, $3::text), ($4::integer, $5::text)
+       ), fresh AS (
+         INSERT INTO daily_unique_click_dedup
+           (url_id, alias_id, bucket_date, daily_visitor_hash)
+         SELECT $1, alias_id, $6, visitor_hash FROM scopes
+         ON CONFLICT DO NOTHING RETURNING alias_id
+       ), countries AS (
+         INSERT INTO click_country_analytics
+           (url_id, alias_id, bucket_date, country_code, clicks_count)
+         SELECT $1, alias_id, $6, $7, 1 FROM scopes
+         ON CONFLICT (url_id, alias_id, bucket_date, country_code)
+         DO UPDATE SET clicks_count = click_country_analytics.clicks_count + 1,
+                       updated_at = CURRENT_TIMESTAMP
+       )
+       INSERT INTO click_analytics_buckets
+         (url_id, alias_id, bucket_type, bucket_start, clicks_count, unique_estimated_count)
+       SELECT $1, s.alias_id, b.kind, b.start_at, 1,
+              CASE WHEN f.alias_id IS NULL THEN 0 ELSE 1 END
+       FROM scopes s LEFT JOIN fresh f USING (alias_id)
+       CROSS JOIN (VALUES ($8::text,$9::timestamptz), ($10::text,$11::timestamptz),
+                          ($12::text,$13::timestamptz)) b(kind,start_at)
+       ON CONFLICT (url_id, alias_id, bucket_type, bucket_start)
+       DO UPDATE SET clicks_count = click_analytics_buckets.clicks_count + 1,
+         unique_estimated_count = click_analytics_buckets.unique_estimated_count
+           + EXCLUDED.unique_estimated_count, updated_at = CURRENT_TIMESTAMP`,
+      [
+        input.urlId,
+        routeScope.aliasId,
+        routeScope.hash,
+        linkScope.aliasId,
+        linkScope.hash,
+        dateStr,
+        country,
+        ...buckets.flat(),
+      ]
+    )
   }
 
   /**
@@ -275,15 +253,21 @@ export class AnalyticsService {
     const now = at ?? new Date()
 
     const urlRes = await this.pool.query(
-      `SELECT id, short_code FROM urls u
-       WHERE u.short_code = $1
-          OR u.id = (SELECT url_id FROM url_aliases WHERE alias_code = $1 LIMIT 1)
+      `SELECT id, short_code FROM urls WHERE short_code = $1
+       UNION ALL
+       SELECT u.id, u.short_code FROM url_aliases a
+       INNER JOIN urls u ON u.id = a.url_id
+       WHERE a.alias_code = $1
        LIMIT 1`,
       [shortCode]
     )
     if (!urlRes.rows[0]) return null
     const urlId: number = urlRes.rows[0].id
     const primaryCode: string = urlRes.rows[0].short_code
+
+    // Windows keep the payload small; charts only need recent history.
+    const hourFloor = now.getTime() - 48 * 3_600_000
+    const dayFloor = now.getTime() - 90 * 86_400_000
 
     const [aliasRes, bucketRes, countryRes] = await Promise.all([
       this.pool.query(
@@ -292,8 +276,10 @@ export class AnalyticsService {
       ),
       this.pool.query(
         `SELECT alias_id, bucket_type, bucket_start, clicks_count, unique_estimated_count
-         FROM click_analytics_buckets WHERE url_id = $1`,
-        [urlId]
+         FROM click_analytics_buckets
+         WHERE url_id = $1
+           AND (bucket_type <> 'hour' OR bucket_start >= $2)`,
+        [urlId, new Date(hourFloor)]
       ),
       this.pool.query(
         `SELECT alias_id, country_code, SUM(clicks_count)::int AS clicks
@@ -317,9 +303,6 @@ export class AnalyticsService {
     ]
 
     const todayStr = utcDateString(now)
-    // Windows keep the payload small; charts only need recent history.
-    const hourFloor = now.getTime() - 48 * 3_600_000
-    const dayFloor = now.getTime() - 90 * 86_400_000
 
     const scopes = scopeDefs.map((def) => {
       const mine = buckets.filter((b) => b.alias_id === def.aliasId)

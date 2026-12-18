@@ -1,6 +1,7 @@
 import { createNextHandler } from "@ts-rest/serverless/next"
 import { analyticsService } from "@/lib/analytics-service"
 import { contract } from "@/lib/contract"
+import { revalidateUrlCodes } from "@/lib/url-cache"
 import { urlService } from "@/lib/url-service"
 
 const handler = createNextHandler(
@@ -19,6 +20,7 @@ const handler = createNextHandler(
           body.aliases,
           body.tags
         )
+        revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
         return { status: 201, body: urlRecord }
       } catch (error) {
         return {
@@ -40,6 +42,7 @@ const handler = createNextHandler(
     updateUrl: async ({ params, body }) => {
       const urlRecord = await urlService.updateUrl(params.shortCode, body.url)
       if (!urlRecord) return { status: 404, body: { error: "URL not found" } }
+      revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
       return { status: 200, body: urlRecord }
     },
 
@@ -50,8 +53,10 @@ const handler = createNextHandler(
     },
 
     deleteUrl: async ({ params }) => {
-      const deleted = await urlService.deleteUrl(params.shortCode)
-      if (!deleted) return { status: 404, body: { error: "URL not found" } }
+      const deletedCodes = await urlService.deleteUrlWithCodes(params.shortCode)
+      if (!deletedCodes)
+        return { status: 404, body: { error: "URL not found" } }
+      revalidateUrlCodes(deletedCodes)
       return { status: 204, body: undefined }
     },
 
@@ -88,7 +93,11 @@ const handler = createNextHandler(
       const urlRecord = await urlService.getUrlByShortCode(params.shortCode)
       if (!urlRecord) return { status: 404, body: { error: "URL not found" } }
       try {
-        await urlService.addAlias(urlRecord.id, body.aliasCode)
+        const affectedCodes = await urlService.addAlias(
+          urlRecord.id,
+          body.aliasCode
+        )
+        revalidateUrlCodes(affectedCodes)
         const aliasRow = await urlService.getAliasRow(
           urlRecord.id,
           body.aliasCode
@@ -118,6 +127,7 @@ const handler = createNextHandler(
         params.aliasCode
       )
       if (!deleted) return { status: 404, body: { error: "Alias not found" } }
+      revalidateUrlCodes([params.aliasCode])
       return { status: 204, body: undefined }
     },
 
@@ -130,6 +140,7 @@ const handler = createNextHandler(
           params.aliasCode
         )
         if (!updated) return { status: 404, body: { error: "Alias not found" } }
+        revalidateUrlCodes([updated.short_code, ...updated.aliases])
         return { status: 200, body: updated }
       } catch (error) {
         return {

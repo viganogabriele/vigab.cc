@@ -40,7 +40,7 @@ There is no dedicated unit/integration test script or test directory. CI runs
 
 ```
 src/app/                         Next routes and root layout
-  [shortCode]/page.tsx            lookup, click count, redirect
+  [shortCode]/route.ts            cached lookup, 307 redirect, click count after response
   admin/page.tsx                  session-gated dashboard page
   api/[...ts-rest]/route.ts       REST implementation, base path /api
   api/auth/[...nextauth]/route.ts NextAuth handlers
@@ -50,7 +50,9 @@ src/lib/
   contract.ts                     ts-rest route/request/response source of truth
   validations.ts, schemas.ts      Zod input and database/API shapes
   url-service.ts                  URL business logic and SQL operations
-  db.ts                           Pool, schema initialization, startup migrations
+  db.ts                           Pool and ensureDatabaseInitialized()
+  db-schema.ts                    idempotent bootstrap SQL (whole schema)
+  url-cache.ts                    redirect Data Cache and per-code invalidation
   auth.ts                         Google provider and email allow-list
   qr-config.ts                    QR option source of truth
 src/components/                  dashboard and feature components
@@ -84,17 +86,20 @@ in `url_aliases`; tags live in `url_tags`. `url_aliases.url_id` and
 from `DATABASE_URL`) and otherwise uses `DB_HOST`, `DB_PORT`, `DB_USER`,
 `DB_PASS`, and `DB_NAME`.
 
-On module initialization—unless `SKIP_ENV_VALIDATION` is set—it asynchronously
-creates the `urls` and `url_aliases` tables/indexes, then runs idempotent SQL
-(`ALTER TABLE ... IF NOT EXISTS`, `CREATE TABLE ... IF NOT EXISTS`) to add
-`is_starred`, preserve the older nullable `urls.tag` column, create `url_tags`,
-and copy existing `urls.tag` values into it. There is no migration history,
-transaction wrapper, or migration command. Put compatible, idempotent schema
-changes in `initDatabase()`/`migrateDatabase()` and preserve the ordering.
+The whole schema is one idempotent script, `DATABASE_BOOTSTRAP_SQL` in
+`src/lib/db-schema.ts` (`CREATE ... IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN
+IF NOT EXISTS`, the legacy `urls.tag` backfill and the analytics tables). There
+is no migration history. Put compatible, idempotent changes there and preserve
+the ordering of dependent tables.
 
-`SKIP_ENV_VALIDATION` suppresses that startup initialization as well as env
+`pnpm db:migrate` applies it. On Vercel, `pnpm vercel-build` runs it after a
+successful production build; preview builds never migrate, so a preview
+database must be migrated by hand. Outside Vercel, `src/instrumentation.ts`
+runs it once at startup. Code must not query new tables during `next build`.
+
+`SKIP_ENV_VALIDATION` suppresses startup initialization as well as env
 validation, so it is suitable for builds but not a substitute for a configured
-runtime database.
+runtime database. Tests run against PGlite via `src/lib/test-postgres.ts`.
 
 ## Authentication and authorization
 
