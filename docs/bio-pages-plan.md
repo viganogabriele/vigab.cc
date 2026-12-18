@@ -25,20 +25,19 @@ Non introduce un secondo sistema di autenticazione, di cache o di migrazione.
 
 ### 0.1 Prerequisito: merge di #4 e #5
 
-#4 e #5 sono in conflitto tra loro in `src/app/api/[...ts-rest]/route.ts`,
-`src/lib/actions.ts`, `src/lib/analytics-service.ts`, `src/lib/contract.ts`,
-`src/lib/url-service.ts`, `src/lib/validations.ts` e `pnpm-lock.yaml`.
+I conflitti tra #4 e #5 sono già risolti: il branch di #5 contiene #4 tramite
+un merge che mantiene entrambi i comportamenti (controllo dei permessi, poi
+invalidazione della cache; `newShortCodeValidator` per i codici e
+`destinationSchema` per le destinazioni).
 
-Ordine consigliato:
+Ordine:
 
 1. Merge di **#4**.
-2. Rebase di **#5** su `main`, mantenendo **entrambi** i comportamenti:
-   - in `route.ts` e `actions.ts`: prima il controllo dei permessi (#5), poi
-     l'invalidazione della cache con `revalidateUrlCodes()` (#4);
-   - in `validations.ts`: `newShortCodeValidator` (#5) per i codici e
-     `destinationSchema` (#4) per le destinazioni.
-3. Merge di **#5**.
-4. Il branch della Bio Page parte da `main` aggiornato.
+2. Merge di **#5** (dopo il punto 1 il suo diff contiene solo le modifiche di #5).
+3. Il branch della Bio Page parte da `main` aggiornato.
+
+Prima di andare in produzione con #5 va impostata `ALLOWED_EMAILS` (oppure le
+variabili `ROLE_*`): senza nessuna delle due, il login non concede alcun ruolo.
 
 ---
 
@@ -263,10 +262,9 @@ pagina può essere unita a `main` mentre `/` continua a servire `vigab-links`.
 
 ### 3.4 Codici riservati
 
-`RESERVED_SHORT_CODES` (da #5) va esteso con le route statiche, esistenti e
-nuove, che hanno un nome valido come short code:
+`RESERVED_SHORT_CODES` (da #5, che già include `privacy`) va esteso con le
+nuove route statiche che hanno un nome valido come short code:
 
-- `privacy` (esiste già e manca dalla lista);
 - `opengraph-image` (Wave 2);
 - `p` (eventuali pagine multiple; oggi già escluso dal minimo di 2 caratteri,
   ma va reso esplicito).
