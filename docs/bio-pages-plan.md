@@ -187,7 +187,7 @@ HTML né Markdown. Gli a capo si rendono con `white-space: pre-line`.
 
 | Operazione sugli URL | Effetto sui blocchi bio | Intervento |
 | :--- | :--- | :--- |
-| `deleteUrl` / `deleteUrlWithCodes` | Bloccata da `RESTRICT` | Per `23001` (RESTRICT in PGlite) o `23503` su `bio_blocks_url_fk` restituire `409` nel contratto e nel DELETE URL, con errore equivalente nella server action. Conservare il 404 per codice assente. |
+| `deleteUrl` / `deleteUrlWithCodes` | Bloccata da `RESTRICT` | Per `23001` (`restrict_violation`, il codice che PostgreSQL usa per `ON DELETE RESTRICT`) o `23503` su `bio_blocks_url_fk` restituire `409` nel contratto e nel DELETE URL, con errore equivalente nella server action. Conservare il 404 per codice assente. |
 | `insertAlias` con unione (alias uguale allo short code di un altro URL, la cui riga viene cancellata) | La `DELETE` fallirebbe per `RESTRICT` | Nella stessa transazione, **prima** della `DELETE`: `UPDATE bio_blocks SET url_id = $new WHERE url_id = $old`. |
 | `renameShortCode` | L'`href` in cache punta al vecchio codice, che non esiste più | Invalidare la cache bio (§4). |
 | `promoteAlias` | Il vecchio primario resta valido come alias | Invalidare la cache bio, così l'`href` usa il nuovo primario. |
@@ -395,7 +395,7 @@ nome dinamico sull'intera libreria, che porterebbe migliaia di icone nel bundle.
 
 ### 5.6 Immagini
 
-- **MVP**: solo l'avatar, servito da `/public` oppure da un host in
+- **MVP**: solo l'avatar, servito da `/public/bio-assets/` (URL `/bio-assets/…`) oppure da un host in
   `BIO_IMAGE_HOSTS`, sempre tramite `next/image`.
 - `next/image` fa da proxy: il browser del visitatore non contatta mai il dominio
   esterno, quindi il suo IP non arriva a terze parti.
@@ -429,9 +429,13 @@ nome dinamico sull'intera libreria, che porterebbe migliaia di icone nel bundle.
   - solo se `fromBio`, aggiungere una riga con token HMAC `${urlId}:bio`.
     Usare chiave `source:bio` (non valida come alias) e aggiornare `schemas.ts`.
     Conservare un solo incremento del contatore URL e dell’eventuale alias.
-  - `promoteAlias` non tocca `-2`. Nell’unione resta la semantica di #4:
-    il totale viene trasferito, ma il cascade elimina i bucket della riga
-    rimossa, inclusi quelli bio. Segnalarlo prima di confermare l’unione.
+  - `promoteAlias` non tocca `-2`. Nell’unione di alias, #4 sposta i bucket
+    e i dati per paese dell’URL assorbito su quello che resta (lo scope `0`
+    diventa il nuovo alias, gli scope sentinella come `-1` e `-2` si sommano),
+    quindi anche lo storico bio viene conservato.
+  - Il redirect conta il click solo se il codice punta ancora al target
+    catturato, altrimenti lo risolve di nuovo (`countClick` in #4). Lo scope
+    bio va registrato sul target effettivamente accreditato.
 - Documentare `-2` in `CLAUDE.md` (sezione Database) e in `analytics-schema.ts`.
 - Limite accettato: chiunque può aggiungere `?src=bio` a uno short link e
   gonfiare il contatore della bio. Il contatore totale del link resta corretto.
