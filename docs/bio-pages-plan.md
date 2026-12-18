@@ -25,7 +25,7 @@ Non introduce un secondo sistema di autenticazione, di cache o di migrazione.
 
 ### 0.1 Prerequisito: merge di #4 e #5
 
-I conflitti tra #4 e #5 sono già risolti: il branch di #5 contiene #4 tramite
+Verifica su #4 (`a595f73`) e #5 (`b10f821`): il branch di #5 contiene #4 tramite
 un merge che mantiene entrambi i comportamenti (controllo dei permessi, poi
 invalidazione della cache; `newShortCodeValidator` per i codici e
 `destinationSchema` per le destinazioni).
@@ -33,11 +33,13 @@ invalidazione della cache; `newShortCodeValidator` per i codici e
 Ordine:
 
 1. Merge di **#4**.
-2. Merge di **#5** (dopo il punto 1 il suo diff contiene solo le modifiche di #5).
+2. Riconfrontare **#5** con `main` dopo il merge di #4. Se #4 è stata integrata con squash o sono arrivati nuovi commit, riallineare #5 e verificare il diff prima del merge.
 3. Il branch della Bio Page parte da `main` aggiornato.
 
 Prima di andare in produzione con #5 va impostata `ALLOWED_EMAILS` (oppure le
-variabili `ROLE_*`): senza nessuna delle due, il login non concede alcun ruolo.
+variabili `ROLE_*`): senza regole il login non concede alcun ruolo.
+Con la sola allow-list ogni email ammessa riceve `admin`. Con entrambe le
+configurazioni servono sia l’email ammessa sia un ruolo dai claim OIDC.
 
 ---
 
@@ -108,7 +110,7 @@ CREATE TABLE IF NOT EXISTS bio_blocks (
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   starts_at   TIMESTAMPTZ,
   ends_at     TIMESTAMPTZ,
-  url_id      INTEGER REFERENCES urls(id) ON DELETE RESTRICT,
+  url_id      INTEGER CONSTRAINT bio_blocks_url_fk REFERENCES urls(id) ON DELETE RESTRICT,
   direct_url  TEXT,
   title       VARCHAR(80)  NOT NULL DEFAULT '',
   subtitle    VARCHAR(140),
@@ -174,7 +176,9 @@ Nuovi helper:
     usa per i redirect). Un `href` non valido fa scartare il blocco.
 - `isAllowedImageUrl(raw)`: solo `https:` e solo host presenti in
   `BIO_IMAGE_HOSTS`, la stessa lista usata in `images.remotePatterns` (§5.6).
-  I path locali (`/…`) sono ammessi.
+  Per gli asset locali ammettere solo file statici sotto `/bio-assets/`
+  dopo normalizzazione. Escludere URL relativi al protocollo, backslash,
+  percorsi verso redirect, API o admin e SVG remoti non ottimizzati.
 
 Testi (`bio`, `content`, `title`, `subtitle`) sono **testo semplice**: niente
 HTML né Markdown. Gli a capo si rendono con `white-space: pre-line`.
@@ -183,7 +187,7 @@ HTML né Markdown. Gli a capo si rendono con `white-space: pre-line`.
 
 | Operazione sugli URL | Effetto sui blocchi bio | Intervento |
 | :--- | :--- | :--- |
-| `deleteUrl` / `deleteUrlWithCodes` | Bloccata da `RESTRICT` | Convertire l'errore di FK (`23503`) in un messaggio chiaro, mostrato dall'interfaccia. |
+| `deleteUrl` / `deleteUrlWithCodes` | Bloccata da `RESTRICT` | Per `23001` (RESTRICT in PGlite) o `23503` su `bio_blocks_url_fk` restituire `409` nel contratto e nel DELETE URL, con errore equivalente nella server action. Conservare il 404 per codice assente. |
 | `insertAlias` con unione (alias uguale allo short code di un altro URL, la cui riga viene cancellata) | La `DELETE` fallirebbe per `RESTRICT` | Nella stessa transazione, **prima** della `DELETE`: `UPDATE bio_blocks SET url_id = $new WHERE url_id = $old`. |
 | `renameShortCode` | L'`href` in cache punta al vecchio codice, che non esiste più | Invalidare la cache bio (§4). |
 | `promoteAlias` | Il vecchio primario resta valido come alias | Invalidare la cache bio, così l'`href` usa il nuovo primario. |
@@ -254,11 +258,10 @@ pagina può essere unita a `main` mentre `/` continua a servire `vigab-links`.
 1. Merge dell'MVP con la `rewrite` ancora attiva.
 2. Ricreare i contenuti di `vigab-links` dall'editor (sono pochi link: niente
    script di import). Verificare dall'anteprima dell'editor.
-3. Pubblicare la pagina (`is_published = TRUE`).
+3. Pubblicare la pagina (`is_published = TRUE`) e aggiornare `/privacy` (§6.3).
 4. PR separata che rimuove la `rewrite` da `next.config.ts`.
 5. **Rollback**: revert di quella PR. `vigab-links` resta online per 30 giorni,
    poi viene archiviato.
-6. Aggiornare `/privacy` prima del passo 4 (§6.3).
 
 ### 3.4 Codici riservati
 
@@ -290,6 +293,19 @@ File: `src/lib/bio-cache.ts`, sullo stesso schema di `url-cache.ts` di #4.
   - nei percorsi URL che cambiano lo `short_code` di un URL usato dalla bio:
     `renameShortCode`, `promoteAlias`, `insertAlias` con unione. Va chiamata
     accanto a `revalidateUrlCodes()`, sia in `route.ts` sia in `actions.ts`.
+
+Includere anche `createShortUrl` con alias iniziali, che chiama a sua volta
+`insertAlias`. Invalidare dopo il commit anche in questo percorso, mantenendo
+l’invalidazione di #4 per primario, vecchio codice e alias trasferiti. Se le
+destinazioni differiscono, rollback senza spostare blocchi né invalidare.
+La rinomina oggi passa dalla server action. Coprire ogni punto di ingresso
+esistente senza introdurre un endpoint di rinomina.
+
+La cache pubblica conserva timestamp ISO, da convertire prima dei confronti
+(`starts_at <= now < ends_at`, estremi nulli aperti). Usare la stessa lettura
+per pagina e metadata, senza esporre profilo o immagini di una bozza.
+Inviare al client solo i blocchi visibili. L’editor legge direttamente dal DB
+con risposta privata `no-store`, inclusi i blocchi disattivati.
 
 Un unico tag globale basta: le scritture sono rare e c'è una sola pagina.
 
@@ -406,11 +422,16 @@ nome dinamico sull'intera libreria, che porterebbe migliaia di icone nel bundle.
   continuano a non registrare nulla.
 - In `src/lib/analytics-service.ts`:
   - nuova costante `BIO_SCOPE = -2`;
-  - `RecordClickInput` riceve `extraScopes?: number[]`;
+  - `RecordClickInput` riceve `fromBio: boolean`;
   - la CTE di `recordClick` (oggi fissa a due scope, route e link) viene
     generalizzata a N scope, con dedup giornaliera per ogni scope;
   - `getAnalytics` aggiunge lo scope "Dalla bio page" quando ha dati;
-  - `promoteAlias` non tocca `-2`.
+  - solo se `fromBio`, aggiungere una riga con token HMAC `${urlId}:bio`.
+    Usare chiave `source:bio` (non valida come alias) e aggiornare `schemas.ts`.
+    Conservare un solo incremento del contatore URL e dell’eventuale alias.
+  - `promoteAlias` non tocca `-2`. Nell’unione resta la semantica di #4:
+    il totale viene trasferito, ma il cascade elimina i bucket della riga
+    rimossa, inclusi quelli bio. Segnalarlo prima di confermare l’unione.
 - Documentare `-2` in `CLAUDE.md` (sezione Database) e in `analytics-schema.ts`.
 - Limite accettato: chiunque può aggiungere `?src=bio` a uno short link e
   gonfiare il contatore della bio. Il contatore totale del link resta corretto.
@@ -456,8 +477,16 @@ nell'OpenAPI e segue la catena descritta in `CLAUDE.md`.
 | `DELETE /bio/blocks/:id` | `bio:write` | |
 | `PUT /bio/blocks/order` | `bio:write` | Body `{ ids: number[] }`. Una transazione; l'insieme degli id deve coincidere con i blocchi della pagina. |
 
-- Ogni handler inizia con `authorizeApi(canReadBio | canWriteBio)` (#5) e ogni
-  mutazione termina con `revalidateBio()`.
+- Usare `await authorizeApi(canReadBio)` su GET e `await authorizeApi(canWriteBio)`
+  sulle mutazioni. In caso di diniego restituire subito `auth.response`.
+  Ereditare `commonResponses` 401/403 di #5 e verificare l’OpenAPI generato.
+  Dopo il commit chiamare `revalidateBio()` e aggiornare la query dell’editor.
+- GET senza radice restituisce 404 e apre lo stato iniziale dell’editor.
+  PUT usa `ON CONFLICT (is_root) WHERE is_root`. Per le mutazioni dei blocchi
+  bloccare la radice con `FOR UPDATE` nella stessa transazione e limitare le
+  query al suo ID. Rifiutare ID duplicati, mancanti o estranei nel riordino.
+  Per PATCH validare con Zod il blocco risultante dopo l’unione con i dati
+  esistenti. Dichiarare 400 e 404 dove applicabili nel contratto.
 - Gli errori di vincolo (`23514` CHECK, `23503` FK) diventano `400` con un
   messaggio leggibile.
 
@@ -470,11 +499,22 @@ nell'OpenAPI e segue la catena descritta in `CLAUDE.md`.
 | Creare un nuovo short link dalla card | `bio:write` **e** `urls:write`. Il link viene creato con il tag `bio` e compare normalmente in Short Links. |
 
 Un utente con solo il ruolo `bio` può quindi usare soltanto link diretti. È una
-scelta voluta: altrimenti il ruolo `bio` vedrebbe l'elenco completo degli URL.
+regola da applicare sul server. Per POST e PATCH con `url_id` non nullo
+verificare `canReadUrls(auth.caller.roles)` prima del lookup, anche per ID
+inesistenti (403). Senza quel permesso il GET restituisce un riferimento
+opaco (`hasShortLink: true`), senza ID, codice, destinazione o statistiche.
+Un PATCH che omette il riferimento lo conserva. Nell’editor mostrare un
+segnaposto e non montare le query URL, tag o analytics senza `urls:read`.
+Per creare un link usare il POST URL di #5, poi associare l’ID restituito.
+Se il secondo salvataggio fallisce, riprovare con lo stesso ID.
 
 ### 7.3 `/admin`
 
 - Gate di `src/app/admin/page.tsx`: `canReadUrls(roles) || canReadBio(roles)`.
+- Conservare i controlli OIDC di #5 e il bypass esplicito solo in sviluppo.
+  Sostituire il singolo `canWrite` con permessi distinti per modulo, calcolati
+  sull’intero array di ruoli. Applicarli anche ai componenti figli e alle
+  scorciatoie da tastiera.
 - `Dashboard` riceve i permessi e mostra le schede:
   - **Short Links** se `canReadUrls`;
   - **Bio** se `canReadBio`.
@@ -491,7 +531,9 @@ scelta voluta: altrimenti il ruolo `bio` vedrebbe l'elenco completo degli URL.
   - *Profilo e stile*: dati profilo, layout `bento`/`list`, tema, accento,
     stato di pubblicazione.
   - *Blocchi*: elenco ordinabile, dimensioni `1×1 · 2×1 · 2×2`, attivo/non
-    attivo, click dalla bio negli ultimi 30 giorni (scope `-2`).
+    attivo. Con `urls:read`, mostrare i click bio degli ultimi 30 giorni
+    per URL (scope `-2`, somma dei bucket giornalieri). Due card con lo stesso
+    URL condividono il dato. Deduplicare le query per URL.
 - **Destra**: anteprima con lo stesso `<BioPageView />` e con
   `selectVisibleBlocks()`, alimentata dallo stato locale non salvato.
   - *Mobile*: contenitore largo 390px.
@@ -500,8 +542,8 @@ scelta voluta: altrimenti il ruolo `bio` vedrebbe l'elenco completo degli URL.
 - **Riordino**: `@dnd-kit/core` + `@dnd-kit/sortable` (nuove dipendenze), con
   sensore da tastiera. In più, pulsanti ↑/↓ su ogni blocco come alternativa
   accessibile. Il salvataggio usa `PUT /bio/blocks/order`.
-- Cancellare uno short link usato da un blocco mostra l'errore di §2.2 con il
-  nome del blocco.
+- Cancellare uno short link usato da un blocco mostra l'errore di §2.2 senza rivelare
+  il nome del blocco agli utenti privi di `bio:read`.
 
 ---
 
@@ -538,7 +580,7 @@ Rimandati, con le condizioni per riprenderli:
 
 | # | Passo | File principali |
 | :--- | :--- | :--- |
-| 0 | Merge di #4, rebase e merge di #5 (§0.1) | — |
+| 0 | Merge di #4, verifica e merge di #5 (§0.1) | — |
 | 1 | Schema, validazione, service e cache | `bio-schema.ts`, `db-schema.ts`, `validations.ts`, `bio-service.ts`, `bio-cache.ts` |
 | 2 | Integrità con lo shortener | `url-service.ts` (§2.2), `actions.ts`, `api/[...ts-rest]/route.ts` (`revalidateBio`) |
 | 3 | Analytics click dalla bio | `analytics-service.ts`, `[shortCode]/route.ts`, `CLAUDE.md` |
@@ -580,6 +622,19 @@ Test con PGlite (`src/lib/test-postgres.ts`):
   parametro non tocca `-2`; `HEAD` non registra nulla.
 - **Funzioni pure**: `selectVisibleBlocks` (attivo, finestra temporale ai
   bordi, `href` non validi); calcolo del colore del testo sull'accento.
+
+Test di integrazione sulla base combinata di #4 e #5:
+
+- Eseguire il bootstrap due volte su DB vuoto e su dati preesistenti. Provare
+  unione via creazione e aggiunta alias, collisione con destinazione diversa,
+  rollback, promozione e rinomina con cache già popolata. Verificare 307,
+  destinazione e conteggi per primario e alias dopo ogni operazione.
+- Provare richieste dirette con `bio` (anche ID inventato), `urls` (nessun
+  accesso bio), `viewer` (sole letture), `bio + viewer` (associazione senza
+  creazione URL) e `admin`. Verificare anche la dashboard e le richieste di rete.
+- Su preview isolata disattivare la rewrite per provare la vera home.
+  Verificare pubblicazione, ritiro, metadata, cambio di finestra a cache calda
+  e 404 senza dati privati. Ripetere dopo il cutover e verificare il rollback.
 
 Prima del merge di ogni PR:
 
