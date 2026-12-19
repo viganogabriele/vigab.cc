@@ -1,4 +1,5 @@
 import { tsr } from "@ts-rest/serverless/next"
+import { analyticsService } from "./analytics-service"
 import { authorizeApi, FORBIDDEN_RESPONSE } from "./api-auth"
 import { canReadBio, canReadUrls, canWriteBio } from "./auth"
 import { revalidateBio } from "./bio-cache"
@@ -45,6 +46,16 @@ export function serializeBioBlock(
 
 export function createBioHandlers(service: BioService = bioService) {
   return tsr.router(contract.bio, {
+    clickCounts: async ({ body }) => {
+      const auth = await authorizeApi(canReadUrls)
+      if (!auth.ok) return auth.response
+      return {
+        status: 200,
+        body: Object.fromEntries(
+          await analyticsService.getBioClickCounts([...new Set(body.ids)])
+        ),
+      }
+    },
     getPage: async () => {
       const auth = await authorizeApi(canReadBio)
       if (!auth.ok) return auth.response

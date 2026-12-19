@@ -658,3 +658,16 @@ describe("OpenAPI document generation", () => {
     }
   })
 })
+
+it("restricts batched bio counts to URL readers", async () => {
+  const id = await seedShortUrl(poolHolder.current as Pool)
+  const counts = () => callApi("POST", "/bio/clicks", { ids: [id, id] })
+  setCaller(null)
+  expect((await counts()).status).toBe(401)
+  setCaller(["bio"])
+  expect((await counts()).status).toBe(403)
+  setCaller(["viewer"])
+  const response = await counts()
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({})
+})

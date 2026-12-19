@@ -47,6 +47,7 @@ import type { UrlRecord, UrlsQueryParams } from "@/lib/schemas"
 import { getTagColor, makeShortUrl } from "@/lib/utils"
 import { AliasStatsDialog } from "./alias-stats-dialog"
 import { AnalyticsDialog } from "./analytics-dialog"
+import { BioEditor } from "./bio/editor"
 import { CreateUrlDialog } from "./create-url-dialog"
 import { type EditDialogState, EditUrlDialog } from "./edit-url-dialog"
 import { PaginationControls } from "./pagination"
@@ -58,16 +59,60 @@ import { MobileRow, UrlRecordRow } from "./url-record-row"
 export interface DashboardProps {
   user?: { name: string; email: string }
   userRole?: Role
-  canWrite?: boolean
+  readUrls: boolean
+  writeUrls: boolean
+  readBio: boolean
+  writeBio: boolean
   authEnabled?: boolean
 }
 
-export function Dashboard({
+export function Dashboard(props: DashboardProps) {
+  const [bio, setBio] = useState(!props.readUrls)
+  return (
+    <>
+      <nav
+        aria-label="Dashboard"
+        className="container mx-auto flex gap-2 px-6 pt-5"
+      >
+        {props.readUrls && (
+          <Button
+            aria-pressed={!bio}
+            variant={bio ? "outline" : "default"}
+            onClick={() => setBio(false)}
+          >
+            Short Links
+          </Button>
+        )}
+        {props.readBio && (
+          <Button
+            aria-pressed={bio}
+            variant={bio ? "default" : "outline"}
+            onClick={() => setBio(true)}
+          >
+            Bio
+          </Button>
+        )}
+        {bio && props.authEnabled && (
+          <Button asChild variant="ghost" className="ml-auto">
+            <a href="/auth/logout">Logout</a>
+          </Button>
+        )}
+      </nav>
+      {bio && props.readBio ? (
+        <BioEditor {...props} />
+      ) : (
+        props.readUrls && <ShortLinks {...props} />
+      )}
+    </>
+  )
+}
+
+function ShortLinks({
   user,
   userRole = "admin",
-  canWrite = true,
+  writeUrls: canWrite,
   authEnabled = true,
-}: DashboardProps = {}) {
+}: DashboardProps) {
   const [searchInput, setSearchInput] = useState("")
   const [debouncedSearch] = useDebounce(searchInput, 300)
   const [qp, setQueryParams] = useState<UrlsQueryParams>({

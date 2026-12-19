@@ -91,6 +91,13 @@ export type BioPageWithBlocksApiResponse = z.infer<
 >
 
 export const bioContract = c.router({
+  clickCounts: {
+    method: "POST",
+    path: "/bio/clicks",
+    body: z.object({ ids: z.array(bioIdSchema) }),
+    responses: { 200: z.record(z.string(), z.number()), 400: APIError },
+    summary: "Get bio clicks per URL over the last 30 UTC days",
+  },
   getPage: {
     method: "GET",
     path: "/bio/page",

@@ -4,7 +4,9 @@ import { Dashboard } from "@/components/dashboard"
 import { LoginPage } from "@/components/login-page"
 import { NoAccessPage } from "@/components/no-access-page"
 import {
+  canReadBio,
   canReadUrls,
+  canWriteBio,
   canWriteUrls,
   getSession,
   getSessionRoles,
@@ -24,7 +26,16 @@ export default async function AdminPage({
   searchParams?: Promise<{ error?: string }>
 }) {
   if (isAnonymousLocalAdminAllowed()) {
-    return <Dashboard userRole="admin" canWrite authEnabled={false} />
+    return (
+      <Dashboard
+        userRole="admin"
+        readUrls
+        writeUrls
+        readBio
+        writeBio
+        authEnabled={false}
+      />
+    )
   }
 
   // Fail closed in production (and any non-bypass run) when OIDC is missing.
@@ -53,7 +64,7 @@ export default async function AdminPage({
   }
 
   const roles = getSessionRoles(session)
-  if (!canReadUrls(roles)) {
+  if (!canReadUrls(roles) && !canReadBio(roles)) {
     return <NoAccessPage user={session.userInfo} role={session.role ?? null} />
   }
 
@@ -61,7 +72,10 @@ export default async function AdminPage({
     <Dashboard
       user={session.userInfo}
       userRole={session.role ?? "viewer"}
-      canWrite={canWriteUrls(roles)}
+      readUrls={canReadUrls(roles)}
+      readBio={canReadBio(roles)}
+      writeBio={canWriteBio(roles)}
+      writeUrls={canWriteUrls(roles)}
       authEnabled
     />
   )
