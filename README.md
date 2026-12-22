@@ -393,3 +393,13 @@ lineage visible as it evolves.
 ## License
 
 MIT
+
+### Rolling back bio card customization
+
+Finish deploying the new readers before saving fixed light or dark schemes or
+pictures on links and embeds. Older releases reject pages with those values.
+Before a rollback, pause edits and use the current editor to restore affected
+schemes to Theme or Auto and remove link and embed pictures, including their
+alt text. Keep a backup if you want to restore them later. If an older release
+reported a failed rename, check the stored slug before retrying and invalidate
+both page paths.

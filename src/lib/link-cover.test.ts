@@ -1,7 +1,7 @@
 import sharp from "sharp"
 import { expect, it, vi } from "vitest"
 
-vi.mock("@/env", () => ({ env: { DOMAIN: "example.test" } }))
+vi.mock("@/env", () => ({ env: { DOMAIN: "Example.Test:443" } }))
 
 import { bioAssetType } from "./bio-assets"
 import { CoverError, fetchCover, sharedImage } from "./link-cover"
@@ -37,6 +37,9 @@ it("finds the picture a page offers, whatever the order of the attributes", () =
   expect(read('<meta name="twitter:image" content="t.jpg">')).toBe(
     "https://a.test/post/t.jpg"
   )
+  expect(read("<meta property=og:image content=/cover.jpg>")).toBe(
+    "https://a.test/cover.jpg"
+  )
   expect(read('<meta property="og:title" content="No">')).toBeNull()
   expect(read(`<meta ${"a".repeat(200_000)}`)).toBeNull()
 })
@@ -69,4 +72,18 @@ it("explains when there is no picture, and never stores something else", async (
   })
   for (const url of ["https://a.test/", "https://b.test/", "https://c.test/"])
     await expect(fetchCover(url, fetcher)).rejects.toThrow(CoverError)
+})
+
+it("blocks the configured hostname without its port on every request", async () => {
+  const url = "https://a.test/"
+  const { fetcher } = site({
+    [url]: '<meta property=og:image content="/pic">',
+    "https://a.test/pic": picture,
+  })
+  await fetchCover(url, (address, options) => {
+    expect(options?.blockedHosts).toEqual(
+      expect.arrayContaining(["example.test", "www.example.test"])
+    )
+    return fetcher(address)
+  })
 })

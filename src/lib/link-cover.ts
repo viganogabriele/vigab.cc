@@ -36,12 +36,14 @@ export async function fetchCover(
   url: string,
   fetcher: typeof safeFetch = safeFetch
 ): Promise<Buffer> {
+  const host = new URL(`https://${env.DOMAIN}`).hostname.replace(/\.$/, "")
+  const bare = host.replace(/^www\./, "")
   const get = async (address: string, maxBytes: number, accept: string) => {
     const response = await fetcher(address, {
       timeoutMs: 8000,
       maxBytes,
       // Our own links would count a visit, or use up a one-time link.
-      blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+      blockedHosts: [bare, `www.${bare}`, `${bare}.`, `www.${bare}.`],
       headers: {
         accept,
         "user-agent": "Mozilla/5.0 (compatible; link preview)",

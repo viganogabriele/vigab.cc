@@ -4,7 +4,6 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { BioPagePutInput } from "@/lib/bio-contract"
-import { parseEmbed } from "@/lib/bio-embeds"
 import {
   BIO_BENTO_SIZES,
   BIO_OBJECTS,
@@ -148,13 +147,6 @@ export function CardPicture({
         }))}
         onChange={(object) => {
           update({ look: withLook(block, { object }) })
-          // A video or a song always has a cover: no need to ask for it.
-          if (
-            object !== "auto" &&
-            !block.image_url &&
-            parseEmbed(block.direct_url)
-          )
-            void take()
         }}
       />
       <ImageField
@@ -162,7 +154,9 @@ export function CardPicture({
         value={block.image_url}
         maxSize={1280}
         onChange={(image_url) =>
-          update({ image_url, ...(!image_url && { image_alt: null }) })
+          image_url
+            ? onCover(image_url)
+            : update({ image_url: null, image_alt: null })
         }
       />
       <div className="space-y-1.5">

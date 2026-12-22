@@ -222,112 +222,133 @@ export function BlockPanel({
         value={shown}
         options={parts}
         onChange={setTab}
-      />
-
-      {shown === "content" && (
-        <div className="space-y-4">
-          {(type === "link" || type === "social") && (
-            <>
-              <Destination
-                block={block}
-                link={link}
-                problem={linkProblem}
-                readUrls={readUrls}
-                writeUrls={writeUrls}
-                onChange={update}
-              />
-              <Choice
-                label="Show as"
-                value={type}
-                options={[
-                  { value: "link", label: "Card" },
-                  { value: "social", label: "Icon under your name" },
-                ]}
-                onChange={(block_type) =>
-                  update({
-                    block_type,
-                    // Icons have no room for a picture.
-                    ...(block_type === "social" && {
-                      image_url: null,
-                      image_alt: null,
-                    }),
-                  })
-                }
-              />
-            </>
-          )}
-          {type === "image" && (
-            <>
-              <ImageField
-                label="Image"
-                value={block.image_url}
-                maxSize={1600}
-                onChange={(image_url) => update({ image_url })}
-              />
+      >
+        {shown === "content" && (
+          <div className="space-y-4">
+            {(type === "link" || type === "social") && (
+              <>
+                <Destination
+                  block={block}
+                  link={link}
+                  problem={linkProblem}
+                  readUrls={readUrls}
+                  writeUrls={writeUrls}
+                  onChange={update}
+                />
+                <Choice
+                  label="Show as"
+                  value={type}
+                  options={[
+                    { value: "link", label: "Card" },
+                    { value: "social", label: "Icon under your name" },
+                  ]}
+                  onChange={(block_type) =>
+                    update({
+                      block_type,
+                      // Icons have no room for a picture.
+                      ...(block_type === "social" && {
+                        image_url: null,
+                        image_alt: null,
+                      }),
+                    })
+                  }
+                />
+              </>
+            )}
+            {type === "image" && (
+              <>
+                <ImageField
+                  label="Image"
+                  value={block.image_url}
+                  maxSize={1600}
+                  onChange={(image_url) => update({ image_url })}
+                />
+                <Field
+                  label="Image description"
+                  hint="For people who cannot see it. Leave empty if it is only decoration."
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={140}
+                      value={block.image_alt ?? ""}
+                      onChange={(e) =>
+                        update(
+                          { image_alt: e.target.value || null },
+                          "image_alt"
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+              </>
+            )}
+            {(type === "embed" || type === "feed") && (
               <Field
-                label="Image description"
-                hint="For people who cannot see it. Leave empty if it is only decoration."
+                label={type === "feed" ? "Feed address" : "Link"}
+                hint={
+                  type === "feed"
+                    ? "An RSS or Atom feed, a YouTube channel or a blog. For GitHub, add .atom to the releases page of a repository."
+                    : "A YouTube video, something on Spotify or a Cal.com event. It loads only when a visitor opens it."
+                }
               >
                 {(id) => (
                   <Input
                     id={id}
-                    maxLength={140}
-                    value={block.image_alt ?? ""}
+                    inputMode="url"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="https://…"
+                    value={block.direct_url ?? ""}
                     onChange={(e) =>
-                      update({ image_alt: e.target.value || null }, "image_alt")
+                      update(
+                        { direct_url: e.target.value || null },
+                        "direct_url"
+                      )
                     }
                   />
                 )}
               </Field>
-            </>
-          )}
-          {(type === "embed" || type === "feed") && (
-            <Field
-              label={type === "feed" ? "Feed address" : "Link"}
-              hint={
-                type === "feed"
-                  ? "An RSS or Atom feed, a YouTube channel or a blog. For GitHub, add .atom to the releases page of a repository."
-                  : "A YouTube video, something on Spotify or a Cal.com event. It loads only when a visitor opens it."
-              }
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  inputMode="url"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="https://…"
-                  value={block.direct_url ?? ""}
-                  onChange={(e) =>
-                    update({ direct_url: e.target.value || null }, "direct_url")
-                  }
-                />
-              )}
-            </Field>
-          )}
-          {settledFeed && <FeedStatus url={settledFeed} />}
-          {type === "countdown" && (
-            <>
-              <Field label="Date and time">
-                {(id) => (
-                  <DateTimePicker
-                    id={id}
-                    value={toLocal(block.event_at)}
-                    onChange={(value) =>
-                      update({ event_at: toUtc(value) }, "event_at")
-                    }
-                  />
-                )}
-              </Field>
-              <Field
-                label="Text when it ends"
-                hint="To make the block disappear instead, set when it ends under “When to show”."
-              >
+            )}
+            {settledFeed && <FeedStatus url={settledFeed} />}
+            {type === "countdown" && (
+              <>
+                <Field label="Date and time">
+                  {(id) => (
+                    <DateTimePicker
+                      id={id}
+                      value={toLocal(block.event_at)}
+                      onChange={(value) =>
+                        update({ event_at: toUtc(value) }, "event_at")
+                      }
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Text when it ends"
+                  hint="To make the block disappear instead, set when it ends under “When to show”."
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={1000}
+                      placeholder="It’s time!"
+                      value={block.content ?? ""}
+                      onChange={(e) =>
+                        update({ content: e.target.value || null }, "content")
+                      }
+                    />
+                  )}
+                </Field>
+              </>
+            )}
+            {type === "copy" && (
+              <Field label="Text to copy">
                 {(id) => (
                   <Input
                     id={id}
                     maxLength={1000}
-                    placeholder="It’s time!"
+                    placeholder="A handle, an email, a code…"
                     value={block.content ?? ""}
                     onChange={(e) =>
                       update({ content: e.target.value || null }, "content")
@@ -335,146 +356,131 @@ export function BlockPanel({
                   />
                 )}
               </Field>
-            </>
-          )}
-          {type === "copy" && (
-            <Field label="Text to copy">
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={1000}
-                  placeholder="A handle, an email, a code…"
-                  value={block.content ?? ""}
-                  onChange={(e) =>
-                    update({ content: e.target.value || null }, "content")
-                  }
-                />
-              )}
-            </Field>
-          )}
-          <Field
-            label={
-              type === "feed"
-                ? "Label"
-                : isExperience
-                  ? "Role or course"
-                  : "Title"
-            }
-            count={[block.title.length, 80]}
-          >
-            {(id) => (
-              <Input
-                id={id}
-                maxLength={80}
-                value={block.title}
-                onChange={(e) => update({ title: e.target.value }, "title")}
-              />
             )}
-          </Field>
-          <Field
-            label={isExperience ? "Company or school" : "Subtitle"}
-            count={[block.subtitle?.length ?? 0, 140]}
-          >
-            {(id) => (
-              <Input
-                id={id}
-                maxLength={140}
-                value={block.subtitle ?? ""}
-                onChange={(e) =>
-                  update({ subtitle: e.target.value || null }, "subtitle")
-                }
-              />
-            )}
-          </Field>
-          {isExperience && (
-            <Field label="When">
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={60}
-                  placeholder="2024 – now"
-                  value={block.period ?? ""}
-                  onChange={(e) =>
-                    update({ period: e.target.value || null }, "period")
-                  }
-                />
-              )}
-            </Field>
-          )}
-          {(type === "text" || isExperience) && (
             <Field
-              label={isExperience ? "What you do there" : "Text"}
-              count={[block.content?.length ?? 0, 1000]}
+              label={
+                type === "feed"
+                  ? "Label"
+                  : isExperience
+                    ? "Role or course"
+                    : "Title"
+              }
+              count={[block.title.length, 80]}
             >
               {(id) => (
-                <Textarea
+                <Input
                   id={id}
-                  maxLength={1000}
-                  value={block.content ?? ""}
+                  maxLength={80}
+                  value={block.title}
+                  onChange={(e) => update({ title: e.target.value }, "title")}
+                />
+              )}
+            </Field>
+            <Field
+              label={isExperience ? "Company or school" : "Subtitle"}
+              count={[block.subtitle?.length ?? 0, 140]}
+            >
+              {(id) => (
+                <Input
+                  id={id}
+                  maxLength={140}
+                  value={block.subtitle ?? ""}
                   onChange={(e) =>
-                    update({ content: e.target.value || null }, "content")
+                    update({ subtitle: e.target.value || null }, "subtitle")
                   }
                 />
               )}
             </Field>
-          )}
-          {(type === "image" || type === "countdown" || isExperience) && (
-            <Destination
-              block={block}
-              link={link}
-              problem={linkProblem}
-              readUrls={readUrls}
-              writeUrls={writeUrls}
-              optional
-              onChange={update}
-            />
-          )}
-        </div>
-      )}
+            {isExperience && (
+              <Field label="When">
+                {(id) => (
+                  <Input
+                    id={id}
+                    maxLength={60}
+                    placeholder="2024 – now"
+                    value={block.period ?? ""}
+                    onChange={(e) =>
+                      update({ period: e.target.value || null }, "period")
+                    }
+                  />
+                )}
+              </Field>
+            )}
+            {(type === "text" || isExperience) && (
+              <Field
+                label={isExperience ? "What you do there" : "Text"}
+                count={[block.content?.length ?? 0, 1000]}
+              >
+                {(id) => (
+                  <Textarea
+                    id={id}
+                    maxLength={1000}
+                    value={block.content ?? ""}
+                    onChange={(e) =>
+                      update({ content: e.target.value || null }, "content")
+                    }
+                  />
+                )}
+              </Field>
+            )}
+            {(type === "image" || type === "countdown" || isExperience) && (
+              <Destination
+                block={block}
+                link={link}
+                problem={linkProblem}
+                readUrls={readUrls}
+                writeUrls={writeUrls}
+                optional
+                onChange={update}
+              />
+            )}
+          </div>
+        )}
 
-      {shown === "visibility" && (
-        <AvailabilityField
-          kind="block"
-          canTurnOff
-          presets={["tonight", "weekend", "week"]}
-          off={!block.is_active}
-          value={blockAvailability(block)}
-          onChange={({ from, until, off }) =>
-            update(
-              {
-                is_active: !off,
-                starts_at: from?.toISOString() ?? null,
-                ends_at: until?.toISOString() ?? null,
-              },
-              "visibility"
-            )
-          }
-        />
-      )}
+        {shown === "visibility" && (
+          <AvailabilityField
+            kind="block"
+            canTurnOff
+            presets={["tonight", "weekend", "week"]}
+            off={!block.is_active}
+            value={blockAvailability(block)}
+            onChange={({ from, until, off }) =>
+              update(
+                {
+                  is_active: !off,
+                  starts_at: from?.toISOString() ?? null,
+                  ends_at: until?.toISOString() ?? null,
+                },
+                "visibility"
+              )
+            }
+          />
+        )}
 
-      {shown === "content" && page.translation && (
-        <TranslationFields
-          block={block}
-          lang={page.translation.lang}
-          update={update}
-        />
-      )}
+        {shown === "content" && page.translation && (
+          <TranslationFields
+            block={block}
+            lang={page.translation.lang}
+            update={update}
+          />
+        )}
 
-      {shown === "picture" && (
-        <CardPicture
-          onCover={onCover}
-          block={block}
-          page={page}
-          destination={link?.original_url}
-          update={update}
-        />
-      )}
-      {shown === "look" &&
-        (isCard ? (
-          <CardLook block={block} page={page} update={update} />
-        ) : (
-          <IconPart block={block} update={update} />
-        ))}
+        {shown === "picture" && (
+          <CardPicture
+            onCover={onCover}
+            block={block}
+            page={page}
+            destination={link?.original_url}
+            update={update}
+          />
+        )}
+        {shown === "look" &&
+          (isCard ? (
+            <CardLook block={block} page={page} update={update} />
+          ) : (
+            <IconPart block={block} update={update} />
+          ))}
+      </SectionTabs>
     </div>
   )
 }

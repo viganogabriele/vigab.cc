@@ -267,211 +267,212 @@ export function DesignPanel({
         value={section}
         options={sections}
         onChange={setSection}
-      />
-      {section === "theme" && (
-        <>
-          <Themes
-            page={page}
-            blocks={blocks}
-            pick={(theme_preset) =>
-              update({
-                theme_preset,
-                accent_color: null,
-                style: { ...style, ...themeLook },
-              })
-            }
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" onClick={shuffle}>
-              <Shuffle /> Surprise me
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!customized}
-              onClick={() =>
+      >
+        {section === "theme" && (
+          <>
+            <Themes
+              page={page}
+              blocks={blocks}
+              pick={(theme_preset) =>
                 update({
+                  theme_preset,
                   accent_color: null,
                   style: { ...style, ...themeLook },
                 })
               }
-            >
-              <RotateCcw /> Reset to theme
-            </Button>
-          </div>
-        </>
-      )}
-      {section === "colors" && (
-        <>
-          <Choice
-            label="Light or dark"
-            value={style.scheme === "theme" ? own : style.scheme}
-            options={[
-              { value: "light", label: "Always light" },
-              { value: "dark", label: "Always dark" },
-              { value: "auto", label: "Like the device" },
-            ]}
-            onChange={(scheme) => setStyle({ scheme })}
-          />
-          <ColorField
-            label="Accent color"
-            value={page.accent_color}
-            fallback={resolveBioTheme(page.theme_preset, null).accent}
-            resetLabel="Use the theme accent"
-            onChange={(accent_color) =>
-              update({ accent_color }, "accent_color")
-            }
-          />
-          <ColorField
-            label="Background color"
-            hint="Text and cards adapt so they stay readable."
-            value={style.base_color}
-            fallback={theme.background}
-            resetLabel="Use the theme background"
-            onChange={(base_color) =>
-              setStyle(
-                {
-                  base_color,
-                  // A page fixed on the other side would never show it.
-                  ...(base_color &&
-                    style.scheme !== "auto" && {
-                      scheme: ownScheme(page.theme_preset, base_color),
-                    }),
-                },
-                "base_color"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" onClick={shuffle}>
+                <Shuffle /> Surprise me
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!customized}
+                onClick={() =>
+                  update({
+                    accent_color: null,
+                    style: { ...style, ...themeLook },
+                  })
+                }
+              >
+                <RotateCcw /> Reset to theme
+              </Button>
+            </div>
+          </>
+        )}
+        {section === "colors" && (
+          <>
+            <Choice
+              label="Light or dark"
+              value={style.scheme === "theme" ? own : style.scheme}
+              options={[
+                { value: "light", label: "Always light" },
+                { value: "dark", label: "Always dark" },
+                { value: "auto", label: "Like the device" },
+              ]}
+              onChange={(scheme) => setStyle({ scheme })}
+            />
+            <ColorField
+              label="Accent color"
+              value={page.accent_color}
+              fallback={resolveBioTheme(page.theme_preset, null).accent}
+              resetLabel="Use the theme accent"
+              onChange={(accent_color) =>
+                update({ accent_color }, "accent_color")
+              }
+            />
+            <ColorField
+              label="Background color"
+              hint="Text and cards adapt so they stay readable."
+              value={style.base_color}
+              fallback={theme.background}
+              resetLabel="Use the theme background"
+              onChange={(base_color) =>
+                setStyle(
+                  {
+                    base_color,
+                    // A page fixed on the other side would never show it.
+                    ...(base_color &&
+                      style.scheme !== "auto" && {
+                        scheme: ownScheme(page.theme_preset, base_color),
+                      }),
+                  },
+                  "base_color"
+                )
+              }
+            />
+          </>
+        )}
+        {section === "layout" && (
+          <>
+            <Choice
+              label="Cards"
+              value={page.layout_mode}
+              options={(["bento", "list"] as const).map((value) => ({
+                value,
+                label: value === "bento" ? "Grid" : "List",
+                art: (
+                  <MiniPage
+                    page={{ ...page, layout_mode: value }}
+                    blocks={blocks}
+                    only="cards"
+                    height={90}
+                  />
+                ),
+              }))}
+              onChange={(layout_mode) => update({ layout_mode })}
+            />
+            <Choice
+              label="Space"
+              value={style.spacing}
+              options={[
+                { value: "roomy", label: "Roomy" },
+                { value: "compact", label: "Fit on one screen" },
+              ]}
+              onChange={(spacing) => setStyle({ spacing })}
+            />
+            {look("header", "Header", 4, (value) =>
+              value === "hero" && !page.avatar_url ? (
+                <span className="grid h-[110px] w-full place-content-center justify-items-center gap-1 rounded-md bg-muted text-muted-foreground">
+                  <ImagePlus className="size-5" /> Needs a photo
+                </span>
+              ) : (
+                mini("header", value, "header", 110)
               )
-            }
-          />
-        </>
-      )}
-      {section === "layout" && (
-        <>
-          <Choice
-            label="Cards"
-            value={page.layout_mode}
-            options={(["bento", "list"] as const).map((value) => ({
-              value,
-              label: value === "bento" ? "Grid" : "List",
-              art: (
-                <MiniPage
-                  page={{ ...page, layout_mode: value }}
-                  blocks={blocks}
-                  only="cards"
-                  height={90}
+            )}
+            {page.avatar_url &&
+              !["hero", "frame"].includes(current("header")) && (
+                <Choice
+                  label="Photo shape"
+                  value={style.avatar_shape}
+                  options={[
+                    { value: "squircle", label: "Rounded" },
+                    { value: "circle", label: "Circle" },
+                    { value: "square", label: "Square" },
+                  ]}
+                  onChange={(avatar_shape) => setStyle({ avatar_shape })}
                 />
-              ),
-            }))}
-            onChange={(layout_mode) => update({ layout_mode })}
-          />
-          <Choice
-            label="Space"
-            value={style.spacing}
-            options={[
-              { value: "roomy", label: "Roomy" },
-              { value: "compact", label: "Fit on one screen" },
-            ]}
-            onChange={(spacing) => setStyle({ spacing })}
-          />
-          {look("header", "Header", 4, (value) =>
-            value === "hero" && !page.avatar_url ? (
-              <span className="grid h-[110px] w-full place-content-center justify-items-center gap-1 rounded-md bg-muted text-muted-foreground">
-                <ImagePlus className="size-5" /> Needs a photo
-              </span>
-            ) : (
-              mini("header", value, "header", 110)
-            )
-          )}
-          {page.avatar_url &&
-            !["hero", "frame"].includes(current("header")) && (
-              <Choice
-                label="Photo shape"
-                value={style.avatar_shape}
-                options={[
-                  { value: "squircle", label: "Rounded" },
-                  { value: "circle", label: "Circle" },
-                  { value: "square", label: "Square" },
-                ]}
-                onChange={(avatar_shape) => setStyle({ avatar_shape })}
-              />
+              )}
+            <Choice
+              label="Icons under your name"
+              value={style.socials}
+              options={[
+                { value: "icons", label: "Icon only" },
+                { value: "labels", label: "Icon and name" },
+              ]}
+              onChange={(socials) => setStyle({ socials })}
+            />
+            {page.layout_mode === "bento" &&
+              !["poster", "frame"].includes(current("header")) && (
+                <Choice
+                  label="On large screens"
+                  value={style.profile}
+                  options={[
+                    { value: "side", label: "Next to the cards" },
+                    { value: "top", label: "Above the cards" },
+                  ]}
+                  onChange={(profile) => setStyle({ profile })}
+                />
+              )}
+          </>
+        )}
+        {section === "background" && (
+          <>
+            <SwitchField
+              label="Animations"
+              hint="Always off for visitors who prefer less motion."
+              checked={style.motion}
+              onChange={(motion) => setStyle({ motion })}
+            />
+            {look("background", "Behind the page", 4, (value) =>
+              mini("background", value, "header", 59)
             )}
-          <Choice
-            label="Icons under your name"
-            value={style.socials}
-            options={[
-              { value: "icons", label: "Icon only" },
-              { value: "labels", label: "Icon and name" },
-            ]}
-            onChange={(socials) => setStyle({ socials })}
-          />
-          {page.layout_mode === "bento" &&
-            !["poster", "frame"].includes(current("header")) && (
-              <Choice
-                label="On large screens"
-                value={style.profile}
-                options={[
-                  { value: "side", label: "Next to the cards" },
-                  { value: "top", label: "Above the cards" },
-                ]}
-                onChange={(profile) => setStyle({ profile })}
-              />
+          </>
+        )}
+        {section === "cards" && (
+          <>
+            <div className="flex min-h-9 items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                {different
+                  ? `${different} ${different === 1 ? "card has its" : "cards have their"} own style.`
+                  : "For all cards. Click one in the preview to give it its own style."}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!different}
+                onClick={sameCards}
+              >
+                Make all the same
+              </Button>
+            </div>
+            {look("cards", "Style", 5, (value) =>
+              mini("cards", value, "cards", 62)
             )}
-        </>
-      )}
-      {section === "background" && (
-        <>
-          <SwitchField
-            label="Animations"
-            hint="Always off for visitors who prefer less motion."
-            checked={style.motion}
-            onChange={(motion) => setStyle({ motion })}
-          />
-          {look("background", "Behind the page", 4, (value) =>
-            mini("background", value, "header", 59)
-          )}
-        </>
-      )}
-      {section === "cards" && (
-        <>
-          <div className="flex min-h-9 items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              {different
-                ? `${different} ${different === 1 ? "card has its" : "cards have their"} own style.`
-                : "For all cards. Click one in the preview to give it its own style."}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!different}
-              onClick={sameCards}
+            {look("corners", "Corners", 4, (value) => (
+              <CornerArt value={value as keyof typeof cornerSizes} />
+            ))}
+            {look("depth", "When the pointer is over a card", 2, () => null)}
+          </>
+        )}
+        {section === "font" &&
+          look("font", "Font", 3, (value) => (
+            <span
+              aria-hidden="true"
+              className="py-1 text-3xl leading-none"
+              style={{
+                fontFamily:
+                  value === "system"
+                    ? "system-ui, sans-serif"
+                    : `var(--bio-font-${value})`,
+              }}
             >
-              Make all the same
-            </Button>
-          </div>
-          {look("cards", "Style", 5, (value) =>
-            mini("cards", value, "cards", 62)
-          )}
-          {look("corners", "Corners", 4, (value) => (
-            <CornerArt value={value as keyof typeof cornerSizes} />
+              Aa
+            </span>
           ))}
-          {look("depth", "When the pointer is over a card", 2, () => null)}
-        </>
-      )}
-      {section === "font" &&
-        look("font", "Font", 3, (value) => (
-          <span
-            aria-hidden="true"
-            className="py-1 text-3xl leading-none"
-            style={{
-              fontFamily:
-                value === "system"
-                  ? "system-ui, sans-serif"
-                  : `var(--bio-font-${value})`,
-            }}
-          >
-            Aa
-          </span>
-        ))}
+      </SectionTabs>
     </fieldset>
   )
 }

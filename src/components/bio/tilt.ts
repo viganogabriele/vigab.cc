@@ -63,12 +63,22 @@ export function startTilt(page: HTMLElement) {
     frame ||= requestAnimationFrame(draw)
   }
 
-  page.addEventListener("pointermove", move, { passive: true })
-  page.addEventListener("pointerleave", release)
-  return () => {
+  const reset = () => {
     cancelAnimationFrame(frame)
-    page.removeEventListener("pointermove", move)
-    page.removeEventListener("pointerleave", release)
+    frame = 0
+    last = null
     release()
+    scene?.style.removeProperty("transform")
+  }
+  calm.addEventListener("change", reset)
+  fine.addEventListener("change", reset)
+  page.addEventListener("pointermove", move, { passive: true })
+  page.addEventListener("pointerleave", reset)
+  return () => {
+    calm.removeEventListener("change", reset)
+    fine.removeEventListener("change", reset)
+    page.removeEventListener("pointermove", move)
+    page.removeEventListener("pointerleave", reset)
+    reset()
   }
 }

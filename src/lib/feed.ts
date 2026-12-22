@@ -52,9 +52,9 @@ function text(xml: string, name: string) {
 
 export function attribute(tag: string, name: string) {
   const match = tag.match(
-    new RegExp(`\\s${name}\\s*=\\s*("[^"]*"|'[^']*')`, "i")
+    new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'<>]+))`, "i")
   )
-  return match ? decode(match[1].slice(1, -1)).trim() : ""
+  return match ? decode(match[1] ?? match[2] ?? match[3]).trim() : ""
 }
 
 /** Atom keeps the address in an attribute, RSS in the text. */
