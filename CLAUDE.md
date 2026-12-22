@@ -160,6 +160,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `BioPageView` renders both `/links` and the editor preview, so it must stay free of server-only code.
 - `BioPageView` gets `live` data only on the public page; without it (editor) feeds show a sample. `loadBioLiveData()` never throws, waits at most 1.2 s, and caches only good answers.
 - `embed` blocks must not contact the provider before a click.
+- Blocks that give `title`, `subtitle` or `content` another meaning (`contributions`: GitHub username, `flat`/`skyline`; `location`: city, `latitude,longitude` rounded to 0.1°, time zone) have their own fields in `editor/widget-fields.tsx` and their check in `blockProblem()`.
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
 - Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
@@ -191,14 +192,14 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Access policy (at least one required to sign in): `ALLOWED_EMAILS` (comma-separated), `ALLOWED_SUBS` (comma-separated OIDC `sub` values), `ROLE_*`. Operators read their own `sub` at `/session` while signed in. Recommend `ALLOWED_SUBS` when the IdP is shared with other people, because the email claim is not a stable identifier.
 - Domain/port: `DOMAIN` (default `vigab.cc`), `PORT` (default `6111`).
 - Database: `DB_URL` or `DATABASE_URL`; or component vars (default `DB_PORT=5432`).
-- Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
+- Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (required by `contributions` blocks, raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
 
 ## Conventions
 
 - `@/` imports for `src/`, strict TypeScript, 2-space / no-semicolon / Biome formatting, ES5 trailing commas.
 - `cn()` for conditional Tailwind class composition; reuse shadcn primitives from `src/components/ui/`.
 - Dashboard controls never come from the browser: use `Select`, `Checkbox`, `DateTimePicker`, `ColorPicker`, `Disclosure`, `Segmented`, `Popover` and `DropdownMenu` from `src/components/ui/`. Scrollbars are styled once in `globals.css`; do not set `scrollbar-width` on elements, it switches that style off.
-- `AvailabilityField` is the only control for when something is online: shortcuts, a sentence that says the result, and dates that can be typed. Links and bio blocks both use it, and its words come from `describeAvailability()` in `availability.ts`. `LinkStatus` is the button that shows and changes it for one link, in the list and in the bio editor.
+- `AvailabilityField` is the only control for when something is online: shortcuts, a sentence that says the result, and dates that can be typed. Links and bio blocks both use it, and its words come from `describeAvailability()` in `availability.ts`. `LinkStatus` is the button that shows and changes it for one link, in the list (`compact`: only the dot, because a row of the list is one line) and in the bio editor.
 - `DateTimePicker` takes typed dates ("tomorrow 18:00", "+3d", "25/12"): `parseWhen()` in `parse-when.ts`.
 - A stored password is never shown, only that there is one. New ones need `MIN_PASSWORD_LENGTH` characters.
 - Choosing an option must not move or resize its neighbours: give controls a fixed width and disable them instead of removing them. `DashboardHeader` is shared by Short Links and Bio.

@@ -1,9 +1,14 @@
 "use client"
+
 import { useEffect, useRef, useState } from "react"
 import { cityCoordinates, validZone } from "@/lib/city"
 import land from "./land.json"
 
 const rad = Math.PI / 180
+/** Once the globe has turned to the city, only the pin still moves. */
+const CALM_MS = 66
+
+/** A city on a globe that can be dragged, with the time it has there. */
 export function Location({
   city,
   coords,
@@ -34,12 +39,17 @@ export function Location({
     if (!node || !ctx || !point) return
     const [lat, lon] = point
     const motion = matchMedia("(prefers-reduced-motion: reduce)")
-    let angle = motion.matches ? 0 : 85,
+    let angle = 85,
       drag: number | null = null,
       frame = 0,
       last = 0,
       visible = false,
-      elapsed = 0
+      elapsed = 0,
+      drawn = 0
+    // Asked again on every start: the editor can turn motion off.
+    const still = () =>
+      motion.matches ||
+      node.closest<HTMLElement>("[data-motion]")?.dataset.motion === "false"
     function draw() {
       if (!ctx || !node) return
       ctx.clearRect(0, 0, 240, 240)
@@ -70,7 +80,7 @@ export function Location({
           ctx.arc(
             u,
             v,
-            motion.matches ? 13 : 15 + 5 * Math.sin(elapsed / 350),
+            still() ? 13 : 15 + 5 * Math.sin(elapsed / 350),
             0,
             Math.PI * 2
           )
@@ -85,14 +95,18 @@ export function Location({
       last = now
       elapsed += dt
       if (drag === null) angle *= Math.exp(-dt / 1450)
-      draw()
+      if (drag !== null || Math.abs(angle) > 0.05 || now - drawn >= CALM_MS) {
+        drawn = now
+        draw()
+      }
       frame = requestAnimationFrame(tick)
     }
     function start() {
       cancelAnimationFrame(frame)
-      if (motion.matches) angle = 0
+      if (still()) angle = 0
       draw()
-      if (visible && !motion.matches) frame = requestAnimationFrame(tick)
+      last = performance.now()
+      if (visible && !still()) frame = requestAnimationFrame(tick)
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
@@ -113,7 +127,7 @@ export function Location({
     }
     node.onlostpointercapture = () => {
       drag = null
-      if (motion.matches) start()
+      if (still()) start()
     }
     return () => {
       observer.disconnect()
@@ -135,6 +149,7 @@ export function Location({
     >
       {cityCoordinates(coords) && (
         <canvas
+          role="img"
           aria-label={city}
           ref={ref}
           width={240}
@@ -152,7 +167,7 @@ export function Location({
         <br />
         {time && validZone(zone) && (
           <span>
-            {hour >= 6 && hour < 18 ? "☀" : "☾"} {time}
+            {hour >= 6 && hour < 18 ? "☀\uFE0E" : "☾\uFE0E"} {time}
           </span>
         )}
       </div>

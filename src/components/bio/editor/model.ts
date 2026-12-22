@@ -6,6 +6,8 @@ import type {
 } from "@/lib/bio-contract"
 import { parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
+import { cityCoordinates, validZone } from "@/lib/city"
+import { githubLogin } from "@/lib/contributions"
 import type { BioBlock } from "@/lib/schemas"
 import {
   type BioBlockLook,
@@ -192,6 +194,14 @@ export function blockProblem(b: Block): string | null {
       .success
   )
     return "Add the web address of a feed."
+  if (b.block_type === "contributions" && !githubLogin.test(b.title))
+    return "Add a GitHub username."
+  if (b.block_type === "location") {
+    if (!b.title.trim()) return "Add a city."
+    if (!cityCoordinates(b.subtitle ?? ""))
+      return "Add latitude and longitude, like 45.5, 9.2."
+    if (!validZone(b.content ?? "")) return "Add a time zone, like Europe/Rome."
+  }
   if (b.block_type === "countdown" && !b.event_at) return "Choose a date."
   if (b.block_type === "image" && !b.image_url) return "Add an image."
   if (b.block_type === "experience" && !b.title.trim() && !b.subtitle?.trim())
