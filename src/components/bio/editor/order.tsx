@@ -58,6 +58,7 @@ const typeIcons = {
   countdown: Timer,
   feed: Rss,
   contributions: Briefcase,
+  location: Briefcase,
   experience: Briefcase,
 }
 

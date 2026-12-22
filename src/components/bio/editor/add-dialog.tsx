@@ -49,6 +49,12 @@ const otherBlocks = [
     "contributions uses title for GitHub login and subtitle for flat or skyline",
     Briefcase,
   ],
+  [
+    "location",
+    "Location",
+    "location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone",
+    Briefcase,
+  ],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],

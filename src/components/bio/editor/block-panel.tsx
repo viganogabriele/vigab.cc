@@ -48,6 +48,7 @@ export const blockNames: Record<Block["block_type"], string> = {
   countdown: "Countdown",
   feed: "Latest post",
   contributions: "Contributions",
+  location: "Location",
   experience: "Experience",
 }
 
@@ -365,13 +366,15 @@ export function BlockPanel({
             )}
             <Field
               label={
-                type === "contributions"
-                  ? "GitHub login"
-                  : type === "feed"
-                    ? "Label"
-                    : isExperience
-                      ? "Role or course"
-                      : "Title"
+                type === "location"
+                  ? "City"
+                  : type === "contributions"
+                    ? "GitHub login"
+                    : type === "feed"
+                      ? "Label"
+                      : isExperience
+                        ? "Role or course"
+                        : "Title"
               }
               count={[block.title.length, 80]}
             >
@@ -386,11 +389,13 @@ export function BlockPanel({
             </Field>
             <Field
               label={
-                type === "contributions"
-                  ? "View (flat or skyline)"
-                  : isExperience
-                    ? "Company or school"
-                    : "Subtitle"
+                type === "location"
+                  ? "Latitude, longitude (rounded to 0.1°)"
+                  : type === "contributions"
+                    ? "View (flat or skyline)"
+                    : isExperience
+                      ? "Company or school"
+                      : "Subtitle"
               }
               count={[block.subtitle?.length ?? 0, 140]}
             >
@@ -420,9 +425,15 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            {(type === "text" || isExperience) && (
+            {(type === "location" || type === "text" || isExperience) && (
               <Field
-                label={isExperience ? "What you do there" : "Text"}
+                label={
+                  type === "location"
+                    ? "Time zone (Europe/Rome)"
+                    : isExperience
+                      ? "What you do there"
+                      : "Text"
+                }
                 count={[block.content?.length ?? 0, 1000]}
               >
                 {(id) => (
