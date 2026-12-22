@@ -322,3 +322,41 @@ describe("blocks with content of other sites", () => {
     expect(html).toContain("12K · Rust")
   })
 })
+
+it("splits the name in two tones and frames the photo of a portfolio", () => {
+  const render = (display_name: string, avatar_url: string | null) =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, theme_preset: "gabriele", display_name, avatar_url }}
+        blocks={[]}
+      />
+    )
+  const html = render("Ada Lovelace King", "/bio-assets/avatar.png")
+  expect(html).toContain('data-header="frame"')
+  expect(html).toMatch(/<h1[^>]*>Ada <span>Lovelace King<\/span><\/h1>/)
+  expect(html).toContain("avatar.png")
+  // One word has nothing to split, and no photo leaves no empty frame.
+  const short = render("Ada", null)
+  expect(short).toMatch(/<h1[^>]*>Ada<\/h1>/)
+  expect(short).not.toContain("<img")
+})
+
+it("gives the icons of clear cards a gradient of their own page", () => {
+  const html = renderToStaticMarkup(
+    <>
+      <BioPageView
+        page={{ ...page, theme_preset: "polinetwork" }}
+        blocks={[]}
+      />
+      <BioPageView
+        page={{ ...page, theme_preset: "polinetwork" }}
+        blocks={[]}
+      />
+    </>
+  )
+  const ids = [...html.matchAll(/<linearGradient id="([^"]+)"/g)].map(
+    (m) => m[1]
+  )
+  expect(new Set(ids).size).toBe(2)
+  for (const id of ids) expect(html).toContain(`--icon-ink:url(#${id})`)
+})

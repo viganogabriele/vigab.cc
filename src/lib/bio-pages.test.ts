@@ -360,7 +360,7 @@ it("gives chats and social networks a complete card", () => {
       url: "/",
       locale: "it_IT",
       alternateLocale: "en_US",
-      images: [{ url: "/preview.png?lang=it&v=2-1000", width: 1200 }],
+      images: [{ url: "/preview.png?lang=it&v=3-1000", width: 1200 }],
     },
     twitter: { card: "summary_large_image" },
   })

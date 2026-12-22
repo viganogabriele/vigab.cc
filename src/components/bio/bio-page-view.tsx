@@ -1,5 +1,5 @@
 import Image from "next/image"
-import type { CSSProperties } from "react"
+import { type CSSProperties, useId } from "react"
 import { parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import { BIO_ICONS } from "@/lib/bio-icons"
@@ -404,6 +404,7 @@ const backdrops = new Set<string>([
   "orbs",
   "spheres",
   "ring",
+  "blueprint",
 ])
 
 export function BioPageView({
@@ -429,6 +430,8 @@ export function BioPageView({
       ? "mesh"
       : look.attributes["data-background"]
   // Lines can also break after a hyphen.
+  const nameWords = page.display_name.trim().split(/\s+/)
+  const inkId = `ink-${useId().replace(/\W/g, "")}`
   const longestWord = Math.max(
     1,
     ...(page.display_name.match(/[^\s-]+-?/g) ?? []).map((word) => word.length)
@@ -451,12 +454,27 @@ export function BioPageView({
       className={styles.page}
       data-bio-theme={look.name}
       lang={page.lang}
-      style={look.vars}
+      style={{ ...look.vars, "--icon-ink": `url(#${inkId})` } as CSSProperties}
       {...look.attributes}
       data-header={header}
       data-background={background}
       data-still={still}
     >
+      {look.attributes["data-cards"] === "clear" && (
+        <svg aria-hidden="true" className={styles.ink} width="0" height="0">
+          <linearGradient
+            id={inkId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="0"
+            y1="2"
+            y2="22"
+          >
+            <stop />
+            <stop offset="1" />
+          </linearGradient>
+        </svg>
+      )}
       {backdrops.has(background) && (
         <div className={styles.backdrop} aria-hidden="true">
           {background === "photo" && photo && (
@@ -477,8 +495,8 @@ export function BioPageView({
           style={{ "--longest-word": longestWord } as CSSProperties}
         >
           {photo &&
-            (header === "hero" ? (
-              <div className={styles.hero}>
+            (header === "hero" || header === "frame" ? (
+              <div className={styles[header]}>
                 <Image
                   src={photo}
                   alt={page.avatar_alt}
@@ -498,7 +516,15 @@ export function BioPageView({
               />
             ))}
           {page.badge_text && <p className={styles.badge}>{page.badge_text}</p>}
-          <h1 className={styles.name}>{page.display_name}</h1>
+          <h1 className={styles.name}>
+            {header === "frame" && nameWords.length > 1 ? (
+              <>
+                {nameWords[0]} <span>{nameWords.slice(1).join(" ")}</span>
+              </>
+            ) : (
+              page.display_name
+            )}
+          </h1>
           {page.bio && <p className={styles.bio}>{page.bio}</p>}
           <SocialLinks
             blocks={socials}

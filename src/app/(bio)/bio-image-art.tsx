@@ -56,7 +56,7 @@ export function imageBackground(
     case "mesh":
     case "photo":
     case "orbs": {
-      const turn = background === "orbs" ? -40 : 65
+      const turn = background === "orbs" ? -24 : 65
       return {
         backgroundImage: [
           blob("100% 0%", "760px 560px", accent, 0.6),
@@ -73,6 +73,11 @@ export function imageBackground(
           shift(accent, -30),
           0.55
         ),
+      }
+    case "blueprint":
+      return {
+        backgroundImage: `${blob("50% 0%", "1000px 420px", accent, 0.22)}, ${lines(fade(text, 0.05))}`,
+        backgroundSize: "1200px 630px, 64px 64px, 64px 64px",
       }
     case "dots":
       return {
