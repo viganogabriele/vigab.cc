@@ -31,6 +31,9 @@ type Db = Pick<Pool | PoolClient, "query">
 const USED_NAMES = `SELECT substring(url FROM '/bio-assets/(u-[\\w-]+\\.\\w+)')
  FROM (SELECT avatar_url AS url FROM bio_pages
  UNION ALL SELECT image_url FROM bio_blocks
+ UNION ALL SELECT look->>'second' FROM bio_blocks
+ UNION ALL SELECT look->>'third' FROM bio_blocks
+ UNION ALL SELECT look->>'phone_image' FROM bio_blocks
  UNION ALL SELECT og_image FROM urls) AS images`
 const IS_USED = `(name IN (${USED_NAMES})) IS TRUE`
 

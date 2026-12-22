@@ -25,11 +25,13 @@ const LATITUDES = [-0.66, 0, 0.66].map((lat) => ({
  */
 export function CardObject({
   shape,
+  extra,
   picture,
   playable,
   children,
 }: {
   shape: Shape
+  extra?: (string | undefined)[]
   picture: string | null
   /** Shows that pressing the card plays something. */
   playable: boolean
@@ -45,7 +47,7 @@ export function CardObject({
     <span aria-hidden="true" className={styles.object} data-shape={shape}>
       <span className={styles.solid}>
         <span className={styles.turn}>
-          <Body shape={shape} face={face} playable={playable} />
+          <Body extra={extra} shape={shape} face={face} playable={playable} />
         </span>
       </span>
     </span>
@@ -54,10 +56,12 @@ export function CardObject({
 
 function Body({
   shape,
+  extra,
   face,
   playable,
 }: {
   shape: Shape
+  extra?: (string | undefined)[]
   face: ReactNode
   playable: boolean
 }) {
@@ -90,7 +94,16 @@ function Body({
         className={styles.face}
         style={{ "--side": side } as CSSProperties}
       >
-        {face}
+        {side && extra?.[side < 0 ? 0 : 1] ? (
+          <Image
+            src={extra[side < 0 ? 0 : 1] ?? ""}
+            alt=""
+            fill
+            sizes="320px"
+          />
+        ) : (
+          face
+        )}
         {playable && side === 0 && <span className={styles.play} />}
       </span>
     ))

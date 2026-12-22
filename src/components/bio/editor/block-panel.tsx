@@ -35,7 +35,12 @@ import {
   SectionTabs,
 } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
-import { type Block, blockProblem, normalizeDestination } from "./model"
+import {
+  type Block,
+  blockProblem,
+  normalizeDestination,
+  withLook,
+} from "./model"
 
 export const blockNames: Record<Block["block_type"], string> = {
   link: "Link",
@@ -261,6 +266,18 @@ export function BlockPanel({
                   }
                 />
               </>
+            )}
+            {type === "image" && (
+              <ImageField
+                label="Phone image"
+                maxSize={1600}
+                value={block.look?.phone_image ?? null}
+                onChange={(url) =>
+                  update({
+                    look: withLook(block, { phone_image: url ?? undefined }),
+                  })
+                }
+              />
             )}
             {type === "image" && (
               <>

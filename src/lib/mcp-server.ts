@@ -279,7 +279,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "add_bio_block",
-    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; contributions uses title for GitHub login and subtitle for flat or skyline; location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone changes size, cards, corners or object on phones only, look.show keeps a card to phones or larger screens, and look.effect makes it move.',
+    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; contributions uses title for GitHub login and subtitle for flat or skyline; location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object document shows an A4 first-page image, stack uses look.second and look.third for additional images, look.phone_image overrides the phone cover. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone changes size, cards, corners or object on phones only, look.show keeps a card to phones or larger screens, and look.effect makes it move.',
     WRITE,
     {
       ...bioBlockPatchSchema.shape,
@@ -287,6 +287,13 @@ export function createMcpServer(api: ApiCall, domain: string) {
       block_type: bioBlockPatchSchema.shape.block_type.unwrap(),
     },
     ({ page, ...input }) => api("POST", `/bio/blocks${on(page)}`, input)
+  )
+  tool(
+    "upload_bio_image",
+    "Upload raw base64 PNG, JPEG or WebP (1 MiB, 4096 pixels per side) with editor permissions. Returns a local image URL.",
+    WRITE,
+    { data: z.string().max(1400000) },
+    ({ data }) => api("POST", "/bio/assets", { data })
   )
   tool(
     "fetch_bio_cover",

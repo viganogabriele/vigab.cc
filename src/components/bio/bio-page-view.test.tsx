@@ -573,3 +573,15 @@ describe("rows of the desktop grid", () => {
     expect(html).toContain("--rows:2;--headings:1")
   })
 })
+it("validates alternate pictures", () => {
+  expect(
+    bioBlockLookSchema.safeParse({
+      object: "document",
+      phone_image: "/bio-assets/u-test.jpg",
+    }).success
+  ).toBe(true)
+  expect(
+    bioBlockLookSchema.safeParse({ object: "stack", third: "javascript:bad" })
+      .success
+  ).toBe(false)
+})
