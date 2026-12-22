@@ -198,7 +198,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `@/` imports for `src/`, strict TypeScript, 2-space / no-semicolon / Biome formatting, ES5 trailing commas.
 - `cn()` for conditional Tailwind class composition; reuse shadcn primitives from `src/components/ui/`.
 - Dashboard controls never come from the browser: use `Select`, `Checkbox`, `DateTimePicker`, `ColorPicker`, `Disclosure`, `Segmented`, `Popover` and `DropdownMenu` from `src/components/ui/`. Scrollbars are styled once in `globals.css`; do not set `scrollbar-width` on elements, it switches that style off.
-- `AvailabilityField` is the only control for when something is online: shortcuts, a sentence that says the result, and dates that can be typed. Links and bio blocks both use it, and its words come from `describeAvailability()` in `availability.ts`. `LinkStatus` is the button that shows and changes it for one link, in the list and in the bio editor.
+- `AvailabilityField` is the only control for when something is online: shortcuts, a sentence that says the result, and dates that can be typed. Links and bio blocks both use it, and its words come from `describeAvailability()` in `availability.ts`. `LinkStatus` is the button that shows and changes it for one link, in the list (`compact`: only the dot, because a row of the list is one line) and in the bio editor.
 - `DateTimePicker` takes typed dates ("tomorrow 18:00", "+3d", "25/12"): `parseWhen()` in `parse-when.ts`.
 - A stored password is never shown, only that there is one. New ones need `MIN_PASSWORD_LENGTH` characters.
 - Choosing an option must not move or resize its neighbours: give controls a fixed width and disable them instead of removing them. `DashboardHeader` is shared by Short Links and Bio.
