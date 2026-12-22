@@ -160,6 +160,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `BioPageView` renders both `/links` and the editor preview, so it must stay free of server-only code.
 - `BioPageView` gets `live` data only on the public page; without it (editor) feeds show a sample. `loadBioLiveData()` never throws, waits at most 1.2 s, and caches only good answers.
 - `embed` blocks must not contact the provider before a click.
+- Blocks that give `title`, `subtitle` or `content` another meaning (`contributions`: GitHub username, `flat`/`skyline`) have their own fields in `editor/widget-fields.tsx` and their check in `blockProblem()`.
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
 - Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
@@ -191,7 +192,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Access policy (at least one required to sign in): `ALLOWED_EMAILS` (comma-separated), `ALLOWED_SUBS` (comma-separated OIDC `sub` values), `ROLE_*`. Operators read their own `sub` at `/session` while signed in. Recommend `ALLOWED_SUBS` when the IdP is shared with other people, because the email claim is not a stable identifier.
 - Domain/port: `DOMAIN` (default `vigab.cc`), `PORT` (default `6111`).
 - Database: `DB_URL` or `DATABASE_URL`; or component vars (default `DB_PORT=5432`).
-- Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
+- Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (required by `contributions` blocks, raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
 
 ## Conventions
 

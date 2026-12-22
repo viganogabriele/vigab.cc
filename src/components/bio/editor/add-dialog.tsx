@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CirclePlay,
   Copy,
+  Grid3x3,
   Heading,
   ImageIcon,
   Link2,
@@ -43,6 +44,7 @@ export type Placement = "link" | "social"
 const otherBlocks = [
   ["section", "Heading", "Split the page into parts", Heading],
   ["text", "Text", "A short note", Type],
+  ["contributions", "GitHub activity", "Your last year on GitHub", Grid3x3],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],

@@ -36,6 +36,7 @@ import {
 } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
 import { type Block, blockProblem, normalizeDestination } from "./model"
+import { widgetFields } from "./widget-fields"
 
 export const blockNames: Record<Block["block_type"], string> = {
   link: "Link",
@@ -47,6 +48,7 @@ export const blockNames: Record<Block["block_type"], string> = {
   embed: "Player or calendar",
   countdown: "Countdown",
   feed: "Latest post",
+  contributions: "GitHub activity",
   experience: "Experience",
 }
 
@@ -179,6 +181,7 @@ export function BlockPanel({
   const problem = blockProblem(block)
   const isExperience = type === "experience"
   const isCard = type !== "section" && type !== "social"
+  const Widget = widgetFields(type)
   const parts = sections.filter(({ value }) =>
     value === "look"
       ? // A heading has nothing to style.
@@ -362,40 +365,48 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            <Field
-              label={
-                type === "feed"
-                  ? "Label"
-                  : isExperience
-                    ? "Role or course"
-                    : "Title"
-              }
-              count={[block.title.length, 80]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={80}
-                  value={block.title}
-                  onChange={(e) => update({ title: e.target.value }, "title")}
-                />
-              )}
-            </Field>
-            <Field
-              label={isExperience ? "Company or school" : "Subtitle"}
-              count={[block.subtitle?.length ?? 0, 140]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={140}
-                  value={block.subtitle ?? ""}
-                  onChange={(e) =>
-                    update({ subtitle: e.target.value || null }, "subtitle")
+            {Widget ? (
+              <Widget block={block} update={update} />
+            ) : (
+              <>
+                <Field
+                  label={
+                    type === "feed"
+                      ? "Label"
+                      : isExperience
+                        ? "Role or course"
+                        : "Title"
                   }
-                />
-              )}
-            </Field>
+                  count={[block.title.length, 80]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={80}
+                      value={block.title}
+                      onChange={(e) =>
+                        update({ title: e.target.value }, "title")
+                      }
+                    />
+                  )}
+                </Field>
+                <Field
+                  label={isExperience ? "Company or school" : "Subtitle"}
+                  count={[block.subtitle?.length ?? 0, 140]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={140}
+                      value={block.subtitle ?? ""}
+                      onChange={(e) =>
+                        update({ subtitle: e.target.value || null }, "subtitle")
+                      }
+                    />
+                  )}
+                </Field>
+              </>
+            )}
             {isExperience && (
               <Field label="When">
                 {(id) => (
@@ -462,7 +473,7 @@ export function BlockPanel({
           />
         )}
 
-        {shown === "content" && page.translation && (
+        {shown === "content" && page.translation && !Widget && (
           <TranslationFields
             block={block}
             lang={page.translation.lang}

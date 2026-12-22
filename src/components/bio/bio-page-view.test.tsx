@@ -92,7 +92,7 @@ describe.each(["list", "bento"] as const)("BioPageView %s", (layout_mode) => {
 
     const [profile, rest] = html.split("</header>")
     expect(profile).toMatch(
-      /href="\/social\?src=bio".*My socials.*href="mailto:hi@example.com".*Email me/s
+      /href="\/social\?src=bio"[\s\S]*My socials[\s\S]*href="mailto:hi@example.com"[\s\S]*Email me/
     )
     expect(rest).not.toContain("Email me")
     expect(rest).not.toContain("My socials")
@@ -101,8 +101,8 @@ describe.each(["list", "bento"] as const)("BioPageView %s", (layout_mode) => {
 
     const grids = rest.split(`class="${styles.cards}"`)
     expect(grids).toHaveLength(4)
-    expect(grids[1]).toMatch(/Intro card.*<h2>First section<\/h2>/s)
-    expect(grids[2]).toMatch(/Featured.*<h2>Second section<\/h2>/s)
+    expect(grids[1]).toMatch(/Intro card[\s\S]*<h2>First section<\/h2>/)
+    expect(grids[2]).toMatch(/Featured[\s\S]*<h2>Second section<\/h2>/)
     expect(grids[3]).toContain("First line\nSecond line")
     expect(rest).toContain('data-size="2x2" data-rich="true"')
     expect(rest).toContain('data-size="1x1" data-rich="true"')
@@ -252,7 +252,9 @@ it("renders image and copy cards, colors and icon-only socials", () => {
   expect(html).toContain('alt="Cover"')
   expect(html).toContain('href="https://example.com/"')
   expect(html).not.toContain("evil.test")
-  expect(html).toMatch(/<button[^>]*>.*Discord.*Copia<\/span><\/button>/s)
+  expect(html).toMatch(
+    /<button[^>]*>[\s\S]*Discord[\s\S]*Copia<\/span><\/button>/
+  )
   expect(html).not.toContain("Empty copy")
   expect(html).toContain("--card-fill:#ff8800;--card-on-fill:#000000")
   expect(html).toContain('data-icon-only="true"')

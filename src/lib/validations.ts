@@ -3,6 +3,7 @@ import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
 import type { Device } from "./click-dimensions"
+import { githubLogin } from "./contributions"
 
 export const shortCodeValidator = z
   .string()
@@ -570,6 +571,7 @@ const storedBioBlockFields = z
       "embed",
       "countdown",
       "feed",
+      "contributions",
       "experience",
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -654,6 +656,11 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         block_type: z.literal("countdown"),
         event_at: timestamp,
         period: unused,
+      }),
+      prose.extend({
+        block_type: z.literal("contributions"),
+        title: z.string().regex(githubLogin),
+        subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       pictured.extend({

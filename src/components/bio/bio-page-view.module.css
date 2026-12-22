@@ -5627,3 +5627,15 @@ button.socialLink {
     rotate: 0.6deg;
   }
 }
+
+/* The skyline of the contributions rises once, when it comes into view. */
+@keyframes riseTower {
+  from {
+    transform: scaleY(0.01);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] [data-tower] {
+    animation: riseTower 800ms ease-out both;
+  }
+}

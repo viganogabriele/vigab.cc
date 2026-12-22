@@ -279,7 +279,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "add_bio_block",
-    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone changes size, cards, corners or object on phones only, look.show keeps a card to phones or larger screens, and look.effect makes it move.',
+    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; contributions uses title for GitHub login and subtitle for flat or skyline; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone changes size, cards, corners or object on phones only, look.show keeps a card to phones or larger screens, and look.effect makes it move.',
     WRITE,
     {
       ...bioBlockPatchSchema.shape,
