@@ -283,3 +283,51 @@ it("marks a link as updated when its tags or aliases change", async () => {
     short_code: "other",
   })
 })
+
+describe("bodies that are not JSON", () => {
+  const send = async (
+    method: "POST" | "PATCH" | "DELETE",
+    path: string,
+    body?: string
+  ) => {
+    const response = await handlers[method](
+      new NextRequest(`https://vigab.cc/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body,
+      })
+    )
+    const text = await response.text()
+    return { status: response.status, body: text ? JSON.parse(text) : null }
+  }
+  const notJson = {
+    status: 400,
+    body: { error: "The request body is not valid JSON." },
+  }
+
+  it("deletes whatever the body is, because it needs none", async () => {
+    await urlService.createShortUrl("https://a.test/", "one")
+    await urlService.createShortUrl("https://b.test/", "two")
+    const done = { status: 204, body: null }
+    expect(await send("DELETE", "/urls/one")).toEqual(done)
+    expect(await send("DELETE", "/urls/two", "{oops")).toEqual(done)
+    expect(await urlService.getUrlByShortCode("one")).toBeNull()
+    expect((await send("DELETE", "/urls/one")).status).toBe(404)
+  })
+
+  it("answers 400 to a write with an empty or broken body", async () => {
+    await urlService.createShortUrl("https://a.test/", "one")
+    expect(await send("POST", "/urls")).toEqual(notJson)
+    expect(await send("POST", "/urls", "{oops")).toEqual(notJson)
+    expect(await send("PATCH", "/urls/one", "")).toEqual(notJson)
+  })
+
+  it("does not blame the body for a failure of the server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const failing = vi
+      .spyOn(urlService, "deleteUrlWithCodes")
+      .mockRejectedValue(new SyntaxError("internal"))
+    expect((await send("DELETE", "/urls/one")).status).toBe(500)
+    failing.mockRestore()
+  })
+})
