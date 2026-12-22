@@ -3704,3 +3704,322 @@ button.socialLink {
   max-width: 100%;
   height: auto;
 }
+
+.page:is(
+    [data-background="cubes"],
+    [data-background="coil"],
+    [data-background="records"]
+  )
+  .backdrop {
+  --rim: oklch(from var(--bio-accent) l c calc(h + 78));
+  background:
+    radial-gradient(
+      ellipse at 100% 8%,
+      color-mix(in srgb, var(--bio-accent) 24%, transparent),
+      transparent 49%
+    ),
+    radial-gradient(
+      ellipse at 0% 85%,
+      color-mix(in srgb, var(--rim) 20%, transparent),
+      transparent 46%
+    );
+}
+
+/* Keep the center quiet, even with a custom accent and transparent cards. */
+.page:is(
+  [data-background="cubes"],
+  [data-background="coil"],
+  [data-background="corona"],
+  [data-background="records"]
+)
+.grain {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--bio-background) 32% 68%,
+    transparent
+  );
+  opacity: 0.84;
+}
+
+.cube {
+  --edge: min(19cqi, 15rem);
+  position: absolute;
+  width: var(--edge);
+  aspect-ratio: 1;
+  right: 1%;
+  top: 9%;
+  transform-style: preserve-3d;
+  transform: rotateX(-24deg) rotateY(34deg) rotateZ(12deg);
+}
+
+.cube:nth-child(2) {
+  --edge: min(25cqi, 19rem);
+  left: -6%;
+  top: 58%;
+  --offset: -13s;
+}
+
+.cube:nth-child(3) {
+  --edge: min(8cqi, 6rem);
+  left: 9%;
+  top: 16%;
+  --offset: -7s;
+}
+
+.cube i {
+  transform: var(--face, rotateY(0deg)) translateZ(calc(var(--edge) / 2));
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--bio-accent), white);
+  background: linear-gradient(
+    135deg,
+    var(--rim),
+    transparent 40%,
+    #ffffff44 41%,
+    transparent 58%,
+    var(--bio-accent)
+  );
+  box-shadow: inset 0 0 calc(var(--edge) * 0.24) var(--bio-accent);
+  opacity: calc(0.66 - var(--light) * 0.2);
+}
+
+.cube i:nth-child(2) {
+  --face: rotateY(90deg);
+}
+.cube i:nth-child(3) {
+  --face: rotateY(180deg);
+}
+.cube i:nth-child(4) {
+  --face: rotateY(270deg);
+}
+.cube i:nth-child(5) {
+  --face: rotateX(90deg);
+}
+.cube i:nth-child(6) {
+  --face: rotateX(-90deg);
+}
+
+.coil {
+  position: absolute;
+  top: 46%;
+  left: 52%;
+  transform-style: preserve-3d;
+  transform: rotateZ(-32deg) rotateY(64deg) rotateZ(0deg);
+}
+
+.coil i {
+  --span: min(58cqi, 39rem);
+  position: absolute;
+  width: var(--span);
+  aspect-ratio: 1;
+  margin: calc(var(--span) / -2);
+  border: 2px solid var(--bio-accent);
+  border-radius: 24%;
+  box-shadow:
+    0 0 12px var(--rim),
+    inset 0 0 5px var(--rim);
+  transform: translateZ(calc((var(--step) - 5.5) * min(10cqi, 8rem)))
+    rotateZ(calc(var(--step) * 13deg));
+  opacity: calc(0.56 - 0.22 * var(--light));
+}
+
+.backdropRecord {
+  display: block;
+  position: absolute;
+  width: min(48cqi, 36rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  right: max(-24%, -18rem);
+  top: -5%;
+  background:
+    radial-gradient(
+      circle,
+      var(--bio-background) 1%,
+      var(--bio-accent) 1.2% 15%,
+      #191515 15.3% 17%,
+      transparent 17.3%
+    ), repeating-radial-gradient(circle, #fff2 0 1px, transparent 1px 4px),
+    repeating-conic-gradient(
+      #101015,
+      #49444a 18deg,
+      #19171c 35deg,
+      #09090d 90deg
+    );
+  box-shadow:
+    0 0 0 4px #151215,
+    0 0 0 6px var(--bio-accent);
+}
+
+.backdropRecord:nth-child(2) {
+  top: 54%;
+  left: max(-16%, -12rem);
+  width: min(38cqi, 30rem);
+}
+
+@container bio-page (min-width: 76rem) {
+  .backdropRecord {
+    right: -12rem;
+  }
+  .backdropRecord:nth-child(2) {
+    left: -10rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] .cube {
+    animation: tumble 32s linear var(--offset, 0s) infinite;
+  }
+  .page[data-motion="true"] .coil {
+    animation: twist 48s linear infinite;
+  }
+  .page[data-motion="true"] .backdropRecord {
+    animation: spinDisc 28s linear infinite;
+  }
+  .page[data-motion="true"] .backdropRecord:nth-child(2) {
+    animation-direction: reverse;
+  }
+}
+
+@keyframes tumble {
+  to {
+    transform: rotateX(-24deg) rotateY(394deg) rotateZ(12deg);
+  }
+}
+@keyframes twist {
+  to {
+    transform: rotateZ(-32deg) rotateY(64deg) rotateZ(360deg);
+  }
+}
+@keyframes spinDisc {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The shaded disk masks a rotating corona, leaving one bright crescent. */
+.corona {
+  position: absolute;
+  top: 5%;
+  right: -6%;
+  width: min(45cqi, 34rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--bio-accent);
+  background: conic-gradient(
+    currentColor,
+    transparent 38%,
+    currentColor 65%,
+    white 86%,
+    currentColor
+  );
+  box-shadow: 0 0 5rem color-mix(in srgb, currentColor 56%, transparent);
+  opacity: calc(0.8 - var(--light) * 0.28);
+}
+.corona::before {
+  content: "";
+  position: absolute;
+  inset: 1% 3% 3% 1%;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 30% 70%,
+    var(--bio-background) 48%,
+    color-mix(in srgb, var(--bio-background) 78%, currentColor)
+  );
+  box-shadow: 0 0 1.5rem currentColor;
+}
+.page[data-background="corona"] .backdrop {
+  background:
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in srgb, var(--bio-accent) 24%, transparent) 1px,
+      transparent 1.4px
+    )
+    0 0 / 73px 87px,
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in srgb, var(--bio-text) 16%, transparent) 1px,
+      transparent 1.4px
+    )
+    24px 12px / 127px 103px;
+}
+
+.waves,
+.equalizer {
+  position: absolute;
+  inset: auto 0 0;
+  height: 38%;
+  mask-image: linear-gradient(transparent, black);
+}
+.waves i {
+  position: absolute;
+  left: -40%;
+  top: calc(6% + var(--step) * 13%);
+  width: 180%;
+  height: 170%;
+  border-radius: 50% 45% 0 0;
+  background: linear-gradient(
+    110deg,
+    var(--bio-accent),
+    oklch(from var(--bio-accent) l c calc(h + 52))
+  );
+  border-top: 2px solid white;
+  opacity: 0.34;
+  transform: translateX(-12%) rotate(-7deg);
+}
+.waves i:nth-child(even) {
+  transform: translateX(12%) rotate(6deg);
+}
+.equalizer {
+  display: flex;
+  align-items: end;
+  gap: 1.6%;
+  padding: 0 1%;
+  height: 46%;
+}
+.equalizer i {
+  flex: 1;
+  height: calc(100% * var(--level));
+  background: repeating-linear-gradient(
+    to top,
+    oklch(from var(--bio-accent) l c calc(h + var(--step) * 6)) 0 8px,
+    transparent 8px 11px
+  );
+  opacity: 0.38;
+  transform-origin: bottom;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] .corona {
+    animation: spinDisc 40s linear infinite;
+  }
+  .page[data-motion="true"] .waves i {
+    animation: swell 12s ease-in-out calc(-3s * var(--step)) infinite alternate;
+  }
+  .page[data-motion="true"] .waves i:nth-child(even) {
+    animation-direction: alternate-reverse;
+    animation-duration: 16s;
+  }
+  .page[data-motion="true"] .equalizer i {
+    animation: levels calc(1.1s + var(--level) * 1.4s) ease-in-out
+      calc(-0.53s * var(--step)) infinite alternate;
+  }
+}
+@keyframes swell {
+  from {
+    transform: translateX(-12%) rotate(-7deg);
+  }
+  to {
+    transform: translateX(12%) rotate(6deg);
+  }
+}
+@keyframes levels {
+  0% {
+    transform: scaleY(0.38);
+  }
+  60% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.68);
+  }
+}

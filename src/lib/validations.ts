@@ -288,6 +288,12 @@ export const BIO_THEMES = [
   "spatial",
   "ticket",
   "gabriele",
+  "prism",
+  "vinyl",
+  "helix",
+  "tide",
+  "eclipse",
+  "spectrum",
 ] as const
 export const BIO_BENTO_SIZES = ["1x1", "2x1", "1x2", "2x2", "4x1"] as const
 
@@ -306,6 +312,12 @@ export const bioStyleSchema = z.object({
       "orbs",
       "spheres",
       "ring",
+      "cubes",
+      "records",
+      "coil",
+      "waves",
+      "corona",
+      "equalizer",
       "blueprint",
       "dots",
       "grid",

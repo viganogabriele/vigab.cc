@@ -50,6 +50,9 @@ export function imageBackground(
   const lines = (color: string) =>
     `linear-gradient(${color} 2px, transparent 2px), linear-gradient(90deg, ${color} 2px, transparent 2px)`
   switch (background) {
+    case "coil":
+    case "cubes":
+    case "records":
     case "glow":
       return { backgroundImage: blob("100% 0%", "800px 600px", accent, 0.28) }
     case "aurora":
@@ -143,12 +146,92 @@ export function ImageScene({
   accent: string
   base: string
 }) {
-  const shapes =
-    background === "spheres"
-      ? spheres(accent)
-      : background === "ring"
-        ? plates(base)
-        : []
+  const shapes: React.CSSProperties[] = []
+  if (background === "spheres") shapes.push(...spheres(accent))
+  if (background === "ring") shapes.push(...plates(base))
+  if (background === "corona") {
+    shapes.push({
+      ...ball(420, base, { left: 750, top: 60 }),
+      border: `5px solid ${accent}`,
+      boxShadow: `0 0 90px ${accent}`,
+    })
+  }
+  if (background === "waves") {
+    for (let i = 0; i < 5; i++)
+      shapes.push({
+        position: "absolute",
+        left: 180 + i * 80,
+        top: 400 + i * 38,
+        width: 1500,
+        height: 660,
+        borderRadius: "50%",
+        background: fade(shift(accent, i * 8), 0.32),
+        transform: "rotate(-16deg)",
+      })
+  }
+  if (background === "equalizer") {
+    for (let i = 0; i < 12; i++) {
+      const height = 30 * (((i * 7) % 11) + 4)
+      shapes.push({
+        position: "absolute",
+        left: 680 + i * 44,
+        top: 630 - height,
+        width: 28,
+        height,
+        borderRadius: 14,
+        background: fade(shift(accent, i * 6), 0.55),
+      })
+    }
+  }
+  if (background === "coil") {
+    for (let i = 0; i < 12; i++)
+      shapes.push({
+        position: "absolute",
+        left: 600 + i * 39,
+        top: 300 - i * 26,
+        width: 250,
+        height: 350,
+        borderRadius: 70,
+        border: `4px solid ${fade(shift(accent, i * 5), 0.65)}`,
+        transform: `rotate(${i * 13}deg)`,
+      })
+  }
+  if (background === "records") {
+    for (const size of [
+      610, 570, 530, 490, 450, 410, 370, 330, 290, 250, 170, 20,
+    ])
+      shapes.push({
+        position: "absolute",
+        left: 1040 - size / 2,
+        top: 200 - size / 2,
+        width: size,
+        height: size,
+        borderRadius: size,
+        background: size === 170 ? accent : size === 20 ? base : "#18161b",
+        border: "2px solid #49444a",
+      })
+  }
+  if (background === "cubes") {
+    for (const [x, y, size] of [
+      [985, 40, 164],
+      [770, 430, 94],
+    ]) {
+      for (const [index, angle] of [0, 120, 240].entries()) {
+        const rad = (angle * Math.PI) / 180
+        shapes.push({
+          position: "absolute",
+          left: x - size / 2 + (Math.sin(rad) * size) / 2,
+          top: y - (Math.cos(rad) * size) / 2 + size / 2,
+          width: size,
+          height: size,
+          border: "2px solid white",
+          backgroundImage: `linear-gradient(135deg, ${shift(accent, 78)}, ${accent})`,
+          opacity: 0.45 + index * 0.2,
+          transform: `rotate(${angle + 45}deg) skew(15deg,15deg)`,
+        })
+      }
+    }
+  }
   return (
     <div
       style={{

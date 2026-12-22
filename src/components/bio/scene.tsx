@@ -30,6 +30,65 @@ const SPHERES = [0, 1, 2, 3, 4]
 
 /** What moves behind the page. Only drawn for the backgrounds that need it. */
 export function Scene({ background }: { background: BioStyle["background"] }) {
+  if (background === "corona")
+    return (
+      <span className={styles.stage} data-scene>
+        <i className={styles.corona} />
+      </span>
+    )
+  if (background === "waves" || background === "equalizer")
+    return (
+      <span
+        className={background === "waves" ? styles.waves : styles.equalizer}
+      >
+        {(background === "waves" ? SPHERES : PLATES).map((step) => (
+          <i
+            key={step}
+            style={
+              {
+                "--step": step,
+                "--level":
+                  background === "equalizer"
+                    ? (((step * 7) % 11) + 4) / 15
+                    : undefined,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </span>
+    )
+  if (
+    background === "cubes" ||
+    background === "records" ||
+    background === "coil"
+  )
+    return (
+      <span className={styles.stage} data-scene>
+        {background === "coil" ? (
+          <span className={styles.coil}>
+            {PLATES.map((step) => (
+              <i key={step} style={{ "--step": step } as CSSProperties} />
+            ))}
+          </span>
+        ) : background === "cubes" ? (
+          [0, 1, 2].map((cube) => (
+            <span className={styles.cube} key={cube}>
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          ))
+        ) : (
+          <>
+            <i className={styles.backdropRecord} />
+            <i className={styles.backdropRecord} />
+          </>
+        )}
+      </span>
+    )
   if (background === "orbs")
     return (
       <>

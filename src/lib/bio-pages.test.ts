@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { parseEmbed } from "./bio-embeds"
 import { localizeBio, pickLanguage } from "./bio-language"
-import { bioMetadata, jsonLdScript, personJsonLd } from "./bio-seo"
+import {
+  bioMetadata,
+  jsonLdScript,
+  PREVIEW_VERSION,
+  personJsonLd,
+} from "./bio-seo"
 import { BioService } from "./bio-service"
 import { feedLinkOf, fetchLatestItem, newestFeedItem } from "./feed"
 import type { safeFetch } from "./safe-fetch"
@@ -360,7 +365,9 @@ it("gives chats and social networks a complete card", () => {
       url: "/",
       locale: "it_IT",
       alternateLocale: "en_US",
-      images: [{ url: "/preview.png?lang=it&v=3-1000", width: 1200 }],
+      images: [
+        { url: `/preview.png?lang=it&v=${PREVIEW_VERSION}-1000`, width: 1200 },
+      ],
     },
     twitter: { card: "summary_large_image" },
   })
