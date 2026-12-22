@@ -7,7 +7,7 @@ export const bioPath = (slug: string | null) => (slug ? `/p/${slug}` : "/")
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 }
 /** Raise it when the drawing changes: it is then drawn and loaded again. */
-export const PREVIEW_VERSION = 5
+export const PREVIEW_VERSION = 6
 /** The `v` of the address of the preview, which changes with every save. */
 export const previewVersion = (page: Pick<BioPage, "updated_at">) =>
   `${PREVIEW_VERSION}-${+new Date(page.updated_at)}`
@@ -72,44 +72,64 @@ function ogLocale(lang: string) {
   }
 }
 
-/** Tells search engines whose page this is and which profiles are theirs. */
+type Person = Pick<BioPage, "display_name" | "bio" | "avatar_url" | "vcard">
+
+/**
+ * Tells search engines whose page this is and which profiles are theirs. The
+ * person is always who the main page names: the name of another page is its
+ * title, like "Projects".
+ */
 export function personJsonLd(
-  page: Pick<
-    BioPage,
-    "display_name" | "bio" | "avatar_url" | "lang" | "slug" | "vcard"
-  >,
+  page: Person & Pick<BioPage, "lang" | "slug">,
   blocks: readonly Pick<
     BioBlock,
     "block_type" | "url_id" | "direct_url" | "short_code"
   >[],
-  domain: string
+  domain: string,
+  /** The main page, when `page` is another one and the main one is online. */
+  main?: Person | null
 ) {
   const site = `https://${domain}`
   // Short links only redirect to a profile, so they do not identify it.
   const profiles = blocks.flatMap((block) => {
     const href = block.block_type === "social" && getBioHref(block)
-    return href && /^https?:/i.test(href) ? [href] : []
+    return href && /^https?:/i.test(href) && !isOwnSite(href, domain)
+      ? [href]
+      : []
   })
+  const person = page.slug ? main : page
   return {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
     url: site + bioPath(page.slug),
     inLanguage: page.lang,
-    mainEntity: {
-      "@type": "Person",
-      // The same person on every page of the site.
-      "@id": `${site}/#person`,
-      name: page.display_name,
-      url: site,
-      description: page.bio || undefined,
-      image: page.avatar_url ? new URL(page.avatar_url, site).href : undefined,
-      jobTitle: page.vcard?.title || undefined,
-      worksFor: page.vcard?.organization
-        ? { "@type": "Organization", name: page.vcard.organization }
-        : undefined,
-      sameAs: profiles.length ? [...new Set(profiles)] : undefined,
-    },
+    name: page.slug ? page.display_name : undefined,
+    // Without the main page nobody says who the person is, so neither do we.
+    mainEntity: person
+      ? {
+          "@type": "Person",
+          // The same person on every page of the site.
+          "@id": `${site}/#person`,
+          name: person.display_name,
+          url: site,
+          description: person.bio || undefined,
+          image: person.avatar_url
+            ? new URL(person.avatar_url, site).href
+            : undefined,
+          jobTitle: person.vcard?.title || undefined,
+          worksFor: person.vcard?.organization
+            ? { "@type": "Organization", name: person.vcard.organization }
+            : undefined,
+          sameAs: profiles.length ? [...new Set(profiles)] : undefined,
+        }
+      : undefined,
   }
+}
+
+/** A link to this site, like "All my links", is not a profile elsewhere. */
+function isOwnSite(href: string, domain: string) {
+  const host = (url: string) => URL.parse(url)?.hostname.replace(/^www\./, "")
+  return host(href) === host(`https://${domain}`)
 }
 
 /** JSON that cannot close the script element it is written in. */

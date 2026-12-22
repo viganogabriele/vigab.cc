@@ -9,8 +9,10 @@ import type { BioIconKey } from "@/lib/bio-icon-keys"
 import type { BioBlock } from "@/lib/schemas"
 import {
   type BioBlockLook,
+  type BioPhoneLook,
   bioBlockLookSchema,
   bioFeedUrlSchema,
+  bioPhoneLookSchema,
   isSafeHref,
   isSafeHttpUrl,
   storedBioPageSchema,
@@ -248,15 +250,37 @@ export function applyCover(doc: Doc, original: Block, image_url: string): Doc {
   }
 }
 
+const plainLook = bioBlockLookSchema.parse({})
+const plainPhone = bioPhoneLookSchema.parse({})
+
 /** One change of the look; without any left, the card is like the page. */
 export function withLook(b: Block, change: Partial<BioBlockLook>) {
-  const look = { ...bioBlockLookSchema.parse(b.look ?? {}), ...change }
-  return Object.values(look).every((value) => value === "auto") ? null : look
+  const look = { ...plainLook, ...b.look, ...change }
+  const plain = Object.entries(look).every(
+    ([key, value]) => value === plainLook[key as keyof BioBlockLook]
+  )
+  return plain ? null : look
+}
+
+/** What phones do differently with a card. */
+export const phoneLook = (b: Block): BioPhoneLook => ({
+  ...plainPhone,
+  ...b.look?.phone,
+})
+
+/** One change of the look on phones. */
+export function withPhone(b: Block, change: Partial<BioPhoneLook>) {
+  const phone = { ...phoneLook(b), ...change }
+  const same = Object.values(phone).every((value) => value === "auto")
+  return withLook(b, { phone: same ? null : phone })
 }
 
 /** Whether a card ignores the card style of the page. */
 export const hasOwnStyle = ({ look }: Block) =>
-  !!look && (look.cards !== "auto" || look.corners !== "auto")
+  !!look &&
+  [look, look.phone].some(
+    (part) => !!part && (part.cards !== "auto" || part.corners !== "auto")
+  )
 
 /** Tell a link, an email or a phone number from words typed to search. */
 export function looksLikeLink(raw: string) {

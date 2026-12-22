@@ -82,6 +82,11 @@ export function imageBackground(
         backgroundImage: `${blob("50% 0%", "1000px 420px", accent, 0.22)}, ${lines(fade(text, 0.05))}`,
         backgroundSize: "1200px 630px, 64px 64px, 64px 64px",
       }
+    case "tunnel":
+    case "orbit":
+      return { backgroundImage: blob("88% 40%", "700px 560px", accent, 0.3) }
+    case "stars":
+      return { backgroundImage: blob("100% 0%", "760px 520px", accent, 0.32) }
     case "dots":
       return {
         backgroundImage: `radial-gradient(circle at 14px 14px, ${fade(text, 0.16)} 2px, transparent 2px)`,
@@ -235,6 +240,59 @@ export function ImageScene({
         height,
         borderRadius: 14,
         background: fade(shift(accent, i * 6), 0.55),
+      })
+    }
+  }
+  if (background === "tunnel") {
+    for (let i = 0; i < 9; i++) {
+      const size = 90 + i * i * 11
+      shapes.push({
+        position: "absolute",
+        left: 960 - size / 2,
+        top: 290 - size / 2,
+        width: size,
+        height: size,
+        borderRadius: size * 0.22,
+        border: `3px solid ${fade(shift(accent, i * 16), 0.6 - i * 0.04)}`,
+        transform: `rotate(${i * 8}deg)`,
+      })
+    }
+  }
+  if (background === "orbit") {
+    shapes.push({
+      ...ball(230, accent, { left: 845, top: 175 }),
+      boxShadow: `0 0 80px ${fade(accent, 0.7)}`,
+    })
+    for (let ring = 0; ring < 3; ring++) {
+      const width = 380 + ring * 160
+      const height = width * 0.3
+      shapes.push({
+        position: "absolute",
+        left: 960 - width / 2,
+        top: 290 - height / 2,
+        width,
+        height,
+        borderRadius: "50%",
+        border: `2px solid ${fade(accent, 0.55)}`,
+        transform: `rotate(${-18 + ring * 5}deg)`,
+      })
+    }
+  }
+  if (background === "stars") {
+    // Scattered by multiples that never line up, so every drawing is the same.
+    for (let i = 1; i <= 90; i++) {
+      const size = 2 + (i % 4)
+      shapes.push({
+        position: "absolute",
+        left: (i * 389) % 1200,
+        top: (i * 227) % 610,
+        width: size,
+        height: size,
+        borderRadius: size,
+        background: fade(
+          i % 3 ? accent : shift(accent, 60),
+          0.35 + (i % 5) * 0.12
+        ),
       })
     }
   }

@@ -27,6 +27,7 @@ const LOOPER = [
 
 const PLATES = Array.from({ length: 12 }, (_, i) => i)
 const SPHERES = [0, 1, 2, 3, 4]
+const THREE = [0, 1, 2]
 
 /** What moves behind the page. Only drawn for the backgrounds that need it. */
 export function Scene({ background }: { background: BioStyle["background"] }) {
@@ -87,6 +88,35 @@ export function Scene({ background }: { background: BioStyle["background"] }) {
             <i className={styles.backdropRecord} />
           </>
         )}
+      </span>
+    )
+  if (background === "tunnel" || background === "orbit")
+    return (
+      <span className={styles.stage} data-scene>
+        {background === "tunnel" ? (
+          <span className={styles.tunnel}>
+            {PLATES.map((step) => (
+              <i key={step} style={{ "--step": step } as CSSProperties} />
+            ))}
+          </span>
+        ) : (
+          <span className={styles.orbit}>
+            <b />
+            {THREE.map((ring) => (
+              <span key={ring} style={{ "--ring": ring } as CSSProperties}>
+                <u />
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    )
+  if (background === "stars")
+    return (
+      <span className={styles.starfield}>
+        {THREE.map((step) => (
+          <i key={step} style={{ "--step": step } as CSSProperties} />
+        ))}
       </span>
     )
   if (background === "orbs")

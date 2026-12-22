@@ -4,6 +4,7 @@ import {
   Palette,
   RotateCcw,
   Shuffle,
+  Sparkles,
   SquareStack,
   SwatchBook,
   Type,
@@ -57,6 +58,9 @@ export const lookOptions = {
     ["corona", "Solar halo"],
     ["equalizer", "Equalizer"],
     ["blueprint", "Blueprint"],
+    ["tunnel", "Tunnel"],
+    ["orbit", "Orbit"],
+    ["stars", "Starfield"],
     ["dots", "Dots"],
     ["grid", "Grid"],
   ],
@@ -74,6 +78,9 @@ export const lookOptions = {
     ["ticket", "Ticket"],
     ["neon", "Neon"],
     ["pop", "Pop"],
+    ["holo", "Holo"],
+    ["beam", "Beam"],
+    ["keycap", "Keycap"],
   ],
   corners: [
     ["sharp", "Sharp"],
@@ -122,9 +129,20 @@ const sections = [
   { value: "layout", label: "Layout", icon: <LayoutList /> },
   { value: "background", label: "Backdrop", icon: <Wallpaper /> },
   { value: "cards", label: "Cards", icon: <SquareStack /> },
+  { value: "motion", label: "Motion", icon: <Sparkles /> },
   { value: "font", label: "Font", icon: <Type /> },
 ] as const
 export type DesignSection = (typeof sections)[number]["value"]
+
+const entranceOptions = [
+  { value: "rise", label: "Rise" },
+  { value: "zoom", label: "Zoom" },
+  { value: "flip", label: "Flip in 3D" },
+  { value: "deal", label: "Deal" },
+  { value: "slide", label: "Slide" },
+  { value: "scroll", label: "On scroll" },
+  { value: "none", label: "None" },
+] as const
 
 const cornerSizes = { sharp: 0, soft: 6, round: 12, extra: 20 }
 
@@ -419,15 +437,31 @@ export function DesignPanel({
         )}
         {section === "background" && (
           <>
+            {look("background", "Behind the page", 5, (value) =>
+              mini("background", value, "header", 48)
+            )}
+          </>
+        )}
+        {section === "motion" && (
+          <>
             <SwitchField
               label="Animations"
               hint="Always off for visitors who prefer less motion."
               checked={style.motion}
               onChange={(motion) => setStyle({ motion })}
             />
-            {look("background", "Behind the page", 4, (value) =>
-              mini("background", value, "header", 59)
-            )}
+            <Choice
+              label="How the cards come in"
+              value={style.entrance}
+              columns={4}
+              options={entranceOptions}
+              onChange={(entrance) => setStyle({ entrance })}
+            />
+            {look("depth", "When the pointer is over a card", 2, () => null)}
+            <p className="text-xs text-muted-foreground">
+              To make one card float, pulse or wiggle, click it in the preview
+              and open Style.
+            </p>
           </>
         )}
         {section === "cards" && (
@@ -448,13 +482,12 @@ export function DesignPanel({
                 Make all the same
               </Button>
             </div>
-            {look("cards", "Style", 5, (value) =>
-              mini("cards", value, "cards", 62)
+            {look("cards", "Style", 6, (value) =>
+              mini("cards", value, "cards", 46)
             )}
             {look("corners", "Corners", 4, (value) => (
               <CornerArt value={value as keyof typeof cornerSizes} />
             ))}
-            {look("depth", "When the pointer is over a card", 2, () => null)}
           </>
         )}
         {section === "font" &&

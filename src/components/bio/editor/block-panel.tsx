@@ -21,6 +21,7 @@ import {
   type BioBlockTranslation,
   bioBlockTranslationSchema,
 } from "@/lib/validations"
+import type { BioScreen } from "../bio-presentation"
 import { request } from "./api"
 import { CardLook, CardPicture, canHavePicture, IconPart } from "./card-look"
 import { Destination } from "./destination"
@@ -143,6 +144,8 @@ export function BlockPanel({
   onCover,
   tab,
   setTab,
+  screen,
+  setScreen,
   page,
   links,
   readUrls,
@@ -156,6 +159,8 @@ export function BlockPanel({
   onCover: (url: string) => void
   tab: BlockTab
   setTab: (tab: BlockTab) => void
+  screen: BioScreen
+  setScreen: (screen: BioScreen) => void
   page: BioPagePutInput
   links: BioLinks
   readUrls: boolean
@@ -472,11 +477,19 @@ export function BlockPanel({
             page={page}
             destination={link?.original_url}
             update={update}
+            screen={screen}
+            setScreen={setScreen}
           />
         )}
         {shown === "look" &&
           (isCard ? (
-            <CardLook block={block} page={page} update={update} />
+            <CardLook
+              block={block}
+              page={page}
+              update={update}
+              screen={screen}
+              setScreen={setScreen}
+            />
           ) : (
             <IconPart block={block} update={update} />
           ))}
