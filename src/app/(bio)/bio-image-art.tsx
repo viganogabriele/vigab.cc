@@ -116,25 +116,81 @@ const spheres = (accent: string) => [
   ball(190, accent, { bottom: 10, right: -50 }),
 ]
 
-/** The wheel of the page, seen flat: far plates first, then the near ones. */
-const plates = (base: string) =>
-  Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6 + 0.2)
+/** `part` of one color laid over another. */
+export const mix = (hex: string, over: string, part: number) =>
+  `#${channels(hex)
+    .map((value, i) =>
+      Math.round(value * part + channels(over)[i] * (1 - part))
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`
+
+const isDark = (hex: string) => {
+  const [r, g, b] = channels(hex)
+  return r * 0.299 + g * 0.587 + b * 0.114 < 128
+}
+
+/** Words end here at the latest, so solid shapes start after it. */
+export const WORDS_END = 756
+
+const RING = { x: 990, y: 300, radius: 235, width: 92, height: 124, corner: 22 }
+const TILT = (-42 * Math.PI) / 180
+const ROLL = (-62 * Math.PI) / 180
+
+/** A point of a plate, turned like the wheel of the page and seen from near. */
+function project(angle: number, along: number, across: number) {
+  const x = Math.sin(angle) * RING.radius + Math.cos(angle) * along
+  const depth = Math.cos(angle) * RING.radius - Math.sin(angle) * along
+  const y = across * Math.cos(TILT) - depth * Math.sin(TILT)
+  const z = across * Math.sin(TILT) + depth * Math.cos(TILT)
+  const near = 1400 / (1400 - z)
+  return {
+    x: RING.x + (x * Math.cos(ROLL) - y * Math.sin(ROLL)) * near,
+    y: RING.y + (x * Math.sin(ROLL) + y * Math.cos(ROLL)) * near,
+  }
+}
+
+/** The wheel of plates of the page, far ones first, none seen edge-on. */
+export const ringPlates = () =>
+  Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6)
     .sort((a, b) => Math.cos(a) - Math.cos(b))
-    .map((angle): React.CSSProperties => {
-      const near = Math.cos(angle)
-      const width = 24 + 92 * Math.abs(near)
-      const x = Math.sin(angle) * 225
-      return {
-        position: "absolute",
-        left: 970 + x - width / 2,
-        top: 230 + near * 120 - x * 0.27,
-        width,
-        height: 170 + near * 16,
-        borderRadius: 26,
-        transform: `rotate(${-15 + Math.sin(angle) * near * 10}deg)`,
-        background: shift(base, 0, near > 0 ? 0.09 : -0.08),
-      }
+    .map((angle) => {
+      const { width, height, corner } = RING
+      const points = [0, 1, 2, 3].flatMap((side) =>
+        Array.from({ length: 7 }, (_, step) => {
+          const turn = ((side + step / 6) * Math.PI) / 2
+          const right = side === 0 || side === 3 ? 1 : -1
+          const down = side < 2 ? 1 : -1
+          return project(
+            angle,
+            right * (width / 2 - corner) + Math.cos(turn) * corner,
+            down * (height / 2 - corner) + Math.sin(turn) * corner
+          )
+        })
+      )
+      return { points, near: (Math.cos(angle) + 1) / 2 }
     })
+
+function Ring({ accent, base }: { accent: string; base: string }) {
+  // Like on the page, dark plates need some of the accent to be seen at all.
+  const dark = isDark(base)
+  const core = dark ? mix(accent, base, 0.34) : base
+  return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: rendered to a PNG
+    <svg width={1200} height={630} viewBox="0 0 1200 630">
+      {ringPlates().map(({ points, near }) => (
+        <polygon
+          key={`${points[0].x} ${points[0].y}`}
+          points={points
+            .map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`)
+            .join(" ")}
+          fill={shift(core, 0, (dark ? -0.04 : -0.09) + near * 0.15)}
+        />
+      ))}
+    </svg>
+  )
+}
 
 /** The solid shapes of the page, around the photo. */
 export function ImageScene({
@@ -148,7 +204,6 @@ export function ImageScene({
 }) {
   const shapes: React.CSSProperties[] = []
   if (background === "spheres") shapes.push(...spheres(accent))
-  if (background === "ring") shapes.push(...plates(base))
   if (background === "corona") {
     shapes.push({
       ...ball(420, base, { left: 750, top: 60 }),
@@ -243,6 +298,7 @@ export function ImageScene({
         height: 630,
       }}
     >
+      {background === "ring" && <Ring accent={accent} base={base} />}
       {shapes.map((style) => (
         <div key={`${style.width} ${style.left}`} style={style} />
       ))}
