@@ -20,6 +20,7 @@ import {
 } from "./bio-presentation"
 import { EmbedArt, RepositoryArt } from "./card-art"
 import { CardObject } from "./card-object"
+import { Contributions } from "./contributions"
 // The client components get their class names from here: importing the
 // stylesheet would send the whole list of names to the browser as a script.
 import { CopyCard } from "./copy-card"
@@ -193,6 +194,7 @@ function feedCard(
 }
 
 function BioCard({
+  preview,
   live,
   block,
   italian,
@@ -202,6 +204,7 @@ function BioCard({
   screen,
 }: {
   live?: BioLiveData[number]
+  preview: boolean
   block: Block
   italian: boolean
   index: number
@@ -312,6 +315,28 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !block.subtitle
       ? href || block.content
       : null)
+  if (block.block_type === "contributions")
+    return (
+      <div {...attributes}>
+        {preview && <small>Example</small>}
+        <Contributions
+          days={
+            preview
+              ? Array.from({ length: 365 }, (_, i) => ({
+                  date: new Date(Date.UTC(2025, 0, i + 1))
+                    .toISOString()
+                    .slice(0, 10),
+                  contributionCount: (i * 17) % 11,
+                }))
+              : live?.contributions
+          }
+          login={block.title ?? ""}
+          italian={italian}
+          sky={block.subtitle === "skyline"}
+          full={["4x1", "2x2"].includes(block.bento_size)}
+        />
+      </div>
+    )
   const repository = live?.repository
   const isCopy = block.block_type === "copy"
   const isLink = block.block_type === "link" || block.block_type === "feed"
@@ -450,6 +475,7 @@ function BioCard({
 
 function isCard(block: Block) {
   switch (block.block_type) {
+    case "contributions":
     case "section":
     case "text":
       return true
@@ -704,6 +730,7 @@ export function BioPageView({
                     {cards.flatMap((card) =>
                       cardVariants(card).map(({ screen, block }) => (
                         <BioCard
+                          preview={!live}
                           italian={italian}
                           key={`${block.id}-${screen ?? "all"}`}
                           live={live?.[block.id]}

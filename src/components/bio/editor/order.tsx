@@ -57,6 +57,7 @@ const typeIcons = {
   embed: CirclePlay,
   countdown: Timer,
   feed: Rss,
+  contributions: Briefcase,
   experience: Briefcase,
 }
 

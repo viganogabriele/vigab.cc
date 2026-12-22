@@ -47,6 +47,7 @@ export const blockNames: Record<Block["block_type"], string> = {
   embed: "Player or calendar",
   countdown: "Countdown",
   feed: "Latest post",
+  contributions: "Contributions",
   experience: "Experience",
 }
 
@@ -364,11 +365,13 @@ export function BlockPanel({
             )}
             <Field
               label={
-                type === "feed"
-                  ? "Label"
-                  : isExperience
-                    ? "Role or course"
-                    : "Title"
+                type === "contributions"
+                  ? "GitHub login"
+                  : type === "feed"
+                    ? "Label"
+                    : isExperience
+                      ? "Role or course"
+                      : "Title"
               }
               count={[block.title.length, 80]}
             >
@@ -382,7 +385,13 @@ export function BlockPanel({
               )}
             </Field>
             <Field
-              label={isExperience ? "Company or school" : "Subtitle"}
+              label={
+                type === "contributions"
+                  ? "View (flat or skyline)"
+                  : isExperience
+                    ? "Company or school"
+                    : "Subtitle"
+              }
               count={[block.subtitle?.length ?? 0, 140]}
             >
               {(id) => (

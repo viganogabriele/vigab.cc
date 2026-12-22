@@ -570,6 +570,7 @@ const storedBioBlockFields = z
       "embed",
       "countdown",
       "feed",
+      "contributions",
       "experience",
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -654,6 +655,11 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         block_type: z.literal("countdown"),
         event_at: timestamp,
         period: unused,
+      }),
+      prose.extend({
+        block_type: z.literal("contributions"),
+        title: z.string().regex(/^[a-zA-Z0-9-]{1,39}$/),
+        subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       pictured.extend({

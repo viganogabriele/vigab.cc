@@ -94,7 +94,9 @@ async function callApi(
   path: string,
   body?: unknown
 ) {
-  const init: RequestInit = { method }
+  const init: NonNullable<ConstructorParameters<typeof NextRequest>[1]> = {
+    method,
+  }
   if (body !== undefined) {
     init.headers = { "content-type": "application/json" }
     init.body = JSON.stringify(body)
