@@ -404,6 +404,12 @@ const backdrops = new Set<string>([
   "orbs",
   "spheres",
   "ring",
+  "cubes",
+  "records",
+  "coil",
+  "waves",
+  "corona",
+  "equalizer",
   "blueprint",
 ])
 

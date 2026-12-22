@@ -30,6 +30,71 @@ const SPHERES = [0, 1, 2, 3, 4]
 
 /** What moves behind the page. Only drawn for the backgrounds that need it. */
 export function Scene({ background }: { background: BioStyle["background"] }) {
+  if (background === "corona")
+    return (
+      <span className={styles.stage} data-scene>
+        <i className={styles.corona} />
+      </span>
+    )
+  if (background === "waves" || background === "equalizer")
+    return (
+      <span
+        className={background === "waves" ? styles.waves : styles.equalizer}
+      >
+        {(background === "waves" ? SPHERES : PLATES).map((step) => (
+          <i
+            key={step}
+            style={
+              {
+                "--step": step,
+                "--level": (((step * 7) % 11) + 4) / 15,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </span>
+    )
+  if (
+    background === "cubes" ||
+    background === "records" ||
+    background === "coil"
+  )
+    return (
+      <span className={styles.stage} data-scene>
+        {background === "coil" ? (
+          <span className={styles.coil}>
+            {PLATES.map((step) => (
+              <i key={step} style={{ "--step": step } as CSSProperties} />
+            ))}
+          </span>
+        ) : background === "cubes" ? (
+          [0, 1, 2].map((cube) => (
+            <span className={styles.cube} key={cube}>
+              {[
+                "rotateY(0deg)",
+                "rotateY(90deg)",
+                "rotateY(180deg)",
+                "rotateY(270deg)",
+                "rotateX(90deg)",
+                "rotateX(-90deg)",
+              ].map((face) => (
+                <i
+                  key={face}
+                  style={{
+                    transform: `${face} translateZ(calc(var(--edge) / 2))`,
+                  }}
+                />
+              ))}
+            </span>
+          ))
+        ) : (
+          <>
+            <i className={styles.record} />
+            <i className={styles.record} />
+          </>
+        )}
+      </span>
+    )
   if (background === "orbs")
     return (
       <>
