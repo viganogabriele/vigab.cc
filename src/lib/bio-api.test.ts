@@ -240,6 +240,39 @@ describe("bio API permission matrix", () => {
     expect(revalidateTagMock).not.toHaveBeenCalled()
   })
 
+  it("saves all widget types through the API and rounds coordinates", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    for (const input of [
+      {
+        block_type: "location",
+        title: "Milano",
+        subtitle: "45.464,9.190",
+        content: "Europe/Rome",
+      },
+      { block_type: "contributions", title: "example", subtitle: "skyline" },
+      { block_type: "stats", content: "One=1\nTwo=2" },
+      { block_type: "now", content: "Building" },
+      { block_type: "tech", content: "React, Docker" },
+      { block_type: "activity", content: "org/repo" },
+      { block_type: "terminal", content: "projects=Hello" },
+    ]) {
+      const res = await callApi("POST", "/bio/blocks", input)
+      expect(res.status, input.block_type).toBe(201)
+      if (input.block_type === "location")
+        expect((await res.json()).subtitle).toBe("45.5,9.2")
+    }
+    setCaller(["bio"])
+    expect(
+      (
+        await callApi("POST", "/bio/blocks", {
+          block_type: "stats",
+          content: "Total=clicks\nTwo=2",
+          look: { publish_clicks: true },
+        })
+      ).status
+    ).toBe(403)
+  })
   it("enforces url_id restrictions and opaque short-link references for bio-only callers", async () => {
     const pool = poolHolder.current as Pool
     // Check 403 BEFORE any DB lookup even when no root page exists

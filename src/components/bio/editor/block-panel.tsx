@@ -11,6 +11,7 @@ import {
 import { useDebounce } from "use-debounce"
 import { AvailabilityField } from "@/components/availability-field"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -21,6 +22,7 @@ import {
   type BioBlockTranslation,
   bioBlockTranslationSchema,
 } from "@/lib/validations"
+import { toolsList } from "@/lib/widget-data"
 import type { BioScreen } from "../bio-presentation"
 import { request } from "./api"
 import { CardLook, CardPicture, canHavePicture, IconPart } from "./card-look"
@@ -54,6 +56,11 @@ export const blockNames: Record<Block["block_type"], string> = {
   feed: "Latest post",
   contributions: "Contributions",
   location: "Location",
+  stats: "Stats",
+  now: "Now",
+  tech: "Technologies",
+  activity: "Activity",
+  terminal: "Terminal",
   experience: "Experience",
 }
 
@@ -442,14 +449,42 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            {(type === "location" || type === "text" || isExperience) && (
+            {type === "stats" && readUrls && (
+              <label
+                htmlFor="publish-clicks"
+                className="flex items-center gap-2"
+              >
+                <Checkbox
+                  id="publish-clicks"
+                  checked={!!block.look?.publish_clicks}
+                  onCheckedChange={(v) =>
+                    update({
+                      look: withLook(block, { publish_clicks: v === true }),
+                    })
+                  }
+                />
+                Publish total clicks across all links
+              </label>
+            )}
+            {(["stats", "now", "activity", "terminal", "tech"].includes(type) ||
+              type === "location" ||
+              type === "text" ||
+              isExperience) && (
               <Field
                 label={
-                  type === "location"
-                    ? "Time zone (Europe/Rome)"
-                    : isExperience
-                      ? "What you do there"
-                      : "Text"
+                  type === "tech"
+                    ? toolsList.join(", ")
+                    : type === "stats"
+                      ? "2–4 lines: Label=42, Label=stars:owner/repo, Label=repos:login or Label=clicks"
+                      : type === "terminal"
+                        ? "One command per line: help, projects, cv, contact (name=reply)"
+                        : type === "activity"
+                          ? "Public GitHub owner/repo"
+                          : type === "location"
+                            ? "Time zone (Europe/Rome)"
+                            : isExperience
+                              ? "What you do there"
+                              : "Text"
                 }
                 count={[block.content?.length ?? 0, 1000]}
               >

@@ -200,7 +200,10 @@ export function createBioHandlers(service: BioService = bioService) {
       const allowUrlDetails = canReadUrls(auth.caller.roles)
       if (
         !allowUrlDetails &&
-        body.blocks.some((block) => block.fields.url_id != null)
+        body.blocks.some(
+          (block) =>
+            block.fields.url_id != null || block.fields.look?.publish_clicks
+        )
       ) {
         return FORBIDDEN_RESPONSE
       }
@@ -251,7 +254,10 @@ export function createBioHandlers(service: BioService = bioService) {
     createBlock: async ({ body, query }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (body.url_id != null && !canReadUrls(auth.caller.roles)) {
+      if (
+        (body.url_id != null || body.look?.publish_clicks) &&
+        !canReadUrls(auth.caller.roles)
+      ) {
         return FORBIDDEN_RESPONSE
       }
       try {
@@ -266,7 +272,10 @@ export function createBioHandlers(service: BioService = bioService) {
     updateBlock: async ({ params, body }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (body.url_id != null && !canReadUrls(auth.caller.roles)) {
+      if (
+        (body.url_id != null || body.look?.publish_clicks) &&
+        !canReadUrls(auth.caller.roles)
+      ) {
         return FORBIDDEN_RESPONSE
       }
       try {

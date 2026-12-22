@@ -7,6 +7,7 @@ import type { BioLiveData } from "@/lib/bio-live"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
 import { isAllowedImageUrl } from "@/lib/validations"
+import { entries } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
 import {
   type BioScreen,
@@ -29,6 +30,7 @@ import { EmbedCard } from "./embed-card"
 import { Location } from "./location"
 import { Scene } from "./scene"
 import { ShareButton } from "./share-button"
+import { Stats, Tech, Terminal } from "./widgets"
 
 type Profile = Pick<
   BioPage,
@@ -69,7 +71,7 @@ type Block = Pick<
   | "look"
   | "event_at"
   | "period"
->
+> & { updated_at?: Date }
 
 export type BioPageViewProps = {
   page: Profile
@@ -316,6 +318,61 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !block.subtitle
       ? href || block.content
       : null)
+  const text = block.content ?? ""
+  if (block.block_type === "now")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || (italian ? "Ora" : "Now")}</strong>
+          <p>{text}</p>
+          {block.updated_at && (
+            <small>
+              {italian ? "Aggiornato" : "Updated"}{" "}
+              {new Date(block.updated_at).toISOString().slice(0, 10)}
+            </small>
+          )}
+        </div>
+      </div>
+    )
+  if (block.block_type === "stats") {
+    const rows =
+      live?.stats ??
+      (preview
+        ? entries(text)
+            .filter((r) => /^\d+$/.test(r.value))
+            .map((r) => ({ label: r.label, value: Number(r.value) }))
+        : [])
+    return (
+      <div {...attributes}>
+        {rows.length >= 2 ? <Stats rows={rows} /> : block.title || "Stats"}
+      </div>
+    )
+  }
+  if (block.block_type === "terminal")
+    return (
+      <div {...attributes}>
+        <Terminal text={text} />
+      </div>
+    )
+  if (block.block_type === "tech")
+    return (
+      <div {...attributes}>
+        <Tech text={text} />
+      </div>
+    )
+  if (block.block_type === "activity")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || text}</strong>
+          {live?.releases?.map((r) => (
+            <p key={r.name}>
+              {r.name} · {r.date}
+            </p>
+          ))}
+        </div>
+      </div>
+    )
   if (block.block_type === "location")
     return (
       <div {...attributes}>
@@ -493,6 +550,11 @@ function isCard(block: Block) {
   switch (block.block_type) {
     case "contributions":
     case "location":
+    case "stats":
+    case "now":
+    case "tech":
+    case "activity":
+    case "terminal":
     case "section":
     case "text":
       return true

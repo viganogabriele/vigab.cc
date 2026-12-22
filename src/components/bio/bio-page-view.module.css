@@ -5675,3 +5675,31 @@ button.socialLink {
     transform: translate3d(0, -6%, 24px) rotateY(12deg);
   }
 }
+.page [data-tech] {
+  display: flex;
+  width: max-content;
+}
+@keyframes techScroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page [data-tech] {
+    animation: techScroll 22s linear infinite;
+  }
+  .page [data-tech]:hover {
+    animation-play-state: paused !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page [data-tech] {
+    width: 100%;
+  }
+  .page [data-tech] > div {
+    flex-wrap: wrap;
+  }
+  .page [data-tech] > div[aria-hidden="true"] {
+    display: none !important;
+  }
+}

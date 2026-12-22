@@ -11,6 +11,7 @@ import {
   type BioBlockLook,
   type BioPhoneLook,
   bioBlockLookSchema,
+  bioBlockSchema,
   bioFeedUrlSchema,
   bioPhoneLookSchema,
   isSafeHref,
@@ -178,6 +179,19 @@ const linkTypes = ["link", "social"]
 
 /** What stops this block from being saved, in words for its editor. */
 export function blockProblem(b: Block): string | null {
+  if (
+    [
+      "stats",
+      "now",
+      "activity",
+      "terminal",
+      "tech",
+      "contributions",
+      "location",
+    ].includes(b.block_type) &&
+    !bioBlockSchema.safeParse(blockBody(b)).success
+  )
+    return "Check the widget settings before saving."
   if (!b.opaque && !b.url_id) {
     const href = normalizeDestination(b.direct_url ?? "")
     if (!href && linkTypes.includes(b.block_type))

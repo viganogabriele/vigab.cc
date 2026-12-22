@@ -59,6 +59,11 @@ const typeIcons = {
   feed: Rss,
   contributions: Briefcase,
   location: Briefcase,
+  stats: Briefcase,
+  now: Briefcase,
+  tech: Briefcase,
+  activity: Briefcase,
+  terminal: Briefcase,
   experience: Briefcase,
 }
 

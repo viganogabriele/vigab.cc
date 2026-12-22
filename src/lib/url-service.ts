@@ -98,6 +98,12 @@ export class UrlService {
     this.generateCode = opts?.generateCode ?? (() => nanoid(8))
   }
 
+  async totalBioClicks() {
+    const { rows } = await this.pool.query(
+      "SELECT COALESCE(SUM(click_count),0) AS total FROM urls"
+    )
+    return Number(rows[0].total)
+  }
   async createShortUrl(
     originalUrl: string,
     customShortCode?: string,
