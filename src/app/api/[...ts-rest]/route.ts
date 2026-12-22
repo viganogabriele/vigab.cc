@@ -1,5 +1,5 @@
 import { createNextHandler } from "@ts-rest/serverless/next"
-import type { NextRequest } from "next/server"
+import { NextRequest } from "next/server"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
 import { authorizeApi, UNAUTHENTICATED_RESPONSE } from "@/lib/api-auth"
@@ -373,6 +373,31 @@ function isOwnOrigin({ headers }: NextRequest): boolean {
 }
 
 /**
+ * ts-rest reads every body sent as JSON, also where none is expected, and
+ * answers 500 when it is empty or broken. No `DELETE` takes a body, so there
+ * its type is dropped; other methods get a 400.
+ */
+async function handleWrite(request: NextRequest): Promise<Response> {
+  if (!request.headers.get("content-type")?.includes("json"))
+    return handler(request)
+  const { method } = request
+  if (method === "DELETE") {
+    const headers = new Headers(request.headers)
+    headers.delete("content-type")
+    return handler(new NextRequest(request.url, { method, headers }))
+  }
+  try {
+    await request.clone().json()
+  } catch {
+    return Response.json(
+      { error: "The request body is not valid JSON." },
+      { status: 400 }
+    )
+  }
+  return handler(request)
+}
+
+/**
  * ts-rest parses and validates the request body before invoking any route
  * handler. Reject unauthenticated callers up front so anonymous requests
  * cannot trigger body parsing on mutating methods. Callers identified by the
@@ -391,7 +416,7 @@ async function guardedHandler(request: NextRequest): Promise<Response> {
       { status: 403 }
     )
   }
-  return handler(request)
+  return handleWrite(request)
 }
 
 /** Accept an API token instead of the session. A bad token never falls back. */
