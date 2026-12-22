@@ -39,6 +39,7 @@ import {
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
+import type { BioScreen } from "../bio-presentation"
 import { AddDialog, type Placement } from "./add-dialog"
 import { RequestError, request } from "./api"
 import { BlockPanel, type BlockTab } from "./block-panel"
@@ -61,6 +62,7 @@ import {
   startHistory,
   withIds,
   withLook,
+  withPhone,
 } from "./model"
 import { type PageStep, Pages } from "./pages"
 import { Preview } from "./preview"
@@ -68,6 +70,7 @@ import { ProfilePanel } from "./profile-panel"
 import { bioQuery, loadBio, on } from "./query"
 import { BioEditorSkeleton, editorColumns, editorFrame } from "./skeleton"
 import { Stats } from "./stats"
+import { useDrill } from "./use-drill"
 
 type Saved = { doc: Doc; revision: string | null }
 type Tab = "content" | "design"
@@ -157,7 +160,14 @@ function Editor({
   // Both stay as they are while going from one card to the next.
   const [blockTab, setBlockTab] = useState<BlockTab>("content")
   const [section, setSection] = useState<DesignSection>("theme")
-  const [selected, setSelected] = useState<string | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const drill = useDrill(PROFILE, scroller)
+  const { selected } = drill
+  // The tab to go back to, when a card was opened from another one.
+  const cameFrom = useRef<Tab | null>(null)
+  // Which screens the look of a card is being changed for.
+  const [screen, setScreen] = useState<BioScreen>("desktop")
+  const [device, setDevice] = useState<BioScreen>("phone")
   // Where the next thing goes, while the "Add" dialog is open.
   const [adding, setAdding] = useState<Placement | null>(null)
   const [lastPlacement, setLastPlacement] = useState<Placement>("link")
@@ -202,7 +212,9 @@ function Editor({
       ...doc,
       blocks: doc.blocks.filter((b) => b.key !== removed.key),
     }))
-    setSelected(removed.block_type === "social" ? PROFILE : null)
+    // An icon leaves to the profile, where the others are.
+    if (removed.block_type === "social") drill.open(PROFILE)
+    else drill.back()
     toast("Block deleted", {
       action: { label: "Undo", onClick: () => insert(removed, index) },
     })
@@ -210,7 +222,8 @@ function Editor({
   const open = (key: string | null, part?: BlockTab) => {
     // Who comes from the design of the page wants the design of the card.
     if (part || tab === "design") setBlockTab(part ?? "look")
-    setSelected(key ?? PROFILE)
+    if (tab === "design") cameFrom.current = "design"
+    drill.open(key ?? PROFILE)
     setTab("content")
     setShowPreview(false)
   }
@@ -231,7 +244,7 @@ function Editor({
   const listActions = {
     links,
     disabled: !writeBio,
-    edit: (b: Block) => setSelected(b.key),
+    edit: (b: Block) => drill.open(b.key),
     toggle: (b: Block) => {
       const is_active = !b.is_active
       updateBlock(b.key, { is_active })
@@ -321,12 +334,24 @@ function Editor({
       blocks.find((b) => b.url_id === target.urlId && b.is_active) ??
       blocks.find((b) => b.url_id === target.urlId)
     if (block) {
-      setSelected(block.key)
+      drill.open(block.key)
       setTab("content")
       setShowPreview(false)
     }
     targetDone()
-  }, [target, targetDone, slug, blocks])
+  }, [target, targetDone, slug, blocks, drill.open])
+
+  // Undo can take away the card that is open.
+  const gone = !!selected && selected !== PROFILE && !block
+  useEffect(() => {
+    if (gone) drill.back()
+  }, [gone, drill.back])
+
+  useEffect(() => {
+    if (selected || !cameFrom.current) return
+    setTab(cameFrom.current)
+    cameFrom.current = null
+  }, [selected])
 
   const save = (is_published = online) => {
     if (!writeBio || saving.isPending) return
@@ -562,7 +587,10 @@ function Editor({
           </TabsList>
           {/* The scrollbar has its own lane, so the fields end exactly where
               the tabs above do. The lane on the left is for focus rings. */}
-          <div className="relative min-h-0 min-w-0 flex-1 lg:-mr-4 lg:-ml-1 lg:overflow-y-auto lg:pr-1.5 lg:pb-1 lg:pl-1 lg:[scrollbar-gutter:stable]">
+          <div
+            ref={scroller}
+            className="relative min-h-0 min-w-0 flex-1 lg:-mr-4 lg:-ml-1 lg:overflow-y-auto lg:pr-1.5 lg:pb-1 lg:pl-1 lg:[scrollbar-gutter:stable]"
+          >
             <TabsContent value="content">
               <fieldset disabled={!writeBio} className="min-w-0">
                 {block ? (
@@ -574,6 +602,12 @@ function Editor({
                     }
                     tab={blockTab}
                     setTab={setBlockTab}
+                    screen={screen}
+                    setScreen={(value) => {
+                      setScreen(value)
+                      // What is being changed is what the preview shows.
+                      setDevice(value)
+                    }}
                     page={page}
                     links={links}
                     readUrls={readUrls}
@@ -581,11 +615,11 @@ function Editor({
                     update={(values, tag) =>
                       updateBlock(block.key, values, tag)
                     }
-                    close={() => setSelected(null)}
+                    close={drill.back}
                     duplicate={() => {
                       const copy = newBlock(block)
                       insert(copy, blocks.indexOf(block) + 1)
-                      setSelected(copy.key)
+                      drill.open(copy.key)
                     }}
                     remove={() => remove(block)}
                   />
@@ -594,7 +628,7 @@ function Editor({
                     {...listActions}
                     page={page}
                     update={updatePage}
-                    close={() => setSelected(null)}
+                    close={drill.back}
                     addIcon={() => startAdding("social")}
                     blocks={blocks.filter((b) => b.block_type === "social")}
                   />
@@ -605,7 +639,7 @@ function Editor({
                     blocks={blocks}
                     add={startAdding}
                     update={updatePage}
-                    editProfile={() => setSelected(PROFILE)}
+                    editProfile={() => drill.open(PROFILE)}
                   />
                 )}
               </fieldset>
@@ -622,10 +656,15 @@ function Editor({
                 sameCards={() =>
                   change((doc) => ({
                     ...doc,
-                    blocks: doc.blocks.map((b) => ({
-                      ...b,
-                      look: withLook(b, { cards: "auto", corners: "auto" }),
-                    })),
+                    blocks: doc.blocks.map((b) => {
+                      const plain = { cards: "auto", corners: "auto" } as const
+                      const look = withLook(b, plain)
+                      const own = { ...b, look }
+                      return {
+                        ...own,
+                        look: look?.phone ? withPhone(own, plain) : look,
+                      }
+                    }),
                   }))
                 }
               />
@@ -644,6 +683,8 @@ function Editor({
             links={links}
             selected={tab === "content" ? selected : null}
             select={(key) => open(key)}
+            device={device}
+            setDevice={setDevice}
           >
             <Stats slug={slug} />
           </Preview>

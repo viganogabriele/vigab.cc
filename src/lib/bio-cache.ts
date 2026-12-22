@@ -24,7 +24,7 @@ export const getBioPagesCached = cache(
 
 const readPageCached = unstable_cache(
   (slug: string | null) => bioService.getBioPage(slug, true),
-  ["bio-page-v8"],
+  ["bio-page-v9"],
   options
 )
 
