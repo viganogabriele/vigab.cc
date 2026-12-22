@@ -1,9 +1,13 @@
 import { z } from "zod"
 
+/** A GitHub username. */
+export const githubLogin = /^[a-zA-Z0-9-]{1,39}$/
+
 const day = z.object({
   date: z.string().date(),
   contributionCount: z.number().int().nonnegative(),
 })
+/** The days of an answer of GitHub; throws when some are missing. */
 export function calendar(input: unknown) {
   const days = z
     .object({
@@ -25,9 +29,10 @@ export function calendar(input: unknown) {
     .data.user.contributionsCollection.contributionCalendar.weeks.flatMap(
       (w) => w.contributionDays
     )
+  // GitHub starts on the Sunday before the same day of last year, so the
+  // length changes with the weekday: from 366 up to 53 or 54 whole weeks.
   if (
     days.length < 365 ||
-    days.length > 367 ||
     days.some(
       (d, i) =>
         i && Date.parse(d.date) - Date.parse(days[i - 1].date) !== 86400000
@@ -36,6 +41,7 @@ export function calendar(input: unknown) {
     throw Error("Incomplete calendar")
   return days
 }
+/** Today does not end a streak: its contributions may still come. */
 export function streaks(days: ReturnType<typeof calendar>) {
   let total = 0,
     current = 0,

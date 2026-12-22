@@ -18,6 +18,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Grid3x3,
   GripVertical,
   Heading,
   ImageIcon,
@@ -57,7 +58,7 @@ const typeIcons = {
   embed: CirclePlay,
   countdown: Timer,
   feed: Rss,
-  contributions: Briefcase,
+  contributions: Grid3x3,
   experience: Briefcase,
 }
 

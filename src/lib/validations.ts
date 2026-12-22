@@ -3,6 +3,7 @@ import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
 import type { Device } from "./click-dimensions"
+import { githubLogin } from "./contributions"
 
 export const shortCodeValidator = z
   .string()
@@ -658,7 +659,7 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       }),
       prose.extend({
         block_type: z.literal("contributions"),
-        title: z.string().regex(/^[a-zA-Z0-9-]{1,39}$/),
+        title: z.string().regex(githubLogin),
         subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),

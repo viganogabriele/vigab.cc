@@ -79,7 +79,7 @@ export function loadBioLiveData(
   const done = Promise.all(
     blocks.map(async ({ id, block_type, direct_url, title }) => {
       if (block_type === "contributions" && title && env.GITHUB_TOKEN) {
-        const contributions = await quietly("calendar:" + title, () =>
+        const contributions = await quietly(`calendar:${title}`, () =>
           cachedCalendar(title)
         )
         if (contributions) data[id] = { contributions }
@@ -108,6 +108,8 @@ export function loadBioLiveData(
     }),
   }
 }
+
+/** The calendar needs a token: GraphQL refuses anonymous requests. */
 const cachedCalendar = unstable_cache(
   async (login: string) => {
     const response = await safeFetch("https://api.github.com/graphql", {
