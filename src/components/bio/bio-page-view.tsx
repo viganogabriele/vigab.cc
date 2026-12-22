@@ -282,6 +282,17 @@ function BioCard({
     className: styles.card,
     style,
     "data-block-id": block.id,
+    "data-widget": [
+      "location",
+      "contributions",
+      "stats",
+      "tech",
+      "now",
+      "activity",
+      "terminal",
+    ].includes(block.block_type)
+      ? block.block_type
+      : undefined,
     "data-kind": isImage
       ? "image"
       : object

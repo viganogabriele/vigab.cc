@@ -97,7 +97,14 @@ export function Stats({ rows }: { rows: { label: string; value: number }[] }) {
     >
       {rows.map(({ label, value }) => (
         <div key={label} style={{ overflowWrap: "anywhere", fontSize: 12 }}>
-          <strong style={{ display: "block", fontSize: "1.4em" }}>
+          <strong
+            style={{
+              display: "block",
+              fontSize: "clamp(20px, 4vw, 36px)",
+              fontVariantNumeric: "tabular-nums",
+              letterSpacing: "-.04em",
+            }}
+          >
             {Math.round(value * progress)}
           </strong>
           {label}
@@ -128,7 +135,9 @@ export function Terminal({ text }: { text: string }) {
       <output style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {result || help}
       </output>
-      <label style={{ display: "flex" }}>
+      <label
+        style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}
+      >
         ${" "}
         <input
           name="command"
@@ -136,8 +145,13 @@ export function Terminal({ text }: { text: string }) {
           autoComplete="off"
           maxLength={32}
           placeholder="help"
+          spellCheck={false}
           style={{
             minWidth: 0,
+            border: 0,
+            borderBottom: "1px solid currentColor",
+            padding: "4px 0",
+            font: "inherit",
             width: "100%",
             background: "transparent",
             color: "inherit",

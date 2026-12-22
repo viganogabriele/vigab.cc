@@ -304,7 +304,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "update_bio_block",
-    "Change some fields of a block, e.g. is_active to hide it, or look to give one card its own style and a 3D object (look replaces the previous one).",
+    "See add_bio_block for widget settings and upload_bio_image for local picture URLs. Change some fields of a block, e.g. is_active to hide it, or look to give one card its own style and a 3D object (look replaces the previous one).",
     DESTRUCTIVE,
     { id: blockId, ...bioBlockPatchSchema.shape },
     ({ id, ...patch }) => api("PATCH", `/bio/blocks/${id}`, patch)
