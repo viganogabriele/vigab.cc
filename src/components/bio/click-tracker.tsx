@@ -17,8 +17,10 @@ export function ClickTracker() {
       // The beacon survives the page being closed by the click itself.
       if (block) navigator.sendBeacon(`/bio-clicks/${block.dataset.blockId}`)
     }
-    // Only the pages that lean download what makes them lean.
-    const page = document.querySelector<HTMLElement>('[data-depth="tilt"]')
+    // Only the pages with something that leans download what makes it lean.
+    const page = document.querySelector<HTMLElement>(
+      '[data-bio-theme]:is([data-depth="tilt"], :has([data-object]))'
+    )
     let stop: (() => void) | undefined
     let gone = false
     if (page?.dataset.motion === "true")

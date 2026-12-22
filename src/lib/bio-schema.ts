@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS bio_blocks (
   image_alt   VARCHAR(140),
   color       CHAR(7)
     CONSTRAINT bio_blocks_color_chk CHECK (color ~ '^#[0-9a-fA-F]{6}$'),
+  -- What this card does differently from the page
+  look        JSONB,
   event_at    TIMESTAMPTZ,
   -- When an experience took place, in free words
   period      VARCHAR(60),
@@ -150,6 +152,7 @@ ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS translation JSONB;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS translation JSONB;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS period VARCHAR(60);
+ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS look JSONB;
 ALTER TABLE bio_assets ADD COLUMN IF NOT EXISTS unused_since TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bio_pages_slug ON bio_pages (slug);
 ALTER TABLE bio_pages DROP CONSTRAINT IF EXISTS bio_pages_slug_chk;

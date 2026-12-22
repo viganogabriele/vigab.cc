@@ -16,6 +16,7 @@ import {
   splitBioSections,
 } from "./bio-presentation"
 import { EmbedArt, RepositoryArt } from "./card-art"
+import { CardObject } from "./card-object"
 // The client components get their class names from here: importing the
 // stylesheet would send the whole list of names to the browser as a script.
 import { CopyCard } from "./copy-card"
@@ -60,6 +61,7 @@ type Block = Pick<
   | "image_url"
   | "image_alt"
   | "color"
+  | "look"
   | "event_at"
   | "period"
 >
@@ -192,13 +194,17 @@ function BioCard({
   block,
   italian,
   index,
+  layout,
+  pageCards,
 }: {
   live?: BioLiveData[number]
   block: Block
   italian: boolean
   index: number
+  layout: BioPage["layout_mode"]
+  /** The card style of the page. */
+  pageCards: string
 }) {
-  const isImage = block.block_type === "image"
   const embed =
     block.block_type === "embed" ? parseEmbed(block.direct_url) : null
   const href = ["link", "image", "countdown", "feed", "experience"].includes(
@@ -224,9 +230,29 @@ function BioCard({
           ? "Progetto"
           : "Project"
         : null
+  const picture =
+    (block.block_type === "link" || embed) &&
+    block.image_url &&
+    isAllowedImageUrl(block.image_url)
+      ? block.image_url
+      : null
+  const wanted = block.look?.object ?? "auto"
+  const object =
+    wanted !== "auto" && (block.block_type === "link" || embed) ? wanted : null
+  // A picture fills a card of the grid. A row of the list has room for a small
+  // one, where the icon would be.
+  const isImage =
+    block.block_type === "image" || (!!picture && !object && layout === "bento")
+  const thumbnail = !object && !isImage ? picture : null
+  const playable = embed?.shape === "video"
+  const cards =
+    block.look && block.look.cards !== "auto" ? block.look.cards : null
+  const corners =
+    block.look && block.look.corners !== "auto" ? block.look.corners : undefined
+  const icon = block.icon_key || kind || (embed && embedIcons[embed.provider])
+  const Glyph = findIcon(icon) ?? BIO_ICONS.link
   const color =
     block.color && /^#[\da-f]{6}$/i.test(block.color) ? block.color : null
-  const icon = block.icon_key || kind || (embed && embedIcons[embed.provider])
   const style = {
     "--index": Math.min(index, 12),
     ...brandColor(icon),
@@ -239,49 +265,82 @@ function BioCard({
     className: styles.card,
     style,
     "data-block-id": block.id,
-    "data-kind": embed
-      ? embed.shape === "list"
-        ? "audio"
-        : embed.shape
-      : ["image", "experience", "countdown", "copy", "text"].includes(
-            block.block_type
-          )
-        ? block.block_type
-        : kind,
+    "data-kind": isImage
+      ? "image"
+      : object
+        ? null
+        : embed
+          ? embed.shape === "list"
+            ? "audio"
+            : embed.shape
+          : ["experience", "countdown", "copy", "text"].includes(
+                block.block_type
+              )
+            ? block.block_type
+            : kind,
     "data-featured": block.is_featured,
     "data-filled": !isImage && (block.is_featured || !!color),
     "data-size": block.bento_size,
     "data-rich": block.is_featured || block.bento_size === "2x2",
+    // The stylesheet reads the style from the card, so each can have its own.
+    "data-cards": cards ?? pageCards,
+    "data-own": cards ? true : undefined,
+    "data-corners": corners,
+    "data-object": object ?? undefined,
+    "data-cover": (isImage && !!picture) || undefined,
   }
   const isCountdown = block.block_type === "countdown"
   const title =
     block.title ||
     embed?.provider ||
-    (!isImage && !isCountdown && !block.subtitle ? href || block.content : null)
+    (block.block_type !== "image" && !isCountdown && !block.subtitle
+      ? href || block.content
+      : null)
   const repository = live?.repository
   const isCopy = block.block_type === "copy"
   const isLink = block.block_type === "link" || block.block_type === "feed"
   const body = (
     <>
-      {isImage && block.image_url && (
+      {isImage && (picture ?? block.image_url) && (
         <Image
           className={styles.cover}
-          src={block.image_url}
+          src={picture ?? block.image_url ?? ""}
           alt={block.image_alt ?? ""}
           fill
           sizes="(min-width: 640px) 640px, 100vw"
         />
       )}
-      {embed && <EmbedArt shape={embed.shape} />}
-      {kind === "repository" ? (
+      {object ? (
+        <CardObject shape={object} picture={picture} playable={playable}>
+          <Glyph aria-hidden="true" size={24} color="currentColor" />
+        </CardObject>
+      ) : isImage ? (
+        playable && <EmbedArt shape="video" />
+      ) : embed ? (
+        <EmbedArt shape={embed.shape} />
+      ) : kind === "repository" ? (
         <RepositoryArt />
       ) : (
         isLink && block.bento_size !== "1x1" && <Watermark name={icon} />
       )}
-      {(icon || block.is_featured) && (
+      {(icon || block.is_featured || thumbnail) && (
         <div className={styles.meta}>
-          <BlockIcon name={icon} />
-          {label && <span className={styles.metaLabel}>{label}</span>}
+          {thumbnail ? (
+            <span className={styles.thumbnail}>
+              <Image
+                src={thumbnail}
+                alt={block.image_alt ?? ""}
+                fill
+                sizes="96px"
+              />
+              {playable && <span className={styles.play} />}
+            </span>
+          ) : (
+            <BlockIcon name={icon} />
+          )}
+          {label && !isImage && (
+            <span className={styles.metaLabel}>{label}</span>
+          )}
           {block.is_featured && (
             <span
               className={styles.star}
@@ -452,6 +511,7 @@ export function BioPageView({
     )
     .filter((block) => block !== null)
     .filter(isCard)
+  const pageCards = look.attributes["data-cards"]
   const order = new Map(cards.map((block, index) => [block.id, index]))
   const sections = splitBioSections(cards)
 
@@ -466,8 +526,15 @@ export function BioPageView({
       data-background={background}
       data-still={still}
     >
-      {look.attributes["data-cards"] === "clear" && (
-        <svg aria-hidden="true" className={styles.ink} width="0" height="0">
+      {(pageCards === "clear" ||
+        cards.some((block) => block.look?.cards === "clear")) && (
+        <svg
+          aria-hidden="true"
+          className={styles.ink}
+          data-cards="clear"
+          width="0"
+          height="0"
+        >
           <linearGradient
             id={inkId}
             gradientUnits="userSpaceOnUse"
@@ -595,6 +662,8 @@ export function BioPageView({
                         live={live?.[block.id]}
                         block={block}
                         index={order.get(block.id) ?? 0}
+                        layout={page.layout_mode}
+                        pageCards={pageCards}
                       />
                     ))}
                   </div>

@@ -77,6 +77,7 @@ src/lib/bio-embeds.ts        which YouTube, Spotify and Cal.com links can be emb
 src/lib/bio-language.ts      language choice and translated texts of a bio page
 src/lib/bio-live.ts          cached feed entries and GitHub stars of the public page
 src/lib/feed.ts              RSS/Atom reader
+src/lib/link-cover.ts        copies the cover picture of a link into the uploads
 src/lib/links-csv.ts         CSV export and import of links (`csv.ts` holds the format)
 src/lib/qr-config.ts         QR option source of truth
 src/env.ts                   @t3-oss/env-nextjs validated env definition
@@ -161,13 +162,16 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `embed` blocks must not contact the provider before a click.
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
-- Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme: "auto"` makes a page follow the light or dark setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
+- Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
 - The editor (`src/components/bio/editor/`) edits one local draft with undo history (`model.ts`) and saves it through `PUT /bio/document`, a single transaction that returns 409 when `revision` is stale. Publishing and taking a page offline are actions that save at once, not changes of the draft.
 - The dashboard loads `BioEditor` and `QrCodeDialog` with `next/dynamic`, so nothing it imports statically may import them. The bio query it prefetches is in `editor/query.ts`.
-- The Design tab is one page: themes, colors, then `Part` sections that draw their previews only while open. Options of the whole page (share, contact, languages) live in `extras.tsx`, below the blocks.
+- The Design tab shows one section at a time (`SectionTabs`: theme, colors, layout, backdrop, cards, font), and so does the panel of a card (content, style, picture, dates). Keep every section short enough for a laptop screen without scrolling; only the open one draws its previews. Options of the whole page (share, contact, languages) live in `extras.tsx`, below the blocks.
 - The editor's thumbnails (`mini-page.tsx`) are the real `BioPageView`, scaled down. Backgrounds that fill the screen use `--bio-viewport` instead of `100svh`, so they also fit the previews.
 - Bump the key in `bio-cache.ts` when the shape of the cached page changes.
 - On public pages, a link or social card disappears while its short link is outside its dates and has no fallback. `link_window` carries those dates to `selectVisibleBlocks()`; `LINK_ONLY` in `bio-service.ts` lists the block types. Every other card stays and only the editor warns.
+- `bio_blocks.look` gives one card its own card style, corners and 3D object; `null` or `auto` means "like the page". Card styles are therefore keyed on `data-cards` of each `.card`, never of `.page`, and `.card[data-cards]` resets the variables so that the page's style does not leak in.
+- `card-object.tsx` draws the 3D objects (screen, phone, cube, record) in CSS only, with the card's picture or its icon on them. `link-cover.ts` copies the cover of a link (YouTube, Spotify, else `og:image`) into `bio_assets` through `POST /bio/covers`: the public page must never load it from the provider.
+- `style.spacing: "compact"` fits the page on one screen where it can.
 - Client components of the bio page must not import `bio-page-view.module.css`: that ships the map of class names to the browser as a script. They take their names through a `classes` prop.
 - Styles must differ in structure, not only in color. A theme is a set of look options in `BIO_THEME_DETAILS`, which reach the stylesheet as `data-*` on `.page`; never style by theme name. `group` sorts it in the picker. Mixed colors go through `--light` (0 or 1), so one rule serves both sides.
 - The PoliNetwork and Gabriele themes copy polinetwork.org and viganogabriele.com. All of it is in options any theme can use: `orbs`, `clear` and `network` for the first; `frame`, `blueprint`, `hairline` and `technical` for the second.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bioStyleSchema } from "@/lib/validations"
+import { BIO_THEMES, bioStyleSchema } from "@/lib/validations"
 import {
   BIO_OTHER_PALETTES,
   BIO_THEME_DETAILS,
@@ -164,4 +164,22 @@ it("keeps intro cards and treats every heading as a section boundary", () => {
     { heading, cards: [text] },
   ])
   expect(splitBioSections([])).toEqual([])
+})
+
+it("keeps every theme on the side that was chosen", () => {
+  for (const theme_preset of BIO_THEMES)
+    for (const scheme of ["light", "dark"] as const) {
+      const look = resolveBioLook({
+        theme_preset,
+        accent_color: null,
+        style: bioStyleSchema.parse({ scheme }),
+      })
+      expect(look.attributes["data-scheme"]).toBe(scheme)
+      const background = (look.vars as Record<string, string>)[
+        "--bio-background"
+      ]
+      expect(getAccentTextColor(background)).toBe(
+        scheme === "dark" ? "#ffffff" : "#000000"
+      )
+    }
 })

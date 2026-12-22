@@ -117,8 +117,11 @@ async function drawCached(page: BioPage, lang: string): Promise<Drawing> {
 async function draw(page: BioPage) {
   const look = resolveBioLook({
     ...page,
-    // One image serves everybody, so it keeps the colors of the theme.
-    style: { ...page.style, scheme: "theme" },
+    // One image serves everybody, so it cannot follow the device.
+    style: {
+      ...page.style,
+      scheme: page.style.scheme === "auto" ? "theme" : page.style.scheme,
+    },
   })
   const colors = look.vars as Record<string, string>
   const background = look.attributes["data-background"]

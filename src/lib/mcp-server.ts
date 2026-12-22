@@ -279,7 +279,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "add_bio_block",
-    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; experience has title (role), subtitle (organization), period like "2024 – now" and content.',
+    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D.',
     WRITE,
     {
       ...bioBlockPatchSchema.shape,
@@ -289,8 +289,15 @@ export function createMcpServer(api: ApiCall, domain: string) {
     ({ page, ...input }) => api("POST", `/bio/blocks${on(page)}`, input)
   )
   tool(
+    "fetch_bio_cover",
+    "Store a copy of the picture of a web page, YouTube video or Spotify song and return its path, to use as image_url of a link or embed block.",
+    WRITE,
+    { url: z.string().max(2048) },
+    ({ url }) => api("POST", "/bio/covers", { url })
+  )
+  tool(
     "update_bio_block",
-    "Change some fields of a block, e.g. is_active to hide it.",
+    "Change some fields of a block, e.g. is_active to hide it, or look to give one card its own style and a 3D object (look replaces the previous one).",
     DESTRUCTIVE,
     { id: blockId, ...bioBlockPatchSchema.shape },
     ({ id, ...patch }) => api("PATCH", `/bio/blocks/${id}`, patch)

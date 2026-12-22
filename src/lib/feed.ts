@@ -50,7 +50,7 @@ function text(xml: string, name: string) {
     .trim()
 }
 
-function attribute(tag: string, name: string) {
+export function attribute(tag: string, name: string) {
   const match = tag.match(
     new RegExp(`\\s${name}\\s*=\\s*("[^"]*"|'[^']*')`, "i")
   )

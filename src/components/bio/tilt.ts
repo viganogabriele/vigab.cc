@@ -16,13 +16,16 @@ export function lean(
 }
 
 /**
- * Cards lean towards the pointer, and what is drawn behind the page follows
- * it. Works only while the pointer moves, and never on touch screens.
+ * Cards, or only the objects on them, lean towards the pointer, and what is
+ * drawn behind the page follows it. Works only while the pointer moves, and never on touch screens.
  */
 export function startTilt(page: HTMLElement) {
   const fine = matchMedia("(hover: hover) and (pointer: fine)")
   const calm = matchMedia("(prefers-reduced-motion: reduce)")
-  const scene = page.querySelector<HTMLElement>("[data-scene]")
+  const scene =
+    page.dataset.depth === "tilt"
+      ? page.querySelector<HTMLElement>("[data-scene]")
+      : null
   let card: HTMLElement | null = null
   let last: PointerEvent | null = null
   let frame = 0

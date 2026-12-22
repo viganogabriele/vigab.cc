@@ -173,25 +173,36 @@
 
 /* Corners */
 
-.page[data-corners="sharp"] {
+:is(.page, .card)[data-corners="sharp"] {
   --bio-radius: 0px;
 }
 
-.page[data-corners="soft"] {
+:is(.page, .card)[data-corners="soft"] {
   --bio-radius: 10px;
 }
 
-.page[data-corners="round"] {
+:is(.page, .card)[data-corners="round"] {
   --bio-radius: 22px;
 }
 
-.page[data-corners="extra"] {
+:is(.page, .card)[data-corners="extra"] {
   --bio-radius: 34px;
 }
 
-/* Card styles */
+/* Card styles. Cards carry the name of theirs, because each can have its own;
+   the one on the page is for the rest, like the icons under the name. */
 
-.page[data-cards="solid"] {
+/* Nothing of the style of the page reaches a card with another one. */
+.card[data-cards] {
+  --bio-card-background: var(--bio-surface);
+  --bio-card-border: var(--bio-border);
+  --bio-card-shadow: none;
+  --bio-card-hover-shadow: initial;
+  --bio-featured: initial;
+  --bio-on-featured: initial;
+}
+
+:is(.page, .card)[data-cards="solid"] {
   --edge: rgb(255 255 255 / calc(0.07 + var(--light) * 0.6));
   --drop: calc(0.4 - var(--light) * 0.3);
   --bio-card-shadow:
@@ -203,13 +214,31 @@
 }
 
 /* Soft tiles in the color of where they lead. */
-.page[data-cards="tile"] {
+:is(.page, .card)[data-cards="tile"] {
   --bio-card-shadow:
     0 1px 1px rgb(0 0 0 / 0.03), 0 3px 8px -2px rgb(0 0 0 / 0.06);
   --bio-card-hover-shadow:
     0 2px 3px rgb(0 0 0 / 0.04), 0 18px 32px -14px rgb(0 0 0 / 0.2);
+}
 
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+.page[data-cards="tile"] {
+  .socialLink[style*="--brand"] .icon {
+    background: var(--brand);
+    color: #ffffff;
+  }
+
+  .socialLink[data-icon-only="true"][style*="--brand"] .icon {
+    background: none;
+    color: var(--brand);
+  }
+}
+
+.page {
+  .card[data-cards="tile"]:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
     --tint: var(--brand, var(--bio-surface));
     border-color: color-mix(
       in srgb,
@@ -223,41 +252,37 @@
     );
   }
 
-  :is(.card:not([data-filled="true"]), .socialLink)[style*="--brand"] .icon {
+  .card[data-cards="tile"]:not([data-filled="true"])[style*="--brand"] .icon {
     background: var(--brand);
     color: #ffffff;
   }
 
-  .socialLink[data-icon-only="true"][style*="--brand"] .icon {
-    background: none;
-    color: var(--brand);
-  }
-
-  .meta .icon {
+  :where(.card)[data-cards="tile"] .meta .icon {
     border-radius: min(32%, var(--bio-radius));
     box-shadow:
       inset 0 0 0 1px rgb(0 0 0 / 0.08),
       inset 0 1px 0 rgb(255 255 255 / 0.35);
   }
 
-  .card:not([data-filled="true"]) :is(.mark, .branches, .bars) {
+  .card[data-cards="tile"]:not([data-filled="true"])
+    :is(.mark, .branches, .bars) {
     color: var(--brand, var(--bio-text));
   }
 
-  .card[data-kind="audio"] {
+  .card[data-cards="tile"][data-kind="audio"] {
     --bio-accent: var(--brand);
   }
 }
 
-.page[data-cards="flat"] {
+:is(.page, .card)[data-cards="flat"] {
   --bio-card-border: transparent;
 }
 
-.page[data-cards="outline"] {
+:is(.page, .card)[data-cards="outline"] {
   --bio-card-background: transparent;
 }
 
-.page[data-cards="glass"] {
+:is(.page, .card)[data-cards="glass"] {
   --glass: 48%;
   --bio-card-background: color-mix(
     in srgb,
@@ -274,7 +299,8 @@
     rgb(0 0 0 / calc(var(--drop) + 0.12));
 }
 
-.page[data-cards="glass"] :is(.card, .socialLink) {
+.page .card[data-cards="glass"],
+.page[data-cards="glass"] .socialLink {
   backdrop-filter: blur(16px) saturate(1.5);
 }
 
@@ -288,25 +314,58 @@
       [data-background="mesh"],
       [data-background="photo"],
       [data-background="orbs"]
-    ) {
+    ),
+  .page:is(
+      [data-background="plain"],
+      [data-background="glow"],
+      [data-background="aurora"],
+      [data-background="mesh"],
+      [data-background="photo"],
+      [data-background="orbs"]
+    )
+    .card[data-cards="glass"] {
     --glass: 58%;
+  }
 
-    :is(.card, .socialLink) {
+  .page[data-cards="glass"]:is(
+      [data-background="plain"],
+      [data-background="glow"],
+      [data-background="aurora"],
+      [data-background="mesh"],
+      [data-background="photo"],
+      [data-background="orbs"]
+    ) {
+    .socialLink {
       backdrop-filter: none;
     }
   }
 
+  .page:is(
+      [data-background="plain"],
+      [data-background="glow"],
+      [data-background="aurora"],
+      [data-background="mesh"],
+      [data-background="photo"],
+      [data-background="orbs"]
+    ) {
+    .card[data-cards="glass"] {
+      backdrop-filter: none;
+    }
+  }
+
+  .page:not([data-background="spheres"], [data-background="ring"])
+    .card[data-cards="clear"],
   .page[data-cards="clear"]:not(
       [data-background="spheres"],
       [data-background="ring"]
     )
-    :is(.card, .socials, .actions .socialLink) {
+    :is(.socials, .actions .socialLink) {
     backdrop-filter: none;
   }
 }
 
 /* A thin, clear pane: no shadow, and names and icons in the same blue ink. */
-.page[data-cards="clear"] {
+:is(.page, .card, .ink)[data-cards="clear"] {
   --ink-deep: oklch(
     from var(--bio-accent) calc(0.86 - var(--light) * 0.38) min(c, 0.14)
       calc(h - 8)
@@ -321,97 +380,11 @@
   );
   --bio-card-background: color-mix(in srgb, var(--bio-surface) 40%, transparent);
   --bio-card-border: rgb(255 255 255 / calc(0.2 + var(--light) * 0.4));
+}
 
-  :is(.card, .socials, .actions .socialLink) {
+.page[data-cards="clear"] {
+  :is(.socials, .actions .socialLink) {
     backdrop-filter: blur(12px);
-  }
-
-  .card:not([data-filled="true"], [data-kind="image"]) {
-    .cardTitle {
-      background:
-        linear-gradient(var(--ink-deep) 10%, var(--ink-bright) 90%) 0 0 / 100%
-        1lh;
-      background-clip: text;
-      color: transparent;
-      line-height: 1.3;
-    }
-
-    .icon svg[stroke] {
-      stroke: var(--icon-ink);
-    }
-
-    .icon svg:not([stroke]) {
-      fill: var(--icon-ink);
-    }
-
-    .arrow {
-      color: var(--ink-bright);
-    }
-  }
-
-  .card[data-filled="true"] .icon {
-    color: inherit;
-  }
-
-  /* White on the dark screen. */
-  .layout[data-layout="bento"] .card[data-kind="video"]:not(
-      [data-filled="true"]
-    ) {
-    --ink-deep: #ffffff;
-    --ink-bright: #ffffff;
-    --icon-ink: #ffffff;
-  }
-
-  .layout[data-layout] .card .meta .icon {
-    --size: 28px;
-    inline-size: var(--size);
-    block-size: var(--size);
-    border-radius: 0;
-    background: none;
-
-    svg {
-      inline-size: 100%;
-      block-size: 100%;
-    }
-  }
-
-  .layout[data-layout="bento"] .card {
-    --pad: clamp(16px, 3cqi, 24px);
-
-    .meta .icon {
-      --size: 40px;
-    }
-
-    &[data-size="1x2"] .meta .icon {
-      --size: 76px;
-    }
-
-    &[data-size="2x2"] .meta .icon {
-      --size: 104px;
-    }
-
-    &:is([data-size="2x1"], [data-size="1x2"], [data-size="4x1"]) .cardTitle {
-      font-size: 1.375rem;
-    }
-  }
-
-  /* On the line of the timeline, which must not run through the drawing. */
-  .layout[data-layout] .card[data-kind="experience"] .meta .icon {
-    --size: 42px;
-    border-radius: 99px;
-    background: var(--bio-surface);
-    padding: 9px;
-  }
-
-  /* The icon itself is already large. */
-  .layout[data-layout="bento"] .mark {
-    display: none;
-  }
-
-  .arrow {
-    inline-size: 20px;
-    block-size: 20px;
-    background: none;
   }
 
   .avatar {
@@ -463,9 +436,105 @@
     background: var(--bio-accent);
     color: var(--bio-on-accent);
   }
+}
+
+.page {
+  .card[data-cards="clear"] {
+    backdrop-filter: blur(12px);
+  }
+
+  .card[data-cards="clear"]:not([data-filled="true"], [data-kind="image"]) {
+    .cardTitle {
+      background:
+        linear-gradient(var(--ink-deep) 10%, var(--ink-bright) 90%) 0 0 / 100%
+        1lh;
+      background-clip: text;
+      color: transparent;
+      line-height: 1.3;
+    }
+
+    .icon svg[stroke] {
+      stroke: var(--icon-ink);
+    }
+
+    .icon svg:not([stroke]) {
+      fill: var(--icon-ink);
+    }
+
+    .arrow {
+      color: var(--ink-bright);
+    }
+  }
+
+  .card[data-cards="clear"][data-filled="true"] .icon {
+    color: inherit;
+  }
+
+  /* White on the dark screen. */
+  .layout[data-layout="bento"] .card[data-cards="clear"][data-kind="video"]:not(
+      [data-filled="true"]
+    ) {
+    --ink-deep: #ffffff;
+    --ink-bright: #ffffff;
+    --icon-ink: #ffffff;
+  }
+
+  .layout[data-layout] .card[data-cards="clear"] .meta .icon {
+    --size: 28px;
+    inline-size: var(--size);
+    block-size: var(--size);
+    border-radius: 0;
+    background: none;
+
+    svg {
+      inline-size: 100%;
+      block-size: 100%;
+    }
+  }
+
+  .layout[data-layout="bento"] .card[data-cards="clear"] {
+    --pad: clamp(16px, 3cqi, 24px);
+
+    .meta .icon {
+      --size: 40px;
+    }
+
+    &[data-size="1x2"] .meta .icon {
+      --size: 76px;
+    }
+
+    &[data-size="2x2"] .meta .icon {
+      --size: 104px;
+    }
+
+    &:is([data-size="2x1"], [data-size="1x2"], [data-size="4x1"]) .cardTitle {
+      font-size: 1.375rem;
+    }
+  }
+
+  /* On the line of the timeline, which must not run through the drawing. */
+  .layout[data-layout] .card[data-cards="clear"][data-kind="experience"]
+    .meta
+    .icon {
+    --size: 42px;
+    border-radius: 99px;
+    background: var(--bio-surface);
+    padding: 9px;
+  }
+
+  /* The icon itself is already large. */
+  .layout[data-layout="bento"] :where(.card)[data-cards="clear"] .mark {
+    display: none;
+  }
+
+  :where(.card)[data-cards="clear"] .arrow {
+    inline-size: 20px;
+    block-size: 20px;
+    background: none;
+  }
 
   /* Light gathers in the corners of the card under the pointer. */
-  .card:not(
+  .card[data-cards="clear"]:not(
       [data-filled="true"],
       [data-kind="image"],
       [data-kind="video"],
@@ -511,25 +580,30 @@
 
 @media (hover: hover) {
   .page[data-cards="clear"] {
-    :is(a, button).card:hover::before {
-      opacity: 1;
-    }
-
-    :is(a, button).card:not([data-filled="true"], [data-kind="image"]):hover
-      .arrow {
-      background: none;
-      color: var(--ink-bright);
-    }
-
     .socials .socialLink:hover {
       background: color-mix(in srgb, var(--bio-accent) 22%, transparent);
       transform: none;
     }
   }
+
+  .page {
+    :is(a, button).card[data-cards="clear"]:hover::before {
+      opacity: 1;
+    }
+
+    :is(a, button).card[data-cards="clear"]:not(
+        [data-filled="true"],
+        [data-kind="image"]
+      ):hover
+      .arrow {
+      background: none;
+      color: var(--ink-bright);
+    }
+  }
 }
 
 /* Panels of an instrument: one thin line, a number and a light on the edge. */
-.page[data-cards="hairline"] {
+:is(.page, .card)[data-cards="hairline"] {
   --rule: color-mix(in srgb, var(--bio-text) 13%, transparent);
   --bio-card-border: var(--rule);
   --bio-card-background: color-mix(in srgb, var(--bio-surface) 88%, transparent);
@@ -539,94 +613,12 @@
   /* What stands out is the color of the text, not the accent. */
   --bio-featured: var(--bio-text);
   --bio-on-featured: var(--bio-background);
+}
 
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
-    background-image:
-      radial-gradient(
-        circle at 90% 50%,
-        color-mix(in srgb, var(--bio-accent) 10%, transparent),
-        transparent 46%
-      ),
-      linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--bio-accent) 5%, transparent),
-        color-mix(in srgb, var(--bio-background) 80%, transparent)
-      );
-  }
-
-  .cards {
-    counter-reset: card;
-  }
-
-  .card {
-    counter-increment: card;
-  }
-
-  .meta::before {
-    content: counter(card, decimal-leading-zero) / "";
-    color: var(--bio-muted);
-    font-family: var(--bio-label-font, inherit);
-    font-size: 0.6875rem;
-    font-weight: 400;
-    letter-spacing: 0.1em;
-  }
-
-  .card[data-kind="image"] .meta::before {
-    display: none;
-  }
-
-  .card:is([data-filled="true"], [data-kind="video"]) .meta::before {
-    color: inherit;
-  }
-
-  :is(.meta, .socials) .icon {
+.page[data-cards="hairline"] {
+  .socials .icon {
     background: none;
     color: var(--bio-accent);
-  }
-
-  .card .meta .icon {
-    inline-size: 24px;
-    block-size: 24px;
-    border-radius: 0;
-  }
-
-  .card:is([data-filled="true"], [data-kind="video"]) .meta .icon {
-    background: none;
-    color: inherit;
-  }
-
-  .layout[data-layout="list"]
-    .card[data-kind="video"]:not([data-filled="true"])
-    .meta
-    .icon {
-    color: var(--bio-accent);
-  }
-
-  .card[data-kind="experience"] .meta::before {
-    display: none;
-  }
-
-  .card[data-kind="experience"]:not([data-filled="true"]) .meta .icon {
-    inline-size: 42px;
-    block-size: 42px;
-    border: 1px solid var(--rule);
-    border-radius: min(12px, var(--bio-radius));
-    background: var(--bio-background);
-  }
-
-  .layout[data-layout] .card:is([data-kind], .card) :is(.period, .copyLabel) {
-    border-radius: min(99px, calc(var(--bio-radius) * 4));
-  }
-
-  .arrow {
-    inline-size: 20px;
-    block-size: 20px;
-    background: none;
-    color: var(--bio-accent);
-  }
-
-  .card:is([data-filled="true"], [data-kind="video"]) .arrow {
-    color: inherit;
   }
 
   .avatar {
@@ -644,8 +636,112 @@
     font-weight: 600;
   }
 
+  /* A list is a table: rows between lines, and no boxes. */
+  .layout[data-layout="list"] .cards {
+    gap: 0;
+  }
+
+  .layout[data-layout="list"] .card:not([data-cards="hairline"]) {
+    margin-block: 6px;
+  }
+}
+
+.page {
+  .card[data-cards="hairline"]:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
+    background-image:
+      radial-gradient(
+        circle at 90% 50%,
+        color-mix(in srgb, var(--bio-accent) 10%, transparent),
+        transparent 46%
+      ),
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--bio-accent) 5%, transparent),
+        color-mix(in srgb, var(--bio-background) 80%, transparent)
+      );
+  }
+
+  :where(.card)[data-cards="hairline"] .meta::before {
+    content: counter(card, decimal-leading-zero) / "";
+    color: var(--bio-muted);
+    font-family: var(--bio-label-font, inherit);
+    font-size: 0.6875rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+  }
+
+  .card[data-cards="hairline"][data-kind="image"] .meta::before {
+    display: none;
+  }
+
+  .card[data-cards="hairline"]:is([data-filled="true"], [data-kind="video"])
+    .meta::before {
+    color: inherit;
+  }
+
+  :where(.card)[data-cards="hairline"] .meta .icon {
+    background: none;
+    color: var(--bio-accent);
+  }
+
+  .card[data-cards="hairline"] .meta .icon {
+    inline-size: 24px;
+    block-size: 24px;
+    border-radius: 0;
+  }
+
+  .card[data-cards="hairline"]:is([data-filled="true"], [data-kind="video"])
+    .meta
+    .icon {
+    background: none;
+    color: inherit;
+  }
+
+  .layout[data-layout="list"]
+    .card[data-cards="hairline"][data-kind="video"]:not([data-filled="true"])
+    .meta
+    .icon {
+    color: var(--bio-accent);
+  }
+
+  .card[data-cards="hairline"][data-kind="experience"] .meta::before {
+    display: none;
+  }
+
+  .card[data-cards="hairline"][data-kind="experience"]:not([data-filled="true"])
+    .meta
+    .icon {
+    inline-size: 42px;
+    block-size: 42px;
+    border: 1px solid var(--rule);
+    border-radius: min(12px, var(--bio-radius));
+    background: var(--bio-background);
+  }
+
+  .layout[data-layout]
+    .card[data-cards="hairline"]:is([data-kind], .card)
+    :is(.period, .copyLabel) {
+    border-radius: min(99px, calc(var(--bio-radius) * 4));
+  }
+
+  :where(.card)[data-cards="hairline"] .arrow {
+    inline-size: 20px;
+    block-size: 20px;
+    background: none;
+    color: var(--bio-accent);
+  }
+
+  .card[data-cards="hairline"]:is([data-filled="true"], [data-kind="video"])
+    .arrow {
+    color: inherit;
+  }
+
   /* The light runs along the edge when the pointer arrives. */
-  .layout[data-layout="bento"] .card:not(
+  .layout[data-layout="bento"] .card[data-cards="hairline"]:not(
       [data-kind="image"],
       [data-kind="experience"]
     )::before {
@@ -670,13 +766,8 @@
     pointer-events: none;
   }
 
-  /* A list is a table: rows between lines, and no boxes. */
-  .layout[data-layout="list"] .cards {
-    gap: 0;
-  }
-
   .layout[data-layout="list"]
-    .card:not(
+    .card[data-cards="hairline"]:not(
       [data-filled="true"],
       [data-kind="image"],
       [data-kind="experience"]
@@ -702,25 +793,28 @@
   }
 
   .layout[data-layout="list"]
-    .card:is([data-filled="true"], [data-kind="image"]) {
+    .card[data-cards="hairline"]:is([data-filled="true"], [data-kind="image"]) {
     margin-block: 10px;
   }
 }
 
 @media (hover: hover) {
-  .page[data-cards="hairline"] {
-    :is(a, button).card:hover::before {
+  .page {
+    :is(a, button).card[data-cards="hairline"]:hover::before {
       opacity: 1;
     }
 
-    :is(a, button).card:not([data-filled="true"], [data-kind="image"]):hover
+    :is(a, button).card[data-cards="hairline"]:not(
+        [data-filled="true"],
+        [data-kind="image"]
+      ):hover
       .arrow {
       background: none;
       color: var(--bio-accent);
     }
 
     .layout[data-layout="list"]
-      :is(a, button).card:not(
+      :is(a, button).card[data-cards="hairline"]:not(
         [data-filled="true"],
         [data-kind="image"],
         [data-kind="experience"]
@@ -733,9 +827,9 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .page[data-cards="hairline"][data-motion="true"]
+  .page[data-motion="true"]
     .layout[data-layout="bento"]
-    .card:hover::before {
+    .card[data-cards="hairline"]:hover::before {
     --bio-angle: 405deg;
     transition:
       opacity 260ms ease,
@@ -744,7 +838,7 @@
 }
 
 /* A thick, clear lens: hardly any blur, all the light is in its edges. */
-.page[data-cards="liquid"] {
+:is(.page, .card)[data-cards="liquid"] {
   --glass: calc(70% - var(--light) * 22%);
   --rim: rgb(255 255 255 / calc(0.5 + var(--light) * 0.5));
   --bio-card-background: color-mix(
@@ -766,12 +860,33 @@
     rgb(255 255 255 / calc(0.12 + var(--light) * 0.5)), 0 34px 52px -22px
     rgb(0 0 0 / calc(0.7 - var(--light) * 0.4));
   --bio-chip-shadow: var(--bio-card-shadow);
+}
 
-  :is(.card, .socialLink) {
+.page[data-cards="liquid"] {
+  .socialLink {
     backdrop-filter: blur(7px) saturate(1.7);
   }
 
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+  .avatar {
+    border: 5px solid rgb(255 255 255 / calc(0.22 + var(--light) * 0.4));
+    background: none;
+    box-shadow:
+      inset 1px 1px 1px var(--rim),
+      0 0 0 1px rgb(255 255 255 / calc(0.3 + var(--light) * 0.4)),
+      0 24px 44px -18px rgb(0 0 0 / 0.5);
+  }
+}
+
+.page {
+  .card[data-cards="liquid"] {
+    backdrop-filter: blur(7px) saturate(1.7);
+  }
+
+  .card[data-cards="liquid"]:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
     background-image: radial-gradient(
       ellipse 80% 55% at 18% -8%,
       rgb(255 255 255 / calc(0.2 + var(--light) * 0.5)),
@@ -779,7 +894,7 @@
     );
   }
 
-  .card[data-filled="true"] {
+  .card[data-cards="liquid"][data-filled="true"] {
     background-image:
       radial-gradient(
         ellipse 90% 60% at 20% -10%,
@@ -793,38 +908,32 @@
       );
   }
 
-  .avatar {
-    border: 5px solid rgb(255 255 255 / calc(0.22 + var(--light) * 0.4));
-    background: none;
-    box-shadow:
-      inset 1px 1px 1px var(--rim),
-      0 0 0 1px rgb(255 255 255 / calc(0.3 + var(--light) * 0.4)),
-      0 24px 44px -18px rgb(0 0 0 / 0.5);
-  }
-
-  :is(.meta .icon, .arrow, .countdown span) {
+  :where(.card)[data-cards="liquid"] :is(.meta .icon, .arrow, .countdown span) {
     box-shadow:
       inset 1px 1px 0 -0.5px rgb(255 255 255 / 0.6),
       inset 0 0 8px rgb(255 255 255 / 0.16);
   }
 
-  .layout[data-layout="bento"] .card[data-kind="video"] .meta .icon {
+  .layout[data-layout="bento"]
+    .card[data-cards="liquid"][data-kind="video"]
+    .meta
+    .icon {
     background: rgb(255 255 255 / 0.2);
     color: #ffffff;
   }
 
-  .card:not([data-filled="true"]) .meta .icon {
+  .card[data-cards="liquid"]:not([data-filled="true"]) .meta .icon {
     background: color-mix(in srgb, var(--bio-accent) 24%, transparent);
     color: color-mix(in srgb, var(--bio-accent) 80%, var(--bio-text));
   }
 
-  .card[data-kind="image"]::after {
+  .card[data-cards="liquid"][data-kind="image"]::after {
     box-shadow: var(--bio-card-shadow);
   }
 }
 
 /* Thick plates lit from above: they rise on hover and go down when pressed. */
-.page[data-cards="slab"] {
+:is(.page, .card)[data-cards="slab"] {
   --thick: 9px;
   --side: color-mix(
     in oklch,
@@ -844,7 +953,9 @@
     inset 0 1.5px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)), 0 5px 0
     var(--side), 0 12px 14px -5px
     oklch(from var(--bio-background) calc(l * 0.3) c h / 0.45);
+}
 
+.page[data-cards="slab"] {
   .section {
     --gap: 22px;
   }
@@ -852,41 +963,10 @@
   .socials {
     gap: 14px 10px;
   }
-
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
-    background-image: linear-gradient(
-      rgb(255 255 255 / calc(0.07 + var(--light) * 0.5)),
-      transparent 60%
-    );
-  }
-
-  .card[data-filled="true"] {
-    --side: oklch(from var(--fill) calc(l * 0.62) c h);
-  }
-
-  .layout[data-layout="bento"]
-    .card[data-kind="video"]:not([data-filled="true"]) {
-    --side: #000000;
-  }
-
-  /* Smaller plates on the plate. */
-  :is(.icon, .arrow, .countdown span) {
+  .socialLink .icon {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.3),
       0 3px 0 color-mix(in srgb, currentColor 34%, transparent);
-  }
-
-  .meta .icon {
-    box-shadow:
-      inset 0 1.5px 0 rgb(255 255 255 / 0.35),
-      0 4px 0 oklch(from var(--bio-accent) calc(l * 0.6) c h),
-      0 9px 10px -3px rgb(0 0 0 / 0.35);
-  }
-
-  .card[data-filled="true"] .meta .icon {
-    box-shadow:
-      0 4px 0 color-mix(in srgb, var(--on-fill) 55%, var(--fill)),
-      0 9px 10px -3px rgb(0 0 0 / 0.4);
   }
 
   .avatar {
@@ -898,7 +978,61 @@
     margin-block-end: 26px;
   }
 
-  :is(a, button):active {
+  .socialLink:active {
+    transform: translateY(var(--thick));
+    box-shadow:
+      inset 0 2px 0 rgb(255 255 255 / 0.2),
+      0 1px 0 var(--side);
+  }
+}
+
+.page {
+  .card[data-cards="slab"]:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
+    background-image: linear-gradient(
+      rgb(255 255 255 / calc(0.07 + var(--light) * 0.5)),
+      transparent 60%
+    );
+  }
+
+  /* Room for the side of a plate among flat cards. */
+  &:not([data-cards="slab"]) .card[data-cards="slab"] {
+    margin-block-end: var(--thick);
+  }
+
+  .card[data-cards="slab"][data-filled="true"] {
+    --side: oklch(from var(--fill) calc(l * 0.62) c h);
+  }
+
+  .layout[data-layout="bento"]
+    .card[data-cards="slab"][data-kind="video"]:not([data-filled="true"]) {
+    --side: #000000;
+  }
+
+  /* Smaller plates on the plate. */
+  :where(.card)[data-cards="slab"] :is(.icon, .arrow, .countdown span) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 3px 0 color-mix(in srgb, currentColor 34%, transparent);
+  }
+
+  :where(.card)[data-cards="slab"] .meta .icon {
+    box-shadow:
+      inset 0 1.5px 0 rgb(255 255 255 / 0.35),
+      0 4px 0 oklch(from var(--bio-accent) calc(l * 0.6) c h),
+      0 9px 10px -3px rgb(0 0 0 / 0.35);
+  }
+
+  .card[data-cards="slab"][data-filled="true"] .meta .icon {
+    box-shadow:
+      0 4px 0 color-mix(in srgb, var(--on-fill) 55%, var(--fill)),
+      0 9px 10px -3px rgb(0 0 0 / 0.4);
+  }
+
+  :is(a, button)[data-cards="slab"]:active {
     transform: translateY(var(--thick));
     box-shadow:
       inset 0 2px 0 rgb(255 255 255 / 0.2),
@@ -908,18 +1042,23 @@
 
 /* Torn off along the dots, with a bite on both sides and a bar code. The
    shape is painted, not masked, so focus rings and drawings stay whole. */
-.page[data-cards="ticket"] {
+:is(.page, .card)[data-cards="ticket"] {
   --bio-card-border: transparent;
   --paper: var(--bio-surface);
   --dots: color-mix(in srgb, var(--bio-text) 34%, transparent);
+}
 
-  .card[data-filled="true"] {
+.page {
+  .card[data-cards="ticket"][data-filled="true"] {
     --paper: var(--fill);
     --dots: color-mix(in srgb, var(--on-fill) 50%, transparent);
   }
 
   .layout[data-layout]
-    .card:not([data-kind="image"], [data-kind="experience"]) {
+    .card[data-cards="ticket"]:not(
+      [data-kind="image"],
+      [data-kind="experience"]
+    ) {
     /* Where it tears: under the icon, or before the stub on the right. */
     --tear: calc(var(--pad) + 52px);
     background:
@@ -942,12 +1081,14 @@
     );
   }
 
-  .layout[data-layout="bento"] .card:is([data-size="1x2"], [data-size="2x2"]) {
+  .layout[data-layout="bento"]
+    .card[data-cards="ticket"]:is([data-size="1x2"], [data-size="2x2"]) {
     --tear: calc(var(--pad) + 62px);
   }
 
-  .layout[data-layout="list"] .card,
-  .layout[data-layout="bento"] .card:is([data-size="2x1"], [data-size="4x1"]) {
+  .layout[data-layout="list"] .card[data-cards="ticket"],
+  .layout[data-layout="bento"]
+    .card[data-cards="ticket"]:is([data-size="2x1"], [data-size="4x1"]) {
     &:not(
         [data-kind="image"],
         [data-kind="experience"],
@@ -1000,37 +1141,37 @@
     }
   }
 
-  .layout[data-layout="list"] .card .arrow {
+  .layout[data-layout="list"] .card[data-cards="ticket"] .arrow {
     display: none;
   }
 
-  .layout[data-layout="list"] .card {
+  .layout[data-layout="list"] .card[data-cards="ticket"] {
     --code: calc(100% - 28px);
   }
 
-  .card[data-size="4x1"] {
+  .card[data-cards="ticket"][data-size="4x1"] {
     --code: 34%;
   }
 
   .layout[data-layout="bento"]
-    .card[data-kind="video"]:not([data-filled="true"]) {
+    .card[data-cards="ticket"][data-kind="video"]:not([data-filled="true"]) {
     --paper: #17130b;
     --dots: rgb(255 255 255 / 0.4);
   }
 
-  .card[data-kind="image"]::after {
+  .card[data-cards="ticket"][data-kind="image"]::after {
     box-shadow: inset 0 0 0 6px var(--bio-surface);
   }
 
   /* Below the dots. */
-  .card[data-size="1x2"] .play {
+  .card[data-cards="ticket"][data-size="1x2"] .play {
     margin-block-start: 94px;
   }
 
   /* Nothing to tear off a page of text, and no room for it in a list. */
-  .layout[data-layout] .card[data-kind="text"],
+  .layout[data-layout] .card[data-cards="ticket"][data-kind="text"],
   .layout[data-layout="list"]
-    .card:is(
+    .card[data-cards="ticket"]:is(
       [data-kind="video"],
       [data-kind="audio"],
       [data-kind="booking"],
@@ -1039,17 +1180,19 @@
     background: var(--paper);
   }
 
-  .layout[data-layout="bento"] .card[data-kind="countdown"] {
+  .layout[data-layout="bento"]
+    .card[data-cards="ticket"][data-kind="countdown"] {
     gap: 24px;
   }
 
-  .meta .icon {
+  :where(.card)[data-cards="ticket"] .meta .icon {
     border-radius: 99px;
   }
 }
 
 /* Thumbnails: dozens are on screen together. */
-.page[data-cards][data-still="true"] {
+.page[data-cards][data-still="true"],
+.page[data-still="true"] .card[data-cards] {
   --glass: 66%;
 
   :is(.card, .socialLink, .socials) {
@@ -1057,16 +1200,17 @@
   }
 }
 
-.page[data-cards="pop"] {
+:is(.page, .card)[data-cards="pop"] {
   --bio-card-border: var(--bio-text);
   --bio-card-shadow: 5px 5px 0 var(--bio-text);
 }
 
-.page[data-cards="pop"] :is(.card, .socialLink) {
+.page .card[data-cards="pop"],
+.page[data-cards="pop"] .socialLink {
   border-width: 2px;
 }
 
-.page[data-cards="fill"] {
+:is(.page, .card)[data-cards="fill"] {
   --bio-card-border: transparent;
 }
 
@@ -1080,8 +1224,8 @@
   initial-value: 130deg;
 }
 
-.page[data-cards="neon"]
-  :is(.card:not([data-kind="image"], [data-filled="true"]), .socialLink) {
+.page .card[data-cards="neon"]:not([data-kind="image"], [data-filled="true"]),
+.page[data-cards="neon"] .socialLink {
   border: 1.5px solid transparent;
   background:
     linear-gradient(var(--bio-surface), var(--bio-surface)) padding-box,
@@ -1723,6 +1867,8 @@
 
 .cards {
   gap: var(--gap);
+  /* Some styles number the cards. */
+  counter-reset: card;
 }
 
 /* Profile */
@@ -2180,6 +2326,7 @@
 
 .card {
   --pad: 16px;
+  counter-increment: card;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -2241,7 +2388,7 @@
   color: var(--bio-accent);
 }
 
-.page[data-cards="fill"] .star,
+.page :where(.card)[data-cards="fill"] .star,
 .card[data-filled="true"] .star {
   color: inherit;
 }
@@ -2299,12 +2446,12 @@
 }
 
 /* In the filled style every card has the accent, so featured ones invert. */
-.page[data-cards="fill"] .card[data-featured="true"] {
+.page .card[data-cards="fill"][data-featured="true"] {
   --bio-featured: var(--bio-text);
   --bio-on-featured: var(--bio-background);
 }
 
-.page[data-cards="fill"] .card:not([data-kind="image"]),
+.page .card[data-cards="fill"]:not([data-kind="image"]),
 .card[data-filled="true"] {
   --fill: var(--card-fill, var(--bio-featured, var(--bio-accent)));
   --on-fill: var(--card-on-fill, var(--bio-on-featured, var(--bio-on-accent)));
@@ -2312,19 +2459,19 @@
   color: var(--on-fill);
 }
 
-.page:not([data-cards="pop"]) .card[data-filled="true"] {
+.page .card:not([data-cards="pop"])[data-filled="true"] {
   border-color: transparent;
 }
 
-.page[data-cards="fill"]
-  .card:not([data-kind="image"])
+.page
+  .card[data-cards="fill"]:not([data-kind="image"])
   :is(.cardSubtitle, .cardContent),
 .card[data-filled="true"] :is(.cardSubtitle, .cardContent) {
   color: inherit;
 }
 
-.page[data-cards="fill"]
-  .card:not([data-kind="image"])
+.page
+  .card[data-cards="fill"]:not([data-kind="image"])
   :is(.icon, .copyLabel[data-done="true"]),
 .card[data-filled="true"] :is(.icon, .copyLabel[data-done="true"]) {
   background: var(--on-fill);
@@ -2365,6 +2512,16 @@
     rgb(0 0 0 / 0.82)
   );
   color: #ffffff;
+}
+
+/* Pictures of sites often have words of their own. */
+.card[data-kind="image"][data-cover] .cardCopy {
+  background: linear-gradient(
+    transparent,
+    rgb(0 0 0 / 0.66) 30%,
+    rgb(0 0 0 / 0.88) 60%,
+    rgb(0 0 0 / 0.94)
+  );
 }
 
 .card[data-kind="image"] .cardSubtitle {
@@ -2420,7 +2577,7 @@
   rotate: -10deg;
 }
 
-.page[data-cards="fill"] .layout[data-layout="bento"] .mark,
+.page .layout[data-layout="bento"] :where(.card)[data-cards="fill"] .mark,
 .layout[data-layout="bento"] .card[data-filled="true"] .mark {
   color: inherit;
   opacity: 0.12;
@@ -2467,7 +2624,7 @@
   mask-image: linear-gradient(90deg, transparent, #000 45%);
 }
 
-.page[data-cards="fill"] .branches,
+.page :where(.card)[data-cards="fill"] .branches,
 .card[data-filled="true"] .branches {
   --art-fill: var(--fill);
   color: inherit;
@@ -2613,7 +2770,7 @@
   color: var(--bio-accent);
 }
 
-.page[data-cards="fill"] .bars,
+.page :where(.card)[data-cards="fill"] .bars,
 .card[data-filled="true"] .bars {
   color: inherit;
 }
@@ -2681,6 +2838,347 @@
 .card:is([data-size="1x1"], [data-size="1x2"]) .month i {
   block-size: 7px;
   border-radius: 3px;
+}
+
+/* The picture of a card, small, in a row of the list */
+
+.thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 76px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: min(10px, var(--bio-radius));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.thumbnail img,
+.face img {
+  object-fit: cover;
+}
+
+/* Things in 3D that show the picture of a card. A solid turns around its own
+   middle, and all of its measures come from the room it has. */
+
+.object {
+  position: relative;
+  flex: none;
+  container-type: size;
+  perspective: 760px;
+  pointer-events: none;
+  /* The color of the brand, never too pale for a white icon. */
+  --tone: oklch(from var(--brand, var(--bio-accent)) min(l, 0.6) c h);
+  --case: #101014;
+}
+
+.object::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 12% 0;
+  block-size: 16%;
+  background: radial-gradient(
+    closest-side,
+    rgb(0 0 0 / calc(0.5 - var(--light) * 0.2)),
+    transparent
+  );
+}
+
+.solid,
+.turn {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform-style: preserve-3d;
+}
+
+.solid {
+  transform: rotateX(calc(var(--pitch) + var(--lean-x, 0deg) * 1.6))
+    rotateY(calc(var(--yaw) + var(--lean-y, 0deg) * 2.6))
+    rotateZ(var(--roll, 0deg));
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.object[data-shape="screen"] .solid {
+  --w: min(82cqw, 128cqh);
+  --h: calc(var(--w) * 0.6);
+  --round: calc(var(--w) * 0.055);
+  --thick: calc(var(--w) * 0.06);
+  --bezel: calc(var(--w) * 0.022);
+  --pitch: 10deg;
+  --yaw: -27deg;
+  --roll: 2deg;
+}
+
+.object[data-shape="phone"] .solid {
+  --h: min(90cqh, 170cqw);
+  --w: calc(var(--h) * 0.5);
+  --round: calc(var(--w) * 0.16);
+  --thick: calc(var(--w) * 0.11);
+  --bezel: calc(var(--w) * 0.045);
+  --pitch: 14deg;
+  --yaw: -30deg;
+  --roll: 7deg;
+}
+
+.object[data-shape="cube"] .solid {
+  --w: min(54cqw, 58cqh);
+  --h: var(--w);
+  --round: calc(var(--w) * 0.03);
+  --bezel: 0px;
+  --pitch: -24deg;
+  --yaw: -34deg;
+}
+
+.object[data-shape="record"] .solid {
+  --w: min(84cqw, 92cqh);
+  --h: var(--w);
+  --round: 50%;
+  --thick: calc(var(--w) * 0.03);
+  --bezel: 0px;
+  --pitch: 40deg;
+  --yaw: -20deg;
+}
+
+.turn > * {
+  position: absolute;
+  inline-size: var(--w);
+  block-size: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  border-radius: var(--round);
+}
+
+/* The edge: lighter in front, darker towards the back. */
+.turn > i {
+  background: color-mix(
+    in srgb,
+    var(--case),
+    #ffffff calc(34% - var(--layer) * 5%)
+  );
+  transform: translateZ(calc(var(--thick) * (0.5 - var(--layer) / 6)));
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(
+    140deg,
+    oklch(from var(--tone) calc(l + 0.1) c h),
+    oklch(from var(--tone) calc(l - 0.14) c calc(h + 24))
+  );
+  color: #ffffff;
+  transform: translateZ(calc(var(--thick) / 2));
+}
+
+.face > svg {
+  inline-size: 34%;
+  block-size: auto;
+}
+
+/* The frame around the glass, and light falling across it. */
+.face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    rgb(255 255 255 / 0.26),
+    transparent 32% 62%,
+    rgb(255 255 255 / 0.1) 62.5% 78%,
+    transparent 78.5%
+  );
+  box-shadow:
+    inset 0 0 0 var(--bezel) var(--case),
+    inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.object[data-shape="cube"] .face {
+  transform: rotateY(calc(var(--side) * 90deg)) translateZ(calc(var(--w) / 2));
+}
+
+.object[data-shape="cube"] .face:nth-child(even)::after {
+  background: rgb(0 0 0 / 0.28);
+}
+
+.lid {
+  background: linear-gradient(
+    140deg,
+    oklch(from var(--tone) calc(l + 0.2) c h),
+    var(--tone)
+  );
+  transform: rotateX(90deg) translateZ(calc(var(--w) / 2));
+}
+
+.lid:last-child {
+  background: #101014;
+  transform: rotateX(-90deg) translateZ(calc(var(--w) / 2));
+}
+
+/* The picture is the label, with the grooves around it. */
+.object[data-shape="record"] .face {
+  :is(img, svg) {
+    transform: scale(0.52);
+  }
+
+  &::after {
+    background:
+      radial-gradient(circle closest-side, #0c0c0e 4%, transparent 4.8%),
+      conic-gradient(
+        from 20deg,
+        transparent,
+        rgb(255 255 255 / 0.26) 7% 10%,
+        transparent 18% 50%,
+        rgb(255 255 255 / 0.2) 57% 60%,
+        transparent 68%
+      ), radial-gradient(circle closest-side, transparent 46%, #131316 46.8%);
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    background: repeating-radial-gradient(
+      circle closest-side,
+      transparent 0 3%,
+      rgb(255 255 255 / 0.09) 3.4% 3.8%
+    );
+    mask: radial-gradient(circle closest-side, transparent 47%, #000 48%);
+  }
+}
+
+.page .layout .card :is(.object, .thumbnail) .play {
+  position: relative;
+  place-self: center;
+  inline-size: 26px;
+  block-size: 26px;
+  margin: 0;
+  box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.6);
+
+  &::before {
+    inline-size: 9px;
+    block-size: 10px;
+    margin-inline-start: 2px;
+  }
+}
+
+.page .layout[data-layout="bento"] .card .object .play {
+  inline-size: 38px;
+  block-size: 38px;
+
+  &::before {
+    inline-size: 12px;
+    block-size: 14px;
+    margin-inline-start: 3px;
+  }
+}
+
+/* The object already says what the icon and the arrow would. */
+.card[data-object] :is(.meta .icon, .arrow, .metaLabel) {
+  display: none;
+}
+
+.layout[data-layout="list"] .card[data-object] {
+  .object {
+    inline-size: 88px;
+    block-size: 72px;
+    margin-block: -8px;
+  }
+
+  .meta:not(:has(.star)) {
+    display: none;
+  }
+}
+
+/* Above the words; beside them on a wide card. */
+.layout[data-layout="bento"] .card[data-object] {
+  --room: calc(var(--cell) * 0.62);
+
+  .object {
+    position: absolute;
+    inset: 8px 8px auto;
+    block-size: var(--room);
+  }
+
+  .meta {
+    position: absolute;
+    z-index: 1;
+    inset: var(--pad) auto auto var(--pad);
+    margin: 0;
+    padding: 0;
+  }
+
+  &:is([data-size="1x1"], [data-size="1x2"], [data-size="2x2"]) {
+    padding-block-start: calc(var(--room) + 12px);
+  }
+
+  &:is([data-size="1x2"], [data-size="2x2"]) {
+    --room: calc(var(--cell) * 1.3);
+  }
+
+  &:is([data-size="2x1"], [data-size="4x1"]) {
+    .object {
+      inset: 8px var(--object-end, 8px) 8px auto;
+      block-size: auto;
+      inline-size: 46%;
+    }
+
+    .cardCopy {
+      max-inline-size: 52%;
+    }
+  }
+
+  &[data-cards="ticket"]:is([data-size="2x1"], [data-size="4x1"]) {
+    --object-end: 80px;
+
+    .object {
+      inline-size: 36%;
+    }
+
+    .cardCopy {
+      max-inline-size: 58%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] {
+    :is([data-shape="screen"], [data-shape="phone"]) > .solid > .turn {
+      animation: sway 7s ease-in-out infinite alternate;
+    }
+
+    [data-shape="cube"] > .solid > .turn {
+      animation: spinCube 26s linear infinite;
+    }
+
+    [data-shape="record"] > .solid > .turn {
+      animation: spinDisc 9s linear infinite;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .solid {
+    transition: none;
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: translateY(2cqh) rotateY(-5deg);
+  }
+  to {
+    transform: translateY(-3cqh) rotateY(13deg);
+  }
+}
+
+@keyframes spinCube {
+  to {
+    transform: rotateY(360deg);
+  }
 }
 
 /* List */
@@ -3046,7 +3544,7 @@
 }
 
 .card[data-filled="true"] .period,
-.page[data-cards="fill"] .period {
+.page :where(.card)[data-cards="fill"] .period {
   color: inherit;
 }
 
@@ -3229,7 +3727,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .page[data-cards="neon"] :is(a, button) {
+  .page[data-cards="neon"] .socialLink,
+  .page :is(a, button)[data-cards="neon"] {
     transition:
       --bio-angle 700ms cubic-bezier(0.19, 1, 0.22, 1),
       box-shadow 180ms ease,
@@ -3262,17 +3761,19 @@
     box-shadow: var(--bio-card-hover-shadow, var(--bio-card-shadow));
   }
 
-  .page[data-cards="neon"] :is(a, button):hover {
+  .page[data-cards="neon"] .socialLink:hover,
+  .page :is(a, button)[data-cards="neon"]:hover {
     --bio-angle: 310deg;
     border-color: transparent;
   }
 
-  .page[data-cards="pop"] :is(a, button):hover {
+  .page[data-cards="pop"] .socialLink:hover,
+  .page :is(a, button)[data-cards="pop"]:hover {
     border-color: var(--bio-text);
     transform: translate(-3px, -3px);
   }
 
-  .page[data-cards="pop"] :is(a, button).card:hover {
+  .page :is(a, button).card[data-cards="pop"]:hover {
     box-shadow: 8px 8px 0 var(--bio-text);
   }
 
@@ -3324,7 +3825,8 @@
   transition-duration: 90ms;
 }
 
-.page[data-cards="pop"] :is(a, button):active {
+.page[data-cards="pop"] .socialLink:active,
+.page :is(a, button)[data-cards="pop"]:active {
   transform: translate(5px, 5px);
   box-shadow: 0 0 0 var(--bio-text);
 }
@@ -3404,10 +3906,17 @@
 }
 
 /* Frosted: thick, matte glass that hides more than it shows. */
-.page[data-bio-theme="frosted-glass"][data-cards="glass"] {
+.page[data-bio-theme="frosted-glass"][data-cards="glass"],
+.page[data-bio-theme="frosted-glass"] .card[data-cards="glass"] {
   --glass: 56%;
+}
 
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+.page[data-bio-theme="frosted-glass"] {
+  .card[data-cards="glass"]:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
     background-image:
       linear-gradient(
         rgb(255 255 255 / calc(0.1 + var(--light) * 0.35)),
@@ -3472,7 +3981,12 @@
     color: var(--bio-accent);
   }
 
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+  .card:not(
+      [data-own],
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"]
+    ) {
     --corner: linear-gradient(var(--bio-accent), var(--bio-accent)) no-repeat;
     background:
       var(--corner) 0 0 / 14px 2px,
@@ -3575,8 +4089,12 @@
 }
 
 /* Pearl: pink and blue light on every edge. */
-.page[data-bio-theme="pearl"][data-cards="glass"]
-.card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+.page[data-bio-theme="pearl"]
+.card[data-cards="glass"]:not(
+  [data-filled="true"],
+  [data-kind="image"],
+  [data-kind="video"]
+) {
   --warm: oklch(from var(--bio-accent) l c h / calc(0.2 + var(--light) * 0.06));
   --cool: oklch(
     from var(--bio-accent) l c calc(h - 110) /
@@ -3787,15 +4305,19 @@ button.socialLink {
 .cube i:nth-child(2) {
   --face: rotateY(90deg);
 }
+
 .cube i:nth-child(3) {
   --face: rotateY(180deg);
 }
+
 .cube i:nth-child(4) {
   --face: rotateY(270deg);
 }
+
 .cube i:nth-child(5) {
   --face: rotateX(90deg);
 }
+
 .cube i:nth-child(6) {
   --face: rotateX(-90deg);
 }
@@ -3886,11 +4408,13 @@ button.socialLink {
     transform: rotateX(-24deg) rotateY(394deg) rotateZ(12deg);
   }
 }
+
 @keyframes twist {
   to {
     transform: rotateZ(-32deg) rotateY(64deg) rotateZ(360deg);
   }
 }
+
 @keyframes spinDisc {
   to {
     transform: rotate(360deg);
@@ -3916,6 +4440,7 @@ button.socialLink {
   box-shadow: 0 0 5rem color-mix(in srgb, currentColor 56%, transparent);
   opacity: calc(0.8 - var(--light) * 0.28);
 }
+
 .corona::before {
   content: "";
   position: absolute;
@@ -3928,6 +4453,7 @@ button.socialLink {
   );
   box-shadow: 0 0 1.5rem currentColor;
 }
+
 .page[data-background="corona"] .backdrop {
   background:
     radial-gradient(
@@ -3951,6 +4477,7 @@ button.socialLink {
   height: 38%;
   mask-image: linear-gradient(transparent, black);
 }
+
 .waves i {
   position: absolute;
   left: -40%;
@@ -3967,9 +4494,11 @@ button.socialLink {
   opacity: 0.34;
   transform: translateX(-12%) rotate(-7deg);
 }
+
 .waves i:nth-child(even) {
   transform: translateX(12%) rotate(6deg);
 }
+
 .equalizer {
   display: flex;
   align-items: end;
@@ -3977,6 +4506,7 @@ button.socialLink {
   padding: 0 1%;
   height: 46%;
 }
+
 .equalizer i {
   flex: 1;
   height: calc(100% * var(--level));
@@ -3988,6 +4518,7 @@ button.socialLink {
   opacity: 0.38;
   transform-origin: bottom;
 }
+
 @media (prefers-reduced-motion: no-preference) {
   .page[data-motion="true"] .corona {
     animation: spinDisc 40s linear infinite;
@@ -4004,6 +4535,7 @@ button.socialLink {
       calc(-0.53s * var(--step)) infinite alternate;
   }
 }
+
 @keyframes swell {
   from {
     transform: translateX(-12%) rotate(-7deg);
@@ -4012,6 +4544,7 @@ button.socialLink {
     transform: translateX(12%) rotate(6deg);
   }
 }
+
 @keyframes levels {
   0% {
     transform: scaleY(0.38);
@@ -4021,5 +4554,107 @@ button.socialLink {
   }
   100% {
     transform: scaleY(0.68);
+  }
+}
+
+/* Compact: as much of the page as possible on one screen, in the middle of it
+   when it needs less. */
+
+.page[data-spacing="compact"] {
+  .layout {
+    box-sizing: border-box;
+    align-content: center;
+    gap: clamp(18px, 3cqi, 36px);
+    min-block-size: var(--bio-viewport, 100svh);
+    padding: 22px clamp(14px, 3cqi, 40px);
+  }
+
+  .layout[data-layout="list"] {
+    max-inline-size: 640px;
+  }
+
+  .profile {
+    gap: 8px;
+  }
+
+  .layout[data-layout][data-profile] .avatar {
+    inline-size: 88px;
+    block-size: 88px;
+    margin-block-end: 8px;
+  }
+
+  .hero {
+    aspect-ratio: 1 / 0.62;
+  }
+
+  &:not([data-header="poster"], [data-header="frame"])
+    .layout[data-layout]
+    .name {
+    font-size: min(
+      2rem,
+      var(--bio-name-room, 90cqi) /
+      (var(--longest-word) * var(--bio-letter))
+    );
+  }
+
+  .bio {
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .socials,
+  .actions {
+    gap: 6px;
+    margin-block-start: 2px;
+  }
+
+  .socialLink:not([data-icon-only="true"]) {
+    min-block-size: 40px;
+  }
+
+  .sections {
+    gap: 18px;
+  }
+
+  .section {
+    --gap: 8px;
+    gap: 10px;
+  }
+
+  &[data-cards="slab"] .section {
+    --gap: 18px;
+  }
+
+  .layout[data-layout="list"] .card:not([data-kind="image"]) {
+    --pad: 10px;
+    min-block-size: 58px;
+  }
+
+  .card[data-kind="image"] {
+    min-block-size: 140px;
+  }
+
+  .layout[data-layout="bento"] .section {
+    --cell: min(calc((100cqi - var(--gap)) / 2), 132px);
+  }
+}
+
+@container bio-page (min-width: 640px) {
+  .page[data-spacing="compact"] .layout[data-layout="bento"] .section {
+    --cell: min(calc((100cqi - 3 * var(--gap)) / 4), 150px);
+  }
+}
+
+/* With enough width, a list goes beside the profile. */
+@container bio-page (min-width: 900px) {
+  .page[data-spacing="compact"]:not(
+      [data-header="poster"],
+      [data-header="frame"]
+    )
+    .layout[data-layout="list"] {
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: center;
+    gap: 56px;
+    max-inline-size: 1000px;
   }
 }

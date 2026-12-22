@@ -1,23 +1,39 @@
-import { ImagePlus, RotateCcw, Shuffle } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import {
+  ImagePlus,
+  LayoutList,
+  Palette,
+  RotateCcw,
+  Shuffle,
+  SquareStack,
+  SwatchBook,
+  Type,
+  Wallpaper,
+} from "lucide-react"
+import { useEffect, useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Segmented } from "@/components/ui/segmented"
 import type { BioPagePutInput } from "@/lib/bio-contract"
-import { cn } from "@/lib/utils"
 import { BIO_THEMES, type BioStyle, bioStyleSchema } from "@/lib/validations"
 import {
   BIO_LOOK_KEYS,
   BIO_THEME_DETAILS,
   type BioLookKey,
+  ownScheme,
   resolveBioTheme,
   THEME_GROUPS,
   type ThemeGroup,
 } from "../bio-presentation"
-import { Choice, ColorField, choiceTile, More, SwitchField } from "./fields"
+import {
+  Choice,
+  ColorField,
+  choiceTile,
+  SectionTabs,
+  SwitchField,
+} from "./fields"
 import { MiniPage } from "./mini-page"
-import type { Block } from "./model"
+import { type Block, hasOwnStyle } from "./model"
 
-const lookOptions = {
+export const lookOptions = {
   header: [
     ["classic", "Classic"],
     ["hero", "Big photo"],
@@ -52,8 +68,8 @@ const lookOptions = {
     ["outline", "Outline"],
     ["hairline", "Hairline"],
     ["glass", "Glass"],
-    ["clear", "Clear glass"],
-    ["liquid", "Liquid glass"],
+    ["clear", "Clear"],
+    ["liquid", "Liquid"],
     ["slab", "3D slab"],
     ["ticket", "Ticket"],
     ["neon", "Neon"],
@@ -100,7 +116,28 @@ const themeLook = {
   depth: "auto",
 } as const satisfies Partial<BioStyle>
 
+const sections = [
+  { value: "theme", label: "Theme", icon: <SwatchBook /> },
+  { value: "colors", label: "Colors", icon: <Palette /> },
+  { value: "layout", label: "Layout", icon: <LayoutList /> },
+  { value: "background", label: "Backdrop", icon: <Wallpaper /> },
+  { value: "cards", label: "Cards", icon: <SquareStack /> },
+  { value: "font", label: "Font", icon: <Type /> },
+] as const
+export type DesignSection = (typeof sections)[number]["value"]
+
 const cornerSizes = { sharp: 0, soft: 6, round: 12, extra: 20 }
+
+/** The curve of a corner, close up. */
+export function CornerArt({ value }: { value: keyof typeof cornerSizes }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-1 h-6 w-10 border-t-2 border-l-2 border-foreground/70"
+      style={{ borderTopLeftRadius: cornerSizes[value] }}
+    />
+  )
+}
 
 function random<T>(items: readonly T[]) {
   return items[Math.floor(Math.random() * items.length)]
@@ -110,14 +147,21 @@ export function DesignPanel({
   page,
   blocks,
   disabled,
+  section,
+  setSection,
   update,
   addPhoto,
+  sameCards,
 }: {
   page: BioPagePutInput
   blocks: Block[]
   disabled: boolean
   update: (change: Partial<BioPagePutInput>, tag?: string) => void
+  section: DesignSection
+  setSection: (section: DesignSection) => void
   addPhoto: () => void
+  /** Takes away the style that single cards have of their own. */
+  sameCards: () => void
 }) {
   const { style } = page
   const theme = BIO_THEME_DETAILS[page.theme_preset]
@@ -212,60 +256,129 @@ export function DesignPanel({
       </p>
     )
 
-  const named = (key: BioLookKey) =>
-    lookOptions[key].find(([value]) => value === current(key))?.[1]
+  const own = ownScheme(page.theme_preset, style.base_color)
+  const different = blocks.filter(hasOwnStyle).length
 
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-5">
       {needsPhoto}
-      <ThemeStrip
-        page={page}
-        blocks={blocks}
-        pick={(theme_preset) =>
-          update({
-            theme_preset,
-            accent_color: null,
-            style: { ...style, ...themeLook },
-          })
-        }
+      <SectionTabs
+        label="What to design"
+        value={section}
+        options={sections}
+        onChange={setSection}
       />
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" onClick={shuffle}>
-          <Shuffle /> Surprise me
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!customized}
-          onClick={() =>
-            update({ accent_color: null, style: { ...style, ...themeLook } })
-          }
-        >
-          <RotateCcw /> Reset to theme
-        </Button>
-      </div>
-      <ColorField
-        label="Accent color"
-        value={page.accent_color}
-        fallback={resolveBioTheme(page.theme_preset, null).accent}
-        resetLabel="Use the theme accent"
-        onChange={(accent_color) => update({ accent_color }, "accent_color")}
-      />
-      <SwitchField
-        label="Light and dark version"
-        hint="The page follows the device of each visitor."
-        checked={style.scheme === "auto"}
-        onChange={(on) => setStyle({ scheme: on ? "auto" : "theme" })}
-      />
-      <div>
-        <Part title="Header" summary={named("header")}>
-          {look("header", "Style", 2, (value) =>
+      {section === "theme" && (
+        <>
+          <Themes
+            page={page}
+            blocks={blocks}
+            pick={(theme_preset) =>
+              update({
+                theme_preset,
+                accent_color: null,
+                style: { ...style, ...themeLook },
+              })
+            }
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" onClick={shuffle}>
+              <Shuffle /> Surprise me
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!customized}
+              onClick={() =>
+                update({
+                  accent_color: null,
+                  style: { ...style, ...themeLook },
+                })
+              }
+            >
+              <RotateCcw /> Reset to theme
+            </Button>
+          </div>
+        </>
+      )}
+      {section === "colors" && (
+        <>
+          <Choice
+            label="Light or dark"
+            value={style.scheme === "theme" ? own : style.scheme}
+            options={[
+              { value: "light", label: "Always light" },
+              { value: "dark", label: "Always dark" },
+              { value: "auto", label: "Like the device" },
+            ]}
+            onChange={(scheme) => setStyle({ scheme })}
+          />
+          <ColorField
+            label="Accent color"
+            value={page.accent_color}
+            fallback={resolveBioTheme(page.theme_preset, null).accent}
+            resetLabel="Use the theme accent"
+            onChange={(accent_color) =>
+              update({ accent_color }, "accent_color")
+            }
+          />
+          <ColorField
+            label="Background color"
+            hint="Text and cards adapt so they stay readable."
+            value={style.base_color}
+            fallback={theme.background}
+            resetLabel="Use the theme background"
+            onChange={(base_color) =>
+              setStyle(
+                {
+                  base_color,
+                  // A page fixed on the other side would never show it.
+                  ...(base_color &&
+                    style.scheme !== "auto" && {
+                      scheme: ownScheme(page.theme_preset, base_color),
+                    }),
+                },
+                "base_color"
+              )
+            }
+          />
+        </>
+      )}
+      {section === "layout" && (
+        <>
+          <Choice
+            label="Cards"
+            value={page.layout_mode}
+            options={(["bento", "list"] as const).map((value) => ({
+              value,
+              label: value === "bento" ? "Grid" : "List",
+              art: (
+                <MiniPage
+                  page={{ ...page, layout_mode: value }}
+                  blocks={blocks}
+                  only="cards"
+                  height={90}
+                />
+              ),
+            }))}
+            onChange={(layout_mode) => update({ layout_mode })}
+          />
+          <Choice
+            label="Space"
+            value={style.spacing}
+            options={[
+              { value: "roomy", label: "Roomy" },
+              { value: "compact", label: "Fit on one screen" },
+            ]}
+            onChange={(spacing) => setStyle({ spacing })}
+          />
+          {look("header", "Header", 4, (value) =>
             value === "hero" && !page.avatar_url ? (
-              <span className="grid h-[170px] w-full place-content-center justify-items-center gap-2 rounded-md bg-muted text-muted-foreground">
-                <ImagePlus className="size-6" /> Needs a photo
+              <span className="grid h-[110px] w-full place-content-center justify-items-center gap-1 rounded-md bg-muted text-muted-foreground">
+                <ImagePlus className="size-5" /> Needs a photo
               </span>
             ) : (
-              mini("header", value, "header", 170)
+              mini("header", value, "header", 110)
             )
           )}
           {page.avatar_url &&
@@ -302,100 +415,71 @@ export function DesignPanel({
                 onChange={(profile) => setStyle({ profile })}
               />
             )}
-        </Part>
-        <Part title="Background" summary={named("background")}>
-          {look("background", "Style", 3, (value) =>
-            mini("background", value, "header", 130)
-          )}
-          <ColorField
-            label="Color"
-            hint="Text and cards adapt so they stay readable."
-            value={style.base_color}
-            fallback={theme.background}
-            resetLabel="Use the theme background"
-            onChange={(base_color) => setStyle({ base_color }, "base_color")}
-          />
+        </>
+      )}
+      {section === "background" && (
+        <>
           <SwitchField
             label="Animations"
             hint="Always off for visitors who prefer less motion."
             checked={style.motion}
             onChange={(motion) => setStyle({ motion })}
           />
-        </Part>
-        <Part
-          title="Cards"
-          summary={`${page.layout_mode === "bento" ? "Grid" : "List"}, ${named("cards")}`}
-        >
-          <Choice
-            label="Layout"
-            value={page.layout_mode}
-            options={(["bento", "list"] as const).map((value) => ({
-              value,
-              label: value === "bento" ? "Grid" : "List",
-              art: (
-                <MiniPage
-                  page={{ ...page, layout_mode: value }}
-                  blocks={blocks}
-                  only="cards"
-                  height={120}
-                />
-              ),
-            }))}
-            onChange={(layout_mode) => update({ layout_mode })}
-          />
-          {look("cards", "Style", 3, (value) =>
-            mini("cards", value, "cards", 90)
+          {look("background", "Behind the page", 4, (value) =>
+            mini("background", value, "header", 59)
           )}
-          {look("depth", "When the pointer is over a card", 2, () => null)}
-          {look("corners", "Corners", 4, (value) => (
-            <span
-              aria-hidden="true"
-              className="mt-1 h-8 w-12 border-t-2 border-l-2 border-foreground/70"
-              style={{
-                borderTopLeftRadius:
-                  cornerSizes[value as keyof typeof cornerSizes],
-              }}
-            />
-          ))}
-        </Part>
-        <Part title="Font" summary={named("font")}>
-          {look("font", "Font", 3, (value) => (
-            <span
-              aria-hidden="true"
-              className="py-1 text-3xl leading-none"
-              style={{
-                fontFamily:
-                  value === "system"
-                    ? "system-ui, sans-serif"
-                    : `var(--bio-font-${value})`,
-              }}
+        </>
+      )}
+      {section === "cards" && (
+        <>
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              {different
+                ? `${different} ${different === 1 ? "card has its" : "cards have their"} own style.`
+                : "For all cards. Click one in the preview to give it its own style."}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!different}
+              onClick={sameCards}
             >
-              Aa
-            </span>
+              Make all the same
+            </Button>
+          </div>
+          {look("cards", "Style", 5, (value) =>
+            mini("cards", value, "cards", 62)
+          )}
+          {look("corners", "Corners", 4, (value) => (
+            <CornerArt value={value as keyof typeof cornerSizes} />
           ))}
-        </Part>
-      </div>
+          {look("depth", "When the pointer is over a card", 2, () => null)}
+        </>
+      )}
+      {section === "font" &&
+        look("font", "Font", 3, (value) => (
+          <span
+            aria-hidden="true"
+            className="py-1 text-3xl leading-none"
+            style={{
+              fontFamily:
+                value === "system"
+                  ? "system-ui, sans-serif"
+                  : `var(--bio-font-${value})`,
+            }}
+          >
+            Aa
+          </span>
+        ))}
     </fieldset>
-  )
-}
-
-/** A `More` whose previews are only drawn while it is open. */
-function Part({
-  children,
-  ...props
-}: Omit<React.ComponentProps<typeof More>, "onToggle">) {
-  const [open, setOpen] = useState(false)
-  return (
-    <More {...props} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      {open && children}
-    </More>
   )
 }
 
 const newestFirst = [...BIO_THEMES].reverse()
 
-/** The themes of one kind in a row, drawn with this very page. */
-function ThemeStrip({
+/** The themes of one kind, drawn with this very page. */
+function Themes({
   page,
   blocks,
   pick,
@@ -404,32 +488,12 @@ function ThemeStrip({
   blocks: Block[]
   pick: (theme: BioPagePutInput["theme_preset"]) => void
 }) {
-  const strip = useRef<HTMLDivElement>(null)
   const name = useId()
   const { theme_preset } = page
   const own = BIO_THEME_DETAILS[theme_preset].group
   const [group, setGroup] = useState<ThemeGroup>(own)
   // Undo and "Surprise me" can land on a theme of another kind.
   useEffect(() => setGroup(own), [own])
-  // The chosen one can be off the edge.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another group is another row
-  useEffect(() => {
-    const row = strip.current
-    const tile = row?.querySelector<HTMLElement>(
-      `[data-theme="${theme_preset}"]`
-    )
-    if (!row) return
-    if (!tile) {
-      row.scrollTo({ left: 0 })
-      return
-    }
-    const left = tile.offsetLeft - row.offsetLeft
-    if (
-      left < row.scrollLeft ||
-      left + tile.offsetWidth > row.scrollLeft + row.clientWidth
-    )
-      row.scrollTo({ left: left - (row.clientWidth - tile.offsetWidth) / 2 })
-  }, [theme_preset, group])
 
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -438,6 +502,7 @@ function ThemeStrip({
       </legend>
       <Segmented
         label="Kind of theme"
+        className="w-full"
         value={group}
         options={(Object.keys(THEME_GROUPS) as ThemeGroup[]).map((value) => ({
           value,
@@ -445,18 +510,11 @@ function ThemeStrip({
         }))}
         onChange={setGroup}
       />
-      <div
-        ref={strip}
-        className="relative -mx-1 flex min-w-0 gap-2 overflow-x-auto p-1 pb-3"
-      >
+      <div className="grid grid-cols-4 gap-2">
         {newestFirst
           .filter((theme) => BIO_THEME_DETAILS[theme].group === group)
           .map((theme) => (
-            <label
-              key={theme}
-              data-theme={theme}
-              className={cn(choiceTile, "w-32 shrink-0")}
-            >
+            <label key={theme} className={choiceTile}>
               <input
                 type="radio"
                 className="sr-only"
@@ -472,7 +530,7 @@ function ThemeStrip({
                   style: { ...page.style, ...themeLook },
                 }}
                 blocks={blocks}
-                height={200}
+                height={112}
               />
               {BIO_THEME_DETAILS[theme].label}
             </label>

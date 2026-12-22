@@ -41,9 +41,9 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { AddDialog, type Placement } from "./add-dialog"
 import { RequestError, request } from "./api"
-import { BlockPanel } from "./block-panel"
+import { BlockPanel, type BlockTab } from "./block-panel"
 import { ContentPanel } from "./content-panel"
-import { DesignPanel } from "./design-panel"
+import { DesignPanel, type DesignSection } from "./design-panel"
 import { useBioLinks } from "./links"
 import {
   type Block,
@@ -59,6 +59,7 @@ import {
   pageProblem,
   startHistory,
   withIds,
+  withLook,
 } from "./model"
 import { type PageStep, Pages } from "./pages"
 import { Preview } from "./preview"
@@ -152,6 +153,9 @@ function Editor({
     startHistory
   )
   const [tab, setTab] = useState<Tab>("content")
+  // Both stay as they are while going from one card to the next.
+  const [blockTab, setBlockTab] = useState<BlockTab>("content")
+  const [section, setSection] = useState<DesignSection>("theme")
   const [selected, setSelected] = useState<string | null>(null)
   // Where the next thing goes, while the "Add" dialog is open.
   const [adding, setAdding] = useState<Placement | null>(null)
@@ -202,7 +206,9 @@ function Editor({
       action: { label: "Undo", onClick: () => insert(removed, index) },
     })
   }
-  const open = (key: string | null) => {
+  const open = (key: string | null, part?: BlockTab) => {
+    // Who comes from the design of the page wants the design of the card.
+    if (part || tab === "design") setBlockTab(part ?? "look")
     setSelected(key ?? PROFILE)
     setTab("content")
     setShowPreview(false)
@@ -214,10 +220,10 @@ function Editor({
   const add = (added: Block, openIt: boolean) => {
     insert(added, blocks.length)
     setAdding(null)
-    if (openIt) open(added.key)
+    if (openIt) open(added.key, "content")
     else
       toast.success(`${added.title || "Link"} added`, {
-        action: { label: "Edit", onClick: () => open(added.key) },
+        action: { label: "Edit", onClick: () => open(added.key, "content") },
       })
   }
   const links = useBioLinks(blocks, readUrls)
@@ -327,7 +333,13 @@ function Editor({
     const pageError = pageProblem(page)
     const broken = blocks.find(blockProblem)
     if (pageError || broken) {
-      open(pageError ? null : (broken?.key ?? null))
+      open(
+        pageError ? null : (broken?.key ?? null),
+        // Only the dates are somewhere else.
+        broken && blockProblem({ ...broken, starts_at: null })
+          ? "content"
+          : "visibility"
+      )
       toast.error(pageError ?? (broken && blockProblem(broken)))
       return
     }
@@ -556,6 +568,8 @@ function Editor({
                   <BlockPanel
                     key={block.key}
                     block={block}
+                    tab={blockTab}
+                    setTab={setBlockTab}
                     page={page}
                     links={links}
                     readUrls={readUrls}
@@ -597,8 +611,19 @@ function Editor({
                 page={page}
                 blocks={blocks}
                 disabled={!writeBio}
+                section={section}
+                setSection={setSection}
                 update={updatePage}
                 addPhoto={() => open(null)}
+                sameCards={() =>
+                  change((doc) => ({
+                    ...doc,
+                    blocks: doc.blocks.map((b) => ({
+                      ...b,
+                      look: withLook(b, { cards: "auto", corners: "auto" }),
+                    })),
+                  }))
+                }
               />
             </TabsContent>
           </div>

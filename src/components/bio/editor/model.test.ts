@@ -8,6 +8,7 @@ import {
   describeLink,
   documentBody,
   emptyBlock,
+  hasOwnStyle,
   historyReducer,
   looksLikeLink,
   moveBlock,
@@ -17,6 +18,7 @@ import {
   serviceHref,
   services,
   startHistory,
+  withLook,
 } from "./model"
 
 const block = (key: string, patch: Partial<Block> = {}): Block => ({
@@ -182,4 +184,16 @@ it("groups typing into one undo step and keeps saved ids across undo", () => {
   expect(state.present.blocks[0]).toMatchObject({ id: 9, title: "" })
   state = historyReducer(state, { type: "redo" })
   expect(state.present.blocks[0].title).toBe("Hi")
+})
+
+it("forgets the look of a card once nothing in it is different", () => {
+  const card = block("a")
+  const look = withLook(card, { cards: "pop" })
+  expect(look).toEqual({ cards: "pop", corners: "auto", object: "auto" })
+  expect(hasOwnStyle({ ...card, look })).toBe(true)
+  expect(withLook({ ...card, look }, { cards: "auto" })).toBeNull()
+  // Something in 3D is not a style of the card.
+  expect(
+    hasOwnStyle({ ...card, look: withLook(card, { object: "cube" }) })
+  ).toBe(false)
 })

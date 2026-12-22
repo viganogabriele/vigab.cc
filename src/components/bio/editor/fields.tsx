@@ -54,6 +54,49 @@ export function Group({
   )
 }
 
+/** Sections of a panel, all in sight: an icon over a word. */
+export function SectionTabs<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: readonly { value: T; label: string; icon: ReactNode }[]
+  onChange: (value: T) => void
+}) {
+  const name = useId()
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{label}</legend>
+      <div
+        className="grid gap-1 rounded-lg bg-muted/50 p-1"
+        style={{
+          gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex cursor-pointer flex-col items-center gap-1 rounded-md py-1.5 text-[11px] leading-tight font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 [&_svg]:size-4"
+          >
+            <input
+              type="radio"
+              className="sr-only"
+              name={name}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            {option.icon}
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 /** A `Disclosure` that continues the list of groups. */
 export function More(
   props: Omit<React.ComponentProps<typeof Disclosure>, "className">

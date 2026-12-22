@@ -836,7 +836,10 @@ describe("PUT /bio/document", () => {
       },
       blocks: [
         { id: null, fields: text("C") },
-        { id: b.id, fields: { title: "B2", color: "#ff8800" } },
+        {
+          id: b.id,
+          fields: { title: "B2", color: "#ff8800", look: { object: "cube" } },
+        },
       ],
     }
     const second = await callApi("PUT", "/bio/document", body)
@@ -848,7 +851,13 @@ describe("PUT /bio/document", () => {
     })
     expect(next.blocks).toMatchObject([
       { title: "C", position: 0 },
-      { id: b.id, title: "B2", color: "#ff8800", position: 1 },
+      {
+        id: b.id,
+        title: "B2",
+        color: "#ff8800",
+        look: { cards: "auto", corners: "auto", object: "cube" },
+        position: 1,
+      },
     ])
 
     // The same revision again is stale, and a bad block saves nothing.
