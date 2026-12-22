@@ -112,7 +112,13 @@ function ObjectArt({
 }
 
 /** The picture of a card, and the thing in 3D that shows it. */
-export function CardPicture({ block, page, destination, update }: Props) {
+export function CardPicture({
+  block,
+  page,
+  destination,
+  update,
+  onCover,
+}: Props & { onCover: (url: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const source = pictureSource(block, destination)
@@ -122,7 +128,7 @@ export function CardPicture({ block, page, destination, update }: Props) {
     setBusy(true)
     setError("")
     try {
-      update({ image_url: await fetchCover(source) })
+      onCover(await fetchCover(source))
     } catch (e) {
       setError(e instanceof Error ? e.message : "No picture found.")
     } finally {

@@ -231,6 +231,23 @@ export function pictureSource(b: Block, shortLink?: string): string | null {
   return url && isSafeHttpUrl(url) ? url : null
 }
 
+/** A delayed cover must still belong to the same link and picture. */
+export function applyCover(doc: Doc, original: Block, image_url: string): Doc {
+  const current = doc.blocks.find((b) => b.key === original.key)
+  if (
+    !current ||
+    current.block_type !== original.block_type ||
+    current.direct_url !== original.direct_url ||
+    current.url_id !== original.url_id ||
+    current.image_url !== original.image_url
+  )
+    return doc
+  return {
+    ...doc,
+    blocks: doc.blocks.map((b) => (b === current ? { ...b, image_url } : b)),
+  }
+}
+
 /** One change of the look; without any left, the card is like the page. */
 export function withLook(b: Block, change: Partial<BioBlockLook>) {
   const look = { ...bioBlockLookSchema.parse(b.look ?? {}), ...change }

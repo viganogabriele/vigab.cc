@@ -140,6 +140,7 @@ export type BlockTab = (typeof sections)[number]["value"]
 
 export function BlockPanel({
   block,
+  onCover,
   tab,
   setTab,
   page,
@@ -152,6 +153,7 @@ export function BlockPanel({
   remove,
 }: {
   block: Block
+  onCover: (url: string) => void
   tab: BlockTab
   setTab: (tab: BlockTab) => void
   page: BioPagePutInput
@@ -460,6 +462,7 @@ export function BlockPanel({
 
       {shown === "picture" && (
         <CardPicture
+          onCover={onCover}
           block={block}
           page={page}
           destination={link?.original_url}

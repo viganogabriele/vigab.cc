@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { bioDocumentPutSchema } from "@/lib/bio-contract"
 import {
+  applyCover,
   type Block,
   blockBody,
   blockProblem,
@@ -29,6 +30,23 @@ const block = (key: string, patch: Partial<Block> = {}): Block => ({
 const doc = (...blocks: Block[]): Doc => ({
   page: pageBody({ display_name: "Name" }),
   blocks,
+})
+
+it("ignores a delayed cover after changing the link or picture", () => {
+  const original = block("a", { direct_url: "https://a.test" })
+  for (const patch of [
+    { direct_url: "https://b.test" },
+    { image_url: "/manual.webp" },
+    { block_type: "social" as const },
+    { url_id: 2 },
+  ]) {
+    const changed = doc({ ...original, ...patch })
+    expect(applyCover(changed, original, "/cover.webp")).toBe(changed)
+  }
+  const edited = { ...original, title: "New" }
+  expect(applyCover(doc(edited), original, "/cover.webp").blocks).toEqual([
+    { ...edited, image_url: "/cover.webp" },
+  ])
 })
 
 it("opens a page whose stored language is not one", () => {

@@ -46,6 +46,7 @@ import { ContentPanel } from "./content-panel"
 import { DesignPanel, type DesignSection } from "./design-panel"
 import { useBioLinks } from "./links"
 import {
+  applyCover,
   type Block,
   blockProblem,
   type Doc,
@@ -568,6 +569,9 @@ function Editor({
                   <BlockPanel
                     key={block.key}
                     block={block}
+                    onCover={(url) =>
+                      change((doc) => applyCover(doc, block, url))
+                    }
                     tab={blockTab}
                     setTab={setBlockTab}
                     page={page}
