@@ -106,8 +106,69 @@
 .page[data-font="network"] {
   --bio-body-font: var(--bio-font-network-text), system-ui, sans-serif;
   --bio-heading-font: var(--bio-font-network), system-ui, sans-serif;
-  --bio-heading-weight: 600;
-  --bio-heading-tracking: -0.035em;
+  --bio-card-font: var(--bio-font-network-card), system-ui, sans-serif;
+  --bio-heading-weight: 500;
+  --bio-heading-tracking: -0.015em;
+  letter-spacing: 0.015em;
+
+  /* Letters fade from ink to slate, line by line. */
+  :is(.name, .sectionHeader h2) {
+    background:
+      linear-gradient(
+        var(--bio-text) 15%,
+        color-mix(in srgb, var(--bio-muted) 75%, var(--bio-background)) 100%
+      )
+      0 0 / 100% 1lh;
+    background-clip: text;
+    color: transparent;
+    /* Descenders would be cut where the next line starts. */
+    line-height: 1.16;
+  }
+
+  &:not([data-header="frame"]) .layout[data-layout] .name {
+    line-height: 1.16;
+  }
+
+  .layout[data-layout] .cardTitle {
+    --bio-heading-weight: 400;
+    font-family: var(--bio-card-font);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .sectionHeader h2 {
+    font-size: clamp(1.75rem, 4.4cqi, 2.5rem);
+  }
+
+  .layout[data-layout="list"] .cardTitle {
+    font-size: 1.125rem;
+    line-height: 1.35;
+  }
+}
+
+/* Tight letters for what is said, small monospaced capitals for the rest. */
+.page[data-font="technical"] {
+  --bio-body-font: var(--bio-font-grotesk), system-ui, sans-serif;
+  --bio-label-font: var(--bio-font-technical), ui-monospace, monospace;
+  --bio-heading-weight: 500;
+  --bio-heading-tracking: -0.055em;
+
+  :is(.badge, .metaLabel, .period, .socials .socialLink, .copyLabel) {
+    font-family: var(--bio-label-font);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .countdown span {
+    font-family: var(--bio-label-font);
+  }
+
+  .cardTitle {
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
 }
 
 /* Corners */
@@ -233,6 +294,452 @@
     :is(.card, .socialLink) {
       backdrop-filter: none;
     }
+  }
+
+  .page[data-cards="clear"]:not(
+      [data-background="spheres"],
+      [data-background="ring"]
+    )
+    :is(.card, .socials, .actions .socialLink) {
+    backdrop-filter: none;
+  }
+}
+
+/* A thin, clear pane: no shadow, and names and icons in the same blue ink. */
+.page[data-cards="clear"] {
+  --ink-deep: oklch(
+    from var(--bio-accent) calc(0.86 - var(--light) * 0.38) min(c, 0.14)
+      calc(h - 8)
+  );
+  --ink-bright: oklch(
+    from var(--bio-accent) calc(0.74 - var(--light) * 0.17) min(c, 0.17) h
+  );
+  /* The accent again, paler and towards cyan. */
+  --second: oklch(
+    from var(--bio-accent) calc(l + (0.94 - l) * 0.5) calc(c * 0.68)
+      calc(h - 25)
+  );
+  --bio-card-background: color-mix(in srgb, var(--bio-surface) 40%, transparent);
+  --bio-card-border: rgb(255 255 255 / calc(0.2 + var(--light) * 0.4));
+
+  :is(.card, .socials, .actions .socialLink) {
+    backdrop-filter: blur(12px);
+  }
+
+  .card:not([data-filled="true"], [data-kind="image"]) {
+    .cardTitle {
+      background:
+        linear-gradient(var(--ink-deep) 10%, var(--ink-bright) 90%) 0 0 / 100%
+        1lh;
+      background-clip: text;
+      color: transparent;
+      line-height: 1.3;
+    }
+
+    .icon svg[stroke] {
+      stroke: var(--icon-ink);
+    }
+
+    .icon svg:not([stroke]) {
+      fill: var(--icon-ink);
+    }
+
+    .arrow {
+      color: var(--ink-bright);
+    }
+  }
+
+  .card[data-filled="true"] .icon {
+    color: inherit;
+  }
+
+  /* White on the dark screen. */
+  .layout[data-layout="bento"] .card[data-kind="video"]:not(
+      [data-filled="true"]
+    ) {
+    --ink-deep: #ffffff;
+    --ink-bright: #ffffff;
+    --icon-ink: #ffffff;
+  }
+
+  .layout[data-layout] .card .meta .icon {
+    --size: 28px;
+    inline-size: var(--size);
+    block-size: var(--size);
+    border-radius: 0;
+    background: none;
+
+    svg {
+      inline-size: 100%;
+      block-size: 100%;
+    }
+  }
+
+  .layout[data-layout="bento"] .card {
+    --pad: clamp(16px, 3cqi, 24px);
+
+    .meta .icon {
+      --size: 40px;
+    }
+
+    &[data-size="1x2"] .meta .icon {
+      --size: 76px;
+    }
+
+    &[data-size="2x2"] .meta .icon {
+      --size: 104px;
+    }
+
+    &:is([data-size="2x1"], [data-size="1x2"], [data-size="4x1"]) .cardTitle {
+      font-size: 1.375rem;
+    }
+  }
+
+  /* On the line of the timeline, which must not run through the drawing. */
+  .layout[data-layout] .card[data-kind="experience"] .meta .icon {
+    --size: 42px;
+    border-radius: 99px;
+    background: var(--bio-surface);
+    padding: 9px;
+  }
+
+  /* The icon itself is already large. */
+  .layout[data-layout="bento"] .mark {
+    display: none;
+  }
+
+  .arrow {
+    inline-size: 20px;
+    block-size: 20px;
+    background: none;
+  }
+
+  .avatar {
+    border: 6px solid rgb(255 255 255 / calc(0.14 + var(--light) * 0.36));
+    background: none;
+    box-shadow: none;
+  }
+
+  .badge {
+    border: 0;
+    background: var(--second);
+    padding: 4px 14px;
+    color: #020618;
+    font-weight: 500;
+  }
+
+  .badge::before {
+    display: none;
+  }
+
+  /* The icons share one bar, like the menu of the site. */
+  .socials {
+    gap: 2px;
+    border: 1px solid var(--bio-card-border);
+    border-radius: min(30px, calc(var(--bio-radius) * 2));
+    background: var(--bio-card-background);
+    padding: 4px 8px;
+  }
+
+  .socials .socialLink {
+    border-color: transparent;
+    background: none;
+    font-weight: 500;
+  }
+
+  .socials .icon {
+    background: none;
+    color: inherit;
+  }
+
+  .actions .socialLink {
+    border-color: transparent;
+    background: var(--second);
+    color: #020618;
+    font-weight: 500;
+  }
+
+  .actions .socialLink:first-child {
+    background: var(--bio-accent);
+    color: var(--bio-on-accent);
+  }
+
+  /* Light gathers in the corners of the card under the pointer. */
+  .card:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="video"],
+      [data-kind="experience"]
+    )::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background:
+      repeating-radial-gradient(
+        circle at 8% 130%,
+        transparent 0 16px,
+        rgb(255 255 255 / calc(0.1 + var(--light) * 0.35)) 17px 18px
+      ),
+      radial-gradient(
+        circle at 100% 0%,
+        color-mix(in srgb, var(--second) 55%, transparent),
+        transparent 55%
+      ),
+      radial-gradient(
+        circle at 0% 100%,
+        color-mix(in srgb, var(--bio-accent) 42%, transparent),
+        transparent 62%
+      );
+    opacity: 0;
+    transition: opacity 300ms ease;
+    pointer-events: none;
+  }
+}
+
+.ink {
+  position: absolute;
+}
+
+.ink stop {
+  stop-color: var(--ink-deep);
+}
+
+.ink stop + stop {
+  stop-color: var(--ink-bright);
+}
+
+@media (hover: hover) {
+  .page[data-cards="clear"] {
+    :is(a, button).card:hover::before {
+      opacity: 1;
+    }
+
+    :is(a, button).card:not([data-filled="true"], [data-kind="image"]):hover
+      .arrow {
+      background: none;
+      color: var(--ink-bright);
+    }
+
+    .socials .socialLink:hover {
+      background: color-mix(in srgb, var(--bio-accent) 22%, transparent);
+      transform: none;
+    }
+  }
+}
+
+/* Panels of an instrument: one thin line, a number and a light on the edge. */
+.page[data-cards="hairline"] {
+  --rule: color-mix(in srgb, var(--bio-text) 13%, transparent);
+  --bio-card-border: var(--rule);
+  --bio-card-background: color-mix(in srgb, var(--bio-surface) 88%, transparent);
+  --bio-card-hover-shadow:
+    0 24px 48px -24px rgb(0 0 0 / calc(0.7 - var(--light) * 0.45)), 0 0 36px
+    -4px color-mix(in srgb, var(--bio-accent) 20%, transparent);
+  /* What stands out is the color of the text, not the accent. */
+  --bio-featured: var(--bio-text);
+  --bio-on-featured: var(--bio-background);
+
+  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
+    background-image:
+      radial-gradient(
+        circle at 90% 50%,
+        color-mix(in srgb, var(--bio-accent) 10%, transparent),
+        transparent 46%
+      ),
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--bio-accent) 5%, transparent),
+        color-mix(in srgb, var(--bio-background) 80%, transparent)
+      );
+  }
+
+  .cards {
+    counter-reset: card;
+  }
+
+  .card {
+    counter-increment: card;
+  }
+
+  .meta::before {
+    content: counter(card, decimal-leading-zero) / "";
+    color: var(--bio-muted);
+    font-family: var(--bio-label-font, inherit);
+    font-size: 0.6875rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+  }
+
+  .card[data-kind="image"] .meta::before {
+    display: none;
+  }
+
+  .card:is([data-filled="true"], [data-kind="video"]) .meta::before {
+    color: inherit;
+  }
+
+  :is(.meta, .socials) .icon {
+    background: none;
+    color: var(--bio-accent);
+  }
+
+  .card .meta .icon {
+    inline-size: 24px;
+    block-size: 24px;
+    border-radius: 0;
+  }
+
+  .card:is([data-filled="true"], [data-kind="video"]) .meta .icon {
+    background: none;
+    color: inherit;
+  }
+
+  .layout[data-layout="list"]
+    .card[data-kind="video"]:not([data-filled="true"])
+    .meta
+    .icon {
+    color: var(--bio-accent);
+  }
+
+  .card[data-kind="experience"] .meta::before {
+    display: none;
+  }
+
+  .card[data-kind="experience"]:not([data-filled="true"]) .meta .icon {
+    inline-size: 42px;
+    block-size: 42px;
+    border: 1px solid var(--rule);
+    border-radius: min(12px, var(--bio-radius));
+    background: var(--bio-background);
+  }
+
+  .layout[data-layout] .card:is([data-kind], .card) :is(.period, .copyLabel) {
+    border-radius: min(99px, calc(var(--bio-radius) * 4));
+  }
+
+  .arrow {
+    inline-size: 20px;
+    block-size: 20px;
+    background: none;
+    color: var(--bio-accent);
+  }
+
+  .card:is([data-filled="true"], [data-kind="video"]) .arrow {
+    color: inherit;
+  }
+
+  .avatar {
+    box-shadow: 0 0 0 1px var(--rule);
+  }
+
+  .socialLink {
+    background: none;
+  }
+
+  .actions .socialLink:first-child {
+    border-color: transparent;
+    background: var(--bio-text);
+    color: var(--bio-background);
+    font-weight: 600;
+  }
+
+  /* The light runs along the edge when the pointer arrives. */
+  .layout[data-layout="bento"] .card:not(
+      [data-kind="image"],
+      [data-kind="experience"]
+    )::before {
+    --bio-angle: 110deg;
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: conic-gradient(
+        from var(--bio-angle),
+        var(--bio-accent) 14%,
+        transparent 34% 66%,
+        var(--bio-accent) 86%
+      )
+      border-box;
+    mask:
+      linear-gradient(#000 0 0) padding-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 260ms ease;
+    pointer-events: none;
+  }
+
+  /* A list is a table: rows between lines, and no boxes. */
+  .layout[data-layout="list"] .cards {
+    gap: 0;
+  }
+
+  .layout[data-layout="list"]
+    .card:not(
+      [data-filled="true"],
+      [data-kind="image"],
+      [data-kind="experience"]
+    ) {
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background: none;
+
+    &:first-child {
+      border-block-start-width: 1px;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-inline-start: 2px solid var(--bio-accent);
+      background: color-mix(in srgb, var(--bio-accent) 7%, transparent);
+      opacity: 0;
+      transition: opacity 260ms ease;
+      pointer-events: none;
+    }
+  }
+
+  .layout[data-layout="list"]
+    .card:is([data-filled="true"], [data-kind="image"]) {
+    margin-block: 10px;
+  }
+}
+
+@media (hover: hover) {
+  .page[data-cards="hairline"] {
+    :is(a, button).card:hover::before {
+      opacity: 1;
+    }
+
+    :is(a, button).card:not([data-filled="true"], [data-kind="image"]):hover
+      .arrow {
+      background: none;
+      color: var(--bio-accent);
+    }
+
+    .layout[data-layout="list"]
+      :is(a, button).card:not(
+        [data-filled="true"],
+        [data-kind="image"],
+        [data-kind="experience"]
+      ):hover {
+      border-color: var(--rule);
+      box-shadow: none;
+      transform: translateX(5px);
+    }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .page[data-cards="hairline"][data-motion="true"]
+    .layout[data-layout="bento"]
+    .card:hover::before {
+    --bio-angle: 405deg;
+    transition:
+      opacity 260ms ease,
+      --bio-angle 1100ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 
@@ -713,61 +1220,114 @@
   }
 }
 
-/* Soft lights that wander behind the page, and a fan of thin lines. */
+/* The shapes of PoliNetwork, out of focus and slowly on the move, and the
+   curves that cross them. */
 .page[data-background="orbs"] {
-  --a: oklch(from var(--bio-accent) calc(0.48 + var(--light) * 0.24) c h);
+  --a: var(--bio-accent);
   --b: oklch(
-    from var(--bio-accent) calc(0.5 + var(--light) * 0.32) c calc(h - 48)
-  );
-  --c: oklch(
-    from var(--bio-accent) calc(0.44 + var(--light) * 0.34) c calc(h + 16)
+    from var(--bio-accent) calc(l + (0.94 - l) * 0.5) calc(c * 0.68)
+      calc(h - 25)
   );
 }
 
 .orb {
-  --size: 62rem;
   position: absolute;
   inline-size: var(--size);
   block-size: var(--size);
-  background: radial-gradient(
-    closest-side,
-    var(--tint) 12%,
-    color-mix(in srgb, var(--tint) 74%, transparent) 38%,
-    color-mix(in srgb, var(--tint) 30%, transparent) 66%,
-    color-mix(in srgb, var(--tint) 8%, transparent) 86%,
-    transparent
-  );
-  opacity: calc(0.8 - var(--light) * 0.2);
+  margin-inline-start: calc(var(--size) / -2);
+  background: var(--tint);
+  mask: var(--shape) center / contain no-repeat;
+  opacity: calc(0.34 + var(--light) * 0.1);
   will-change: transform;
 }
 
 .orb:nth-child(1) {
-  --tint: var(--a);
-  inset: -30% auto auto -22%;
+  --tint: var(--b);
+  --size: 76rem;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1174 1174'%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='50'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M632 359c69-345-159-345-91 0-69-345-279-257-84 35-195-292-357-131-64 64-292-195-380 15-35 84-345-69-345 159 0 91-345 69-257 279 35 84-292 195-131 357 64 64-195 292 15 379 84 35-69 345 159 345 91 0 69 345 279 257 84-35 195 292 357 131 64-64 292 195 379-15 35-84 345 69 345-159 0-91 345-69 257-279-35-84 292-195 131-357-64-64 195-292-15-379-84-35z'/%3E%3C/svg%3E");
+  inset: -12rem auto auto 44%;
 }
 
 .orb:nth-child(2) {
-  --tint: var(--b);
-  --size: 50rem;
-  inset: 34% -14% auto auto;
+  --tint: var(--a);
+  --size: 58rem;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1263 1263'%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='50'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M928 929c40-40 54-97 41-148 51 13 108-1 148-41 61-61 61-159 0-220-40-40-96-54-147-41 11-50-2-105-42-144-40-40-97-54-148-41 14-52 0-109-40-149-61-61-159-61-220 0-40 40-54 97-41 149-50-12-105 2-145 42-39 39-53 94-42 144-51-13-107 1-147 41-61 61-61 159 0 220 40 40 97 54 148 41-13 51 1 108 41 148 39 39 94 53 144 42-12 51 2 106 41 146 61 61 159 61 220 0 40-40 53-96 41-147 51 13 108-1 148-41'/%3E%3C/svg%3E");
+  inset: -30rem auto auto 58%;
 }
 
 .orb:nth-child(3) {
-  --tint: var(--c);
-  --size: 40rem;
-  inset: auto auto -36% 22%;
+  --tint: var(--a);
+  --size: 44rem;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 555 555'%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='50'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M376 376c13-13 18-32 14-49 17 4 36 0 49-14 20-20 20-53 0-73-13-13-32-18-49-14 4-17-1-35-14-48-13-13-32-18-49-14 5-17 0-36-13-50-20-20-53-20-73 0-13 13-18 32-14 50-17-4-35 1-48 14-13 13-18 31-14 48-17-4-36 0-49 14-20 20-20 53 0 73 13 13 32 18 49 14-4 17 0 36 14 49 13 13 31 18 48 14-4 17 1 35 14 49 20 20 53 20 73 0 13-13 18-32 14-49 17 4 36 0 49-14'/%3E%3C/svg%3E");
+  inset: auto auto -14rem 14%;
 }
 
-.fan {
+.looper {
   position: absolute;
-  inset-block-start: -8%;
-  inset-inline-end: -16%;
-  inline-size: max(78%, 46rem);
-  block-size: 116%;
-  stroke: color-mix(in srgb, var(--bio-accent) 80%, var(--bio-text));
-  stroke-width: calc(1px * var(--bio-line, 1));
-  opacity: calc(0.5 - var(--light) * 0.06);
-  mask-image: linear-gradient(115deg, transparent 8%, #000 46%, transparent 94%);
+  inset-block-start: -18rem;
+  inset-inline-start: 50%;
+  inline-size: 88rem;
+  margin-inline-start: -43rem;
+  stroke: rgb(255 255 255 / calc(0.2 + var(--light) * 0.25));
+  stroke-width: calc(2.5px * var(--bio-line, 1));
+}
+
+@container bio-page (max-width: 639px) {
+  .orb:nth-child(1) {
+    --size: 38rem;
+    inset: 5rem auto auto 0%;
+  }
+
+  .orb:nth-child(2) {
+    --size: 36rem;
+    inset: -13rem auto auto 92%;
+  }
+
+  .orb:nth-child(3) {
+    --size: 38rem;
+    inset: auto auto -10rem 30%;
+  }
+
+  .looper {
+    inset-block-start: 2rem;
+    inline-size: 56rem;
+    margin-inline-start: -23rem;
+  }
+}
+
+/* The sheet of a drawing: fine squares under one light from above. */
+.page[data-background="blueprint"] .backdrop::before {
+  background: radial-gradient(
+    85% 62% at 50% -10%,
+    oklch(
+      from var(--bio-accent) calc(0.44 + var(--light) * 0.3) min(c, 0.14) h /
+      calc(0.42 - var(--light) * 0.12)
+    ),
+    transparent 74%
+  );
+}
+
+.page[data-background="blueprint"] .backdrop::after {
+  --blob: color-mix(in srgb, var(--bio-accent) 7%, transparent);
+  background:
+    radial-gradient(circle 32rem at 0% 62%, var(--blob), transparent),
+    radial-gradient(circle 30rem at 100% 96%, var(--blob), transparent);
+}
+
+.page[data-background="blueprint"]::before {
+  --line: color-mix(in srgb, var(--bio-text) 5%, transparent);
+  --width: calc(1px * var(--bio-line, 1));
+  background:
+    repeating-linear-gradient(
+      transparent 0 3px,
+      rgb(0 0 0 / calc((1 - var(--light)) * 0.07)) 3px 4px
+    ),
+    linear-gradient(var(--line) var(--width), transparent var(--width)) 0 -1px /
+    64px 64px,
+    linear-gradient(90deg, var(--line) var(--width), transparent var(--width))
+    -1px 0 / 64px 64px;
+  mask-image: linear-gradient(#000 60%, transparent);
+  max-block-size: 64rem;
 }
 
 /* A wheel of plates that turns around the page, in the color of the page. */
@@ -993,24 +1553,17 @@
     animation: turn 80s linear infinite;
   }
 
-  .page[data-motion="true"] .fan {
-    animation: sway 48s ease-in-out infinite alternate;
-  }
-
   .page[data-background="horizon"][data-motion="true"] .grain::before {
     animation: approach 3.2s linear infinite;
   }
 }
 
 @keyframes wander {
-  25% {
-    transform: translate3d(16%, 10%, 0) scale(1.08);
-  }
-  60% {
-    transform: translate3d(34%, -8%, 0) scale(0.94);
+  50% {
+    transform: translate3d(5%, 4%, 0) rotate(14deg);
   }
   to {
-    transform: translate3d(12%, 24%, 0) scale(1.12);
+    transform: translate3d(-4%, 8%, 0) rotate(30deg) scale(1.06);
   }
 }
 
@@ -1029,12 +1582,6 @@
   }
   to {
     transform: translate3d(9%, -11%, 0);
-  }
-}
-
-@keyframes sway {
-  to {
-    transform: translate3d(-5%, 4%, 0) rotate(7deg);
   }
 }
 
@@ -1418,6 +1965,215 @@
 
 .page[data-header="poster"] .socials {
   justify-content: start;
+}
+
+/* A portfolio: the name in two tones, a framed photo and numbered parts. */
+.page[data-header="frame"] {
+  --rule: color-mix(in srgb, var(--bio-text) 13%, transparent);
+  counter-reset: part;
+
+  .profile {
+    container-type: inline-size;
+    justify-items: start;
+    gap: 0;
+    text-align: start;
+  }
+
+  .layout .name {
+    --room: 100cqi;
+    font-size: clamp(
+      1.75rem,
+      calc(var(--room) / (var(--longest-word) * var(--bio-letter))),
+      7rem
+    );
+    letter-spacing: min(var(--bio-heading-tracking), -0.045em);
+    line-height: 0.92;
+    text-transform: uppercase;
+    text-wrap: wrap;
+  }
+
+  .name > span {
+    display: block;
+    color: color-mix(in srgb, var(--bio-text) 25%, var(--bio-muted));
+  }
+
+  .badge {
+    border: 0;
+    background: none;
+    margin-block-end: 14px;
+    padding: 0;
+    color: color-mix(
+      in srgb,
+      var(--bio-accent) calc(85% - var(--light) * 30%),
+      var(--bio-text)
+    );
+  }
+
+  .badge::before {
+    inline-size: 6px;
+    block-size: 6px;
+  }
+
+  .bio {
+    max-inline-size: 36rem;
+    margin-block-start: 24px;
+    color: color-mix(in srgb, var(--bio-text) 35%, var(--bio-muted));
+    font-size: clamp(1.125rem, 2.6cqi, 1.375rem);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.42;
+  }
+
+  .socials {
+    justify-content: start;
+    margin-block-start: 24px;
+  }
+
+  .actions {
+    margin-block-start: 20px;
+  }
+
+  .layout[data-layout="bento"][data-profile] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(48px, 8cqi, 88px);
+  }
+
+  .layout[data-layout="bento"][data-profile] .profile {
+    position: static;
+    justify-items: start;
+    text-align: start;
+  }
+
+  /* Not on the header: a container keeps what is counted inside it. */
+  .section:has(.sectionHeader) {
+    counter-increment: part;
+  }
+
+  .sectionHeader {
+    position: relative;
+    gap: 10px;
+    margin-block-end: 8px;
+    padding-block-end: 16px;
+  }
+
+  .sectionHeader::before {
+    content: counter(part, decimal-leading-zero) " /" / "";
+    inline-size: 5.5rem;
+    background:
+      linear-gradient(var(--rule), var(--rule)) 100% 50% / 2.75rem 1px no-repeat;
+    color: var(--bio-muted);
+    font-family: var(--bio-label-font, inherit);
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+  }
+
+  .sectionHeader::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 1px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--bio-accent) 75%, transparent),
+      var(--rule) 45%,
+      transparent
+    );
+  }
+
+  .sectionHeader h2 {
+    font-size: clamp(2rem, 6.4cqi, 3.5rem);
+    line-height: 1.02;
+  }
+
+  .sectionHeader p {
+    font-size: 1rem;
+  }
+}
+
+.frame {
+  position: relative;
+  inline-size: 112px;
+  aspect-ratio: 4 / 5;
+  border: 1px solid var(--rule);
+  border-block-end-color: color-mix(in srgb, var(--bio-accent) 45%, transparent);
+  border-radius: min(28px, var(--bio-radius));
+  margin-block-end: 24px;
+  background: var(--bio-surface);
+  box-shadow: 0 32px 64px -28px rgb(0 0 0 / calc(0.8 - var(--light) * 0.45));
+  overflow: clip;
+}
+
+.frame img {
+  object-fit: cover;
+}
+
+/* The corners of a viewfinder. */
+.frame::before,
+.frame::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inline-size: 14%;
+  max-inline-size: 22px;
+  aspect-ratio: 1;
+  border: 0 solid rgb(255 255 255 / 0.8);
+}
+
+.frame::before {
+  inset: 8px auto auto 8px;
+  border-width: 1px 0 0 1px;
+}
+
+.frame::after {
+  inset: auto 8px 8px auto;
+  border-width: 0 1px 1px 0;
+}
+
+@container bio-page (min-width: 640px) {
+  .page[data-header="frame"] {
+    .profile:has(.frame) {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      grid-template-rows: 1fr repeat(5, auto) 1fr;
+      column-gap: 7%;
+    }
+
+    .profile:has(.frame) .name {
+      --room: 55cqi;
+    }
+
+    .profile:has(.frame) > * {
+      grid-column: 1;
+    }
+
+    .badge {
+      grid-row: 2;
+    }
+
+    .name {
+      grid-row: 3;
+    }
+
+    .bio {
+      grid-row: 4;
+    }
+
+    .socials {
+      grid-row: 5;
+    }
+
+    .actions {
+      grid-row: 6;
+    }
+
+    .profile > .frame {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      justify-self: end;
+      align-self: center;
+      inline-size: min(100%, 26.5rem);
+      margin: 0;
+    }
+  }
 }
 
 /* Cards */
@@ -2833,128 +3589,6 @@
     transparent 34% 62%,
     var(--cool)
   );
-}
-
-/* PoliNetwork: calm glass over blue light, with round controls. */
-
-.page[data-bio-theme="polinetwork"] {
-  /* Letters go from ink to blue-grey, line by line. */
-  --ink:
-    linear-gradient(
-      var(--bio-text) 22%,
-      color-mix(in srgb, var(--bio-text) 58%, var(--bio-accent)) 96%
-    )
-    0 0 / 100% 1lh;
-
-  :is(.name, .sectionHeader h2) {
-    background: var(--ink);
-    background-clip: text;
-    color: transparent;
-    /* Descenders would be cut where the next line starts. */
-    line-height: 1.12;
-  }
-
-  .name {
-    font-weight: 500;
-    padding-block-end: 0.06em;
-  }
-
-  .avatar {
-    border: 6px solid color-mix(in srgb, var(--bio-surface) 60%, transparent);
-    background: none;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--bio-text) 12%, transparent),
-      0 30px 50px -24px color-mix(in srgb, var(--bio-accent) 70%, #000);
-  }
-
-  .meta .icon {
-    background: linear-gradient(
-      150deg,
-      color-mix(in srgb, var(--bio-accent) 26%, transparent),
-      color-mix(in srgb, var(--bio-accent) 8%, transparent)
-    );
-    color: var(--bio-accent);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--bio-accent) 26%, transparent);
-  }
-
-  .card[data-filled="true"] .meta .icon {
-    background: color-mix(in srgb, var(--on-fill) 18%, transparent);
-    color: var(--on-fill);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--on-fill) 30%, transparent);
-  }
-
-  .layout[data-layout="bento"] .card[data-kind="video"] .meta .icon {
-    background: rgb(255 255 255 / 0.18);
-    color: #ffffff;
-  }
-
-  .actions .socialLink {
-    border-color: transparent;
-    border-radius: 99px;
-    background: var(--bio-accent);
-    color: var(--bio-on-accent);
-  }
-}
-
-.page[data-bio-theme="polinetwork"][data-cards="glass"] {
-  --glass: 44%;
-  --bio-card-border: rgb(255 255 255 / calc(0.16 + var(--light) * 0.6));
-
-  /* Light falls from the top left and is caught again by the lower edge. */
-  .card:not([data-filled="true"], [data-kind="image"], [data-kind="video"]) {
-    background-image: linear-gradient(
-      150deg,
-      rgb(255 255 255 / calc(0.12 + var(--light) * 0.5)),
-      transparent 42% 78%,
-      rgb(255 255 255 / calc(0.05 + var(--light) * 0.3))
-    );
-  }
-
-  .card[data-filled="true"] {
-    background-image: linear-gradient(
-      150deg,
-      rgb(255 255 255 / 0.12),
-      transparent 46%,
-      oklch(from var(--fill) calc(l - 0.12) c h / 0.7)
-    );
-  }
-
-  /* The icons share one bar, like the menu of the site. */
-  .socials {
-    gap: 2px;
-    border: 1px solid var(--bio-card-border);
-    border-radius: 30px;
-    background: var(--bio-card-background);
-    box-shadow: var(--bio-card-shadow);
-    padding: 5px;
-    backdrop-filter: blur(16px) saturate(1.5);
-  }
-
-  .socials .socialLink {
-    border-color: transparent;
-    background: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    padding-inline: 8px 14px;
-  }
-
-  .socials .socialLink[data-icon-only="true"] {
-    padding: 0;
-  }
-
-  .socials .icon {
-    background: none;
-    color: var(--bio-accent);
-  }
-}
-
-@media (hover: hover) {
-  .page[data-bio-theme="polinetwork"] .socials .socialLink:hover {
-    background: color-mix(in srgb, var(--bio-accent) 14%, transparent);
-    transform: none;
-  }
 }
 
 /* Bento: a big photo, room to breathe and tiles that feel like buttons. */

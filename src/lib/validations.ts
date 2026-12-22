@@ -287,6 +287,7 @@ export const BIO_THEMES = [
   "liquid-glass",
   "spatial",
   "ticket",
+  "gabriele",
 ] as const
 export const BIO_BENTO_SIZES = ["1x1", "2x1", "1x2", "2x2", "4x1"] as const
 
@@ -305,6 +306,7 @@ export const bioStyleSchema = z.object({
       "orbs",
       "spheres",
       "ring",
+      "blueprint",
       "dots",
       "grid",
     ])
@@ -317,12 +319,14 @@ export const bioStyleSchema = z.object({
       "flat",
       "outline",
       "glass",
+      "clear",
       "liquid",
       "slab",
       "ticket",
       "pop",
       "fill",
       "neon",
+      "hairline",
     ])
     .default("auto"),
   corners: z.enum(["auto", "sharp", "soft", "round", "extra"]).default("auto"),
@@ -339,9 +343,12 @@ export const bioStyleSchema = z.object({
       "condensed",
       "elegant",
       "network",
+      "technical",
     ])
     .default("auto"),
-  header: z.enum(["auto", "classic", "hero", "poster"]).default("auto"),
+  header: z
+    .enum(["auto", "classic", "hero", "poster", "frame"])
+    .default("auto"),
   /** "tilt" lets cards lean towards the pointer. */
   depth: z.enum(["auto", "flat", "tilt"]).default("auto"),
   avatar_shape: z.enum(["squircle", "circle", "square"]).default("squircle"),

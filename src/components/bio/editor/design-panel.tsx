@@ -22,6 +22,7 @@ const lookOptions = {
     ["classic", "Classic"],
     ["hero", "Big photo"],
     ["poster", "Big name"],
+    ["frame", "Portfolio"],
   ],
   background: [
     ["plain", "Plain"],
@@ -33,6 +34,7 @@ const lookOptions = {
     ["orbs", "Drifting light"],
     ["spheres", "Spheres"],
     ["ring", "3D ring"],
+    ["blueprint", "Blueprint"],
     ["dots", "Dots"],
     ["grid", "Grid"],
   ],
@@ -42,7 +44,9 @@ const lookOptions = {
     ["fill", "Color"],
     ["flat", "Flat"],
     ["outline", "Outline"],
+    ["hairline", "Hairline"],
     ["glass", "Glass"],
+    ["clear", "Clear glass"],
     ["liquid", "Liquid glass"],
     ["slab", "3D slab"],
     ["ticket", "Ticket"],
@@ -66,6 +70,7 @@ const lookOptions = {
     ["elegant", "Elegant"],
     ["mono", "Mono"],
     ["network", "Network"],
+    ["technical", "Technical"],
   ],
   depth: [
     ["flat", "Stay flat"],
@@ -248,7 +253,7 @@ export function DesignPanel({
       />
       <div>
         <Part title="Header" summary={named("header")}>
-          {look("header", "Style", 3, (value) =>
+          {look("header", "Style", 2, (value) =>
             value === "hero" && !page.avatar_url ? (
               <span className="grid h-[170px] w-full place-content-center justify-items-center gap-2 rounded-md bg-muted text-muted-foreground">
                 <ImagePlus className="size-6" /> Needs a photo
@@ -257,18 +262,19 @@ export function DesignPanel({
               mini("header", value, "header", 170)
             )
           )}
-          {page.avatar_url && current("header") !== "hero" && (
-            <Choice
-              label="Photo shape"
-              value={style.avatar_shape}
-              options={[
-                { value: "squircle", label: "Rounded" },
-                { value: "circle", label: "Circle" },
-                { value: "square", label: "Square" },
-              ]}
-              onChange={(avatar_shape) => setStyle({ avatar_shape })}
-            />
-          )}
+          {page.avatar_url &&
+            !["hero", "frame"].includes(current("header")) && (
+              <Choice
+                label="Photo shape"
+                value={style.avatar_shape}
+                options={[
+                  { value: "squircle", label: "Rounded" },
+                  { value: "circle", label: "Circle" },
+                  { value: "square", label: "Square" },
+                ]}
+                onChange={(avatar_shape) => setStyle({ avatar_shape })}
+              />
+            )}
           <Choice
             label="Icons under your name"
             value={style.socials}
@@ -278,17 +284,18 @@ export function DesignPanel({
             ]}
             onChange={(socials) => setStyle({ socials })}
           />
-          {page.layout_mode === "bento" && current("header") !== "poster" && (
-            <Choice
-              label="On large screens"
-              value={style.profile}
-              options={[
-                { value: "side", label: "Next to the cards" },
-                { value: "top", label: "Above the cards" },
-              ]}
-              onChange={(profile) => setStyle({ profile })}
-            />
-          )}
+          {page.layout_mode === "bento" &&
+            !["poster", "frame"].includes(current("header")) && (
+              <Choice
+                label="On large screens"
+                value={style.profile}
+                options={[
+                  { value: "side", label: "Next to the cards" },
+                  { value: "top", label: "Above the cards" },
+                ]}
+                onChange={(profile) => setStyle({ profile })}
+              />
+            )}
         </Part>
         <Part title="Background" summary={named("background")}>
           {look("background", "Style", 3, (value) =>

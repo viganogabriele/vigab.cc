@@ -6,8 +6,10 @@ import {
   Instrument_Serif,
   JetBrains_Mono,
   Nunito,
+  Poppins,
   Red_Hat_Text,
   Space_Grotesk,
+  Space_Mono,
   Unbounded,
 } from "next/font/google"
 
@@ -57,7 +59,7 @@ const elegant = Instrument_Serif({
   variable: "--bio-font-elegant",
 })
 
-// The two typefaces of PoliNetwork: titles, then everything else.
+// The typefaces of PoliNetwork: titles, everything else, names of cards.
 const networkTitle = DM_Sans({
   subsets: ["latin"],
   preload: false,
@@ -67,6 +69,20 @@ const networkText = Red_Hat_Text({
   subsets: ["latin"],
   preload: false,
   variable: "--bio-font-network-text",
+})
+const networkCard = Poppins({
+  weight: "400",
+  subsets: ["latin"],
+  preload: false,
+  variable: "--bio-font-network-card",
+})
+
+// The small labels next to Space Grotesk, which was drawn from it.
+const technical = Space_Mono({
+  weight: "400",
+  subsets: ["latin"],
+  preload: false,
+  variable: "--bio-font-technical",
 })
 
 export const bioFontVariables = [
@@ -80,6 +96,8 @@ export const bioFontVariables = [
   elegant,
   networkTitle,
   networkText,
+  networkCard,
+  technical,
 ]
   .map((font) => font.variable)
   .join(" ")
