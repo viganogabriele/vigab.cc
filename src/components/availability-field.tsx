@@ -169,7 +169,11 @@ export function AvailabilityField({
           placeholder="Right away, or type mon 9:00"
           value={off && isLink ? "" : toLocalInput(value.from)}
           onChange={(next) =>
-            set({ ...value, from: next ? new Date(next) : null })
+            set({
+              // Turning a link off put its end at now: a new start drops it.
+              until: off && isLink ? null : value.until,
+              from: next ? new Date(next) : null,
+            })
           }
         />
         <Label htmlFor={`${id}-until`} className="text-muted-foreground">
