@@ -5,16 +5,17 @@ import { after } from "next/server"
 import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
 import { ClickTracker } from "@/components/bio/click-tracker"
+import { PageTransitions } from "@/components/bio/page-transitions"
+import { preloadPictures } from "@/components/bio/pictures"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
 import { getBioPageCached } from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { loadBioLiveData } from "@/lib/bio-live"
 import { bioMetadata, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
+import { bioViewFrom } from "@/lib/bio-view"
 import { selectVisibleBlocks } from "@/lib/bio-visibility"
-import { visitSource } from "@/lib/click-dimensions"
-import { getCountryFromHeaders } from "@/lib/geo"
-import { extractIp, isVisit } from "@/lib/request-ip"
+import { isPageLoad, isVisit } from "@/lib/request-ip"
 
 export type SearchParams = Promise<
   Record<string, string | string[] | undefined>
@@ -53,21 +54,19 @@ export async function PublicBioPage({
   if (!data) notFound()
 
   const h = await headers()
-  if (isVisit(h)) {
+  const pageLoad = isPageLoad(h)
+  // `PageTransitions` counts the pages opened from another one.
+  if (pageLoad && isVisit(h)) {
     const { src, utm_source } = await searchParams
-    const view = {
-      pageId: data.page.id,
-      ip: extractIp(h),
-      userAgent: h.get("user-agent") ?? "",
-      source: visitSource([src, utm_source], h.get("referer")),
-      country: getCountryFromHeaders(h),
-    }
+    const view = bioViewFrom(h, data.page.id, [src, utm_source])
     after(() => analyticsService.recordBioViewSafely(view))
   }
 
   const blocks = selectVisibleBlocks(data.blocks, new Date())
   // Another page is named after its subject, not after its owner.
   const main = slug ? (await loadPage(null, searchParams))?.page : null
+  // A page prepared for later brings its pictures too, so it opens complete.
+  if (!pageLoad) preloadPictures(data.page.layout_mode, blocks)
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
@@ -83,7 +82,12 @@ export async function PublicBioPage({
         }}
       />
       <BioPageView page={data.page} blocks={blocks} live={await live.data} />
-      <ClickTracker />
+      {/* Changing language keeps the page mounted, but is a move too. */}
+      <PageTransitions
+        key={`${data.page.id}-${data.page.lang}`}
+        pageId={data.page.id}
+      />
+      <ClickTracker key={data.page.lang} />
     </div>
   )
 }

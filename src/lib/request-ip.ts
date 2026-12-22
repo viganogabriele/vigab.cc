@@ -34,6 +34,15 @@ export function isPreviewCrawler(h: Headers): boolean {
   return PREVIEW_CRAWLERS.test(h.get("user-agent") ?? "")
 }
 
+/**
+ * Whether the browser is loading a whole page. The router also asks for pages
+ * with `fetch()`, to have them ready, and Next.js hides its own headers from
+ * pages; but only a page load accepts HTML by name.
+ */
+export function isPageLoad(h: Headers): boolean {
+  return h.get("accept")?.includes("text/html") ?? true
+}
+
 /** False for prefetches and link preview crawlers, which nobody is looking at. */
 export function isVisit(h: Headers): boolean {
   if (h.has("next-router-prefetch") || h.get("sec-purpose")) return false

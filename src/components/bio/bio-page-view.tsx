@@ -25,6 +25,7 @@ import { CardObject } from "./card-object"
 import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
+import { cardPicture, PICTURE_SIZES } from "./pictures"
 import { Scene } from "./scene"
 import { ShareButton } from "./share-button"
 
@@ -236,25 +237,10 @@ function BioCard({
           ? "Progetto"
           : "Project"
         : null
-  const picture =
-    (block.block_type === "link" || embed) &&
-    block.image_url &&
-    isAllowedImageUrl(block.image_url)
-      ? block.image_url
-      : null
-  // A thin strip has room for an icon and a line of words.
-  const thin = block.bento_size.endsWith("x0")
-  const wanted = block.look?.object ?? "auto"
-  const object =
-    !thin && wanted !== "auto" && (block.block_type === "link" || embed)
-      ? wanted
-      : null
-  // A picture fills a card of the grid. A row of the list has room for a small
-  // one, where the icon would be.
-  const isImage =
-    block.block_type === "image" ||
-    (!!picture && !object && !thin && layout === "bento")
-  const thumbnail = !object && !isImage ? picture : null
+  const { picture, object, thin, isImage, thumbnail } = cardPicture(
+    block,
+    layout
+  )
   const playable = embed?.shape === "video"
   const cards =
     block.look && block.look.cards !== "auto" ? block.look.cards : null
@@ -323,7 +309,7 @@ function BioCard({
           src={picture ?? block.image_url ?? ""}
           alt={block.image_alt ?? ""}
           fill
-          sizes="(min-width: 640px) 640px, 100vw"
+          sizes={PICTURE_SIZES.cover}
         />
       )}
       {object ? (
@@ -347,7 +333,7 @@ function BioCard({
                 src={thumbnail}
                 alt={block.image_alt ?? ""}
                 fill
-                sizes="96px"
+                sizes={PICTURE_SIZES.thumbnail}
               />
               {playable && <span className={styles.play} />}
             </span>
@@ -607,6 +593,7 @@ export function BioPageView({
         <header
           className={styles.profile}
           data-block-id="profile"
+          data-part="profile"
           style={{ "--longest-word": longestWord } as CSSProperties}
         >
           {photo &&
@@ -681,7 +668,7 @@ export function BioPageView({
           )}
         </header>
         {sections.length > 0 && (
-          <div className={styles.sections}>
+          <div className={styles.sections} data-part="cards">
             {sections.map(({ heading, cards }) => (
               <div
                 key={heading?.id ?? "intro"}

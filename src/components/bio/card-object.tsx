@@ -2,6 +2,7 @@ import Image from "next/image"
 import type { CSSProperties, ReactNode } from "react"
 import type { BIO_OBJECTS } from "@/lib/validations"
 import styles from "./bio-page-view.module.css"
+import { PICTURE_SIZES } from "./pictures"
 
 type Shape = (typeof BIO_OBJECTS)[number]
 
@@ -37,7 +38,7 @@ export function CardObject({
   children: ReactNode
 }) {
   const face = picture ? (
-    <Image src={picture} alt="" fill sizes="(min-width: 640px) 420px, 60vw" />
+    <Image src={picture} alt="" fill sizes={PICTURE_SIZES.object} />
   ) : (
     children
   )
