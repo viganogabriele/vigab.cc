@@ -1,5 +1,5 @@
-import { expect, it } from "vitest"
-import { lean } from "./tilt"
+import { expect, it, vi } from "vitest"
+import { lean, startTilt } from "./tilt"
 
 const box = { left: 100, top: 100, width: 200, height: 200 }
 
@@ -20,4 +20,26 @@ it("never leans more than at the edge, and less on wide cards", () => {
   expect(lean({ x: 5, y: 5 }, { left: 0, top: 0, width: 0, height: 0 }).y).toBe(
     0
   )
+})
+
+it("cancels a queued frame on leave and accepts the next move", () => {
+  const page = Object.assign(new EventTarget(), { dataset: {} })
+  const cancel = vi.fn()
+  const schedule = vi.fn(() => 42)
+  vi.stubGlobal("matchMedia", (query: string) =>
+    Object.assign(new EventTarget(), { matches: query.includes("hover") })
+  )
+  vi.stubGlobal("requestAnimationFrame", schedule)
+  vi.stubGlobal("cancelAnimationFrame", cancel)
+  try {
+    const stop = startTilt(page as HTMLElement)
+    page.dispatchEvent(new Event("pointermove"))
+    page.dispatchEvent(new Event("pointerleave"))
+    expect(cancel).toHaveBeenCalledWith(42)
+    page.dispatchEvent(new Event("pointermove"))
+    expect(schedule).toHaveBeenCalledTimes(2)
+    stop()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -22,6 +22,7 @@ function block(position: number, patch: Partial<Block>): Block {
     image_url: null,
     image_alt: null,
     color: null,
+    look: null,
     event_at: null,
     period: null,
     ...patch,
@@ -390,3 +391,74 @@ it.each([
     }
   }
 )
+
+it("gives one card a style of its own, and the others the one of the page", () => {
+  const html = renderToStaticMarkup(
+    <BioPageView
+      page={{ ...page, style: bioStyleSchema.parse({ cards: "ticket" }) }}
+      blocks={[
+        block(0, { title: "Same", direct_url: "https://example.com/" }),
+        block(1, {
+          title: "Own",
+          direct_url: "https://example.com/",
+          look: { cards: "clear", corners: "sharp", object: "auto" },
+        }),
+      ]}
+    />
+  )
+  const [, same, own] = html.split(`class="${styles.card}"`)
+  expect(same).toContain('data-cards="ticket"')
+  expect(same).not.toContain("data-own")
+  expect(own).toContain('data-cards="clear" data-own="true"')
+  expect(own).toContain('data-corners="sharp"')
+  // The ink of clear glass is drawn also when only one card needs it.
+  expect(html).toContain(`class="${styles.ink}"`)
+})
+
+describe("the picture of a card", () => {
+  const render = (
+    patch: Partial<Block>,
+    layout_mode: "bento" | "list" = "bento"
+  ) =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, layout_mode }}
+        blocks={[
+          block(0, {
+            block_type: "embed",
+            title: "Talk",
+            direct_url: "https://youtu.be/dQw4w9WgXcQ",
+            image_url: "/bio-assets/u-cover.webp",
+            ...patch,
+          }),
+        ]}
+      />
+    )
+  const look = (object: "screen" | "cube") =>
+    ({ cards: "auto", corners: "auto", object }) as const
+
+  it("fills a card of the grid and is small in a list", () => {
+    expect(render({})).toContain('data-kind="image"')
+    expect(render({}, "list")).toContain(`class="${styles.thumbnail}"`)
+  })
+
+  it("goes on something in 3D, from our own server", () => {
+    const html = render({ look: look("screen") })
+    expect(html).toContain('data-shape="screen"')
+    expect(html).toContain("u-cover.webp")
+    expect(html).toContain(`class="${styles.play}"`)
+    expect(html).not.toMatch(/ytimg|youtube-nocookie/)
+  })
+
+  it("shows the icon when there is none", () => {
+    const html = render({ image_url: null, look: look("cube") })
+    expect(html).toContain('data-shape="cube"')
+    expect(html).not.toContain("<img")
+  })
+
+  it("is left out when it comes from another site", () => {
+    expect(render({ image_url: "https://i.ytimg.com/a.jpg" })).not.toContain(
+      "ytimg"
+    )
+  })
+})

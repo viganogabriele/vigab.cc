@@ -7,6 +7,7 @@ import type { BioBlockApiResponse } from "./bio-contract"
 import { BioError, type BioService, bioService } from "./bio-service"
 import { contract } from "./contract"
 import { FeedError, fetchLatestItem } from "./feed"
+import { CoverError, fetchCover } from "./link-cover"
 import type { BioBlock } from "./schemas"
 import { revalidateUrlCodes } from "./url-cache"
 
@@ -230,6 +231,19 @@ export function createBioHandlers(service: BioService = bioService) {
         const url = await service.createAsset(Buffer.from(body.data, "base64"))
         return { status: 201, body: { url } }
       } catch (error) {
+        return mapBioError(error, [400])
+      }
+    },
+
+    fetchCover: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        const url = await service.createAsset(await fetchCover(body.url))
+        return { status: 201, body: { url } }
+      } catch (error) {
+        if (error instanceof CoverError)
+          return { status: 400, body: { error: error.message } }
         return mapBioError(error, [400])
       }
     },

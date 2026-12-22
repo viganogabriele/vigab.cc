@@ -16,13 +16,16 @@ export function lean(
 }
 
 /**
- * Cards lean towards the pointer, and what is drawn behind the page follows
- * it. Works only while the pointer moves, and never on touch screens.
+ * Cards, or only the objects on them, lean towards the pointer, and what is
+ * drawn behind the page follows it. Works only while the pointer moves, and never on touch screens.
  */
 export function startTilt(page: HTMLElement) {
   const fine = matchMedia("(hover: hover) and (pointer: fine)")
   const calm = matchMedia("(prefers-reduced-motion: reduce)")
-  const scene = page.querySelector<HTMLElement>("[data-scene]")
+  const scene =
+    page.dataset.depth === "tilt"
+      ? page.querySelector<HTMLElement>("[data-scene]")
+      : null
   let card: HTMLElement | null = null
   let last: PointerEvent | null = null
   let frame = 0
@@ -60,12 +63,22 @@ export function startTilt(page: HTMLElement) {
     frame ||= requestAnimationFrame(draw)
   }
 
-  page.addEventListener("pointermove", move, { passive: true })
-  page.addEventListener("pointerleave", release)
-  return () => {
+  const reset = () => {
     cancelAnimationFrame(frame)
-    page.removeEventListener("pointermove", move)
-    page.removeEventListener("pointerleave", release)
+    frame = 0
+    last = null
     release()
+    scene?.style.removeProperty("transform")
+  }
+  calm.addEventListener("change", reset)
+  fine.addEventListener("change", reset)
+  page.addEventListener("pointermove", move, { passive: true })
+  page.addEventListener("pointerleave", reset)
+  return () => {
+    calm.removeEventListener("change", reset)
+    fine.removeEventListener("change", reset)
+    page.removeEventListener("pointermove", move)
+    page.removeEventListener("pointerleave", reset)
+    reset()
   }
 }

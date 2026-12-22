@@ -762,6 +762,10 @@ export function resolveBioTheme(preset: ThemeName, accent: string | null) {
 const isDark = (background: string) =>
   getAccentTextColor(background) === "#ffffff"
 
+/** The side a page is on before anybody chooses one. */
+export const ownScheme = (theme: ThemeName, base: string | null) =>
+  isDark(base ?? BIO_THEME_DETAILS[theme].background) ? "dark" : "light"
+
 const paletteVars = (colors: Palette) => ({
   "--bio-accent": colors.accent,
   "--bio-on-accent": getAccentTextColor(colors.accent),
@@ -802,7 +806,13 @@ export function resolveBioLook(
   })
   // The stylesheet picks one of the two sides, unless the editor asks for one.
   const auto = style.scheme === "auto" && !side
-  const flip = style.scheme === "auto" && !!side && (side === "dark") !== dark
+  const wanted =
+    style.scheme === "auto"
+      ? side
+      : style.scheme === "theme"
+        ? undefined
+        : style.scheme
+  const flip = !!wanted && (wanted === "dark") !== dark
   const named = (prefix: string, colors: typeof own) =>
     Object.fromEntries(
       Object.entries(colors).map(([key, value]) => [
@@ -839,6 +849,7 @@ export function resolveBioLook(
       "data-avatar": style.avatar_shape,
       "data-socials": style.socials,
       "data-motion": style.motion,
+      "data-spacing": style.spacing,
     },
   }
 }

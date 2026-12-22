@@ -3,6 +3,7 @@ import z from "zod"
 import { BioBlockRecord, BioPageRecord } from "./schemas"
 import {
   BIO_BENTO_SIZES,
+  bioBlockLookSchema,
   bioBlockPatchSchema,
   bioBlockSchema,
   bioBlockTranslationSchema,
@@ -14,6 +15,7 @@ import {
   bioPageQuerySchema,
   bioPageSchema,
   bioSlugSchema,
+  isSafeHttpUrl,
 } from "./validations"
 
 const c = initContract()
@@ -81,6 +83,7 @@ export const OpaqueBioBlockRecord = z.object({
   image_url: z.string().nullable(),
   image_alt: z.string().max(140).nullable(),
   color: z.string().nullable(),
+  look: bioBlockLookSchema.strip().nullable(),
   event_at: bioTimestamp.nullable(),
   period: z.string().nullable(),
   translation: bioBlockTranslationSchema.strip().nullable(),
@@ -286,6 +289,24 @@ export const bioContract = c.router({
     },
     summary:
       "Upload a base64 WebP, PNG or JPEG image of at most 1 MiB and 4096 pixels per side",
+  },
+  fetchCover: {
+    method: "POST",
+    path: "/bio/covers",
+    body: z
+      .object({
+        url: z
+          .string()
+          .max(2048)
+          .refine(isSafeHttpUrl, "Only web links have a picture"),
+      })
+      .strict(),
+    responses: {
+      201: z.object({ url: z.string() }),
+      400: APIError,
+    },
+    summary:
+      "Store a copy of the picture of a web page, video or song, to use as image_url of a block",
   },
   createBlock: {
     method: "POST",

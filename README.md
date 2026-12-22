@@ -60,7 +60,9 @@ That makes the codebase easy to inspect, change, and operate.
 - **Bio pages** — A main page at `/` and others such as `/cv`, in one or two
   languages. Blocks include links, countdowns, the newest entry of a feed, and
   YouTube, Spotify and Cal.com embeds that load only when pressed. 19 styles, from
-  plain to glass and 3D, whose parts can be mixed.
+  plain to glass and 3D, whose parts can be mixed. Every card can have its own
+  style, and show the cover of its link on a screen, a phone, a cube or a record
+  in 3D.
 - **API tokens** — Give scripts limited, revocable access to the REST API.
 - **Broken links** — A daily job finds destinations that stopped answering and
   marks them in the dashboard.
@@ -391,3 +393,13 @@ lineage visible as it evolves.
 ## License
 
 MIT
+
+### Rolling back bio card customization
+
+Finish deploying the new readers before saving fixed light or dark schemes or
+pictures on links and embeds. Older releases reject pages with those values.
+Before a rollback, pause edits and use the current editor to restore affected
+schemes to Theme or Auto and remove link and embed pictures, including their
+alt text. Keep a backup if you want to restore them later. If an older release
+reported a failed rename, check the stored slug before retrying and invalidate
+both page paths.

@@ -63,6 +63,11 @@ export async function uploadImage(
   throw Error("This image is too large, even after shrinking it.")
 }
 
+/** Copy the picture of a page, video or song, and return its path. */
+export async function fetchCover(url: string): Promise<string> {
+  return (await request("bio/covers", "POST", { url })).url
+}
+
 async function encode(canvas: HTMLCanvasElement, type: string) {
   const toBlob = (format: string) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, 0.86))

@@ -15,27 +15,34 @@ export function MiniPage({
   page,
   blocks,
   only,
+  exact,
   height = 150,
 }: {
   page: BioPagePutInput
   blocks: Block[]
   only?: "header" | "cards"
+  /** Draws the blocks as they are, not as three plain links. */
+  exact?: boolean
   height?: number
 }) {
   const own = blocks.filter(
     (b) => b.is_active && b.title && ["link", "copy"].includes(b.block_type)
   )
-  const cards = [...own, ...samples].slice(0, 3).map((b, index) =>
-    previewBlock(
-      {
-        ...b,
-        is_featured: false,
-        color: null,
-        bento_size: index ? "1x1" : "2x1",
-      },
-      index
-    )
-  )
+  const cards = exact
+    ? blocks.map(previewBlock)
+    : [...own, ...samples].slice(0, 3).map((b, index) =>
+        previewBlock(
+          {
+            ...b,
+            is_featured: false,
+            color: null,
+            look: null,
+            image_url: null,
+            bento_size: index ? "1x1" : "2x1",
+          },
+          index
+        )
+      )
   return (
     <span
       aria-hidden="true"
@@ -46,7 +53,8 @@ export function MiniPage({
       <span
         className={cn(
           "absolute top-0 left-0 grid origin-top-left text-left text-base",
-          only === "cards" && "[&_header]:hidden!"
+          only === "cards" && "[&_header]:hidden!",
+          exact && "[&_main>div:last-child]:p-4!"
         )}
         style={
           {
@@ -67,7 +75,9 @@ export function MiniPage({
               ...page.style,
               motion: false,
               share: false,
-              scheme: "theme",
+              // A thumbnail shows one side, also of a page with two.
+              scheme:
+                page.style.scheme === "auto" ? "theme" : page.style.scheme,
             },
           }}
           blocks={only === "header" ? [] : cards}

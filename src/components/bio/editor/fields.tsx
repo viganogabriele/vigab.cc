@@ -1,3 +1,4 @@
+import * as Tabs from "@radix-ui/react-tabs"
 import { ArrowLeft, ImagePlus, Loader2, RotateCcw, Trash2 } from "lucide-react"
 import Image from "next/image"
 import { type ReactNode, useId, useState } from "react"
@@ -51,6 +52,60 @@ export function Group({
       <h3 className="text-sm font-semibold">{title}</h3>
       {children}
     </section>
+  )
+}
+
+/** Sections of a panel, all in sight: an icon over a word. */
+export function SectionTabs<T extends string>({
+  children,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  children: ReactNode
+  label: string
+  value: T
+  options: readonly { value: T; label: string; icon: ReactNode }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <Tabs.Root
+      value={value}
+      onValueChange={(next) => {
+        const option = options.find((item) => item.value === next)
+        if (option) onChange(option.value)
+      }}
+      className="space-y-5"
+    >
+      <Tabs.List
+        aria-label={label}
+        className="grid gap-1 rounded-lg bg-muted/50 p-1"
+        style={{
+          gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {options.map((option) => (
+          <Tabs.Trigger
+            key={option.value}
+            value={option.value}
+            className="flex cursor-pointer flex-col items-center gap-1 rounded-md py-1.5 text-[11px] leading-tight font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4"
+          >
+            {option.icon}
+            {option.label}
+          </Tabs.Trigger>
+        ))}
+      </Tabs.List>
+      {options.map((option) => (
+        <Tabs.Content
+          key={option.value}
+          value={option.value}
+          className="space-y-5"
+        >
+          {option.value === value && children}
+        </Tabs.Content>
+      ))}
+    </Tabs.Root>
   )
 }
 

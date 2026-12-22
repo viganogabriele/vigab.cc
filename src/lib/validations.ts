@@ -295,7 +295,42 @@ export const BIO_THEMES = [
   "eclipse",
   "spectrum",
 ] as const
+/** Things that show the picture of a card in 3D. */
+export const BIO_OBJECTS = ["screen", "phone", "cube", "record"] as const
 export const BIO_BENTO_SIZES = ["1x1", "2x1", "1x2", "2x2", "4x1"] as const
+
+const cardStyle = z
+  .enum([
+    "auto",
+    "solid",
+    "tile",
+    "flat",
+    "outline",
+    "glass",
+    "clear",
+    "liquid",
+    "slab",
+    "ticket",
+    "pop",
+    "fill",
+    "neon",
+    "hairline",
+  ])
+  .default("auto")
+const cardCorners = z
+  .enum(["auto", "sharp", "soft", "round", "extra"])
+  .default("auto")
+
+/** What one card does differently. "auto" does what the page does. */
+export const bioBlockLookSchema = z
+  .object({
+    cards: cardStyle,
+    corners: cardCorners,
+    /** Shows the picture, or the icon, on something in 3D. */
+    object: z.enum(["auto", ...BIO_OBJECTS]).default("auto"),
+  })
+  .strict()
+export type BioBlockLook = z.infer<typeof bioBlockLookSchema>
 
 /** Look options on top of the theme. "auto" keeps the theme's own choice. */
 export const bioStyleSchema = z.object({
@@ -323,25 +358,8 @@ export const bioStyleSchema = z.object({
       "grid",
     ])
     .default("auto"),
-  cards: z
-    .enum([
-      "auto",
-      "solid",
-      "tile",
-      "flat",
-      "outline",
-      "glass",
-      "clear",
-      "liquid",
-      "slab",
-      "ticket",
-      "pop",
-      "fill",
-      "neon",
-      "hairline",
-    ])
-    .default("auto"),
-  corners: z.enum(["auto", "sharp", "soft", "round", "extra"]).default("auto"),
+  cards: cardStyle,
+  corners: cardCorners,
   font: z
     .enum([
       "auto",
@@ -367,8 +385,13 @@ export const bioStyleSchema = z.object({
   socials: z.enum(["labels", "icons"]).default("labels"),
   profile: z.enum(["side", "top"]).default("side"),
   motion: z.boolean().default(true),
-  /** "auto" turns light or dark with the device of the visitor. */
-  scheme: z.enum(["theme", "auto"]).default("theme"),
+  /**
+   * "light" and "dark" keep every theme on that side, "auto" follows the device
+   * of the visitor, and "theme" leaves the choice to the theme.
+   */
+  scheme: z.enum(["theme", "light", "dark", "auto"]).default("theme"),
+  /** "compact" tries to fit the page on one screen. */
+  spacing: z.enum(["roomy", "compact"]).default("roomy"),
   /** Public "Share" button with a QR code of the page. */
   share: z.boolean().default(false),
 })
@@ -503,6 +526,7 @@ const storedBioBlockFields = z
     image_url: imageUrl.nullable().default(null),
     image_alt: z.string().max(140).nullable().default(null),
     color: hexColor,
+    look: bioBlockLookSchema.nullable().default(null),
     /** The moment a countdown runs to. */
     event_at: timestamp.nullable().default(null),
     /** When an experience took place, in free words: "2024 – now". */
@@ -517,6 +541,7 @@ export const bioBlockPatchSchema = storedBioBlockFields
 /** Like `storedBioPageSchema`: leaves out what a newer release added. */
 export const bioBlockRecordFields = storedBioBlockFields
   .extend({
+    look: bioBlockLookSchema.strip().nullable().default(null),
     translation: bioBlockTranslationSchema.strip().nullable().default(null),
   })
   // The type of a strict object, so both can build the union below.
@@ -540,11 +565,12 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
     event_at: unused,
     period: unused,
   })
-  const clickable = fields.extend({ ...metadata, ...noImage, content: unused })
+  const pictured = fields.extend({ ...metadata, content: unused })
+  const clickable = pictured.extend(noImage)
   const prose = fields.extend({ ...metadata, ...untargeted, ...noImage })
   return z
     .discriminatedUnion("block_type", [
-      clickable.extend({ block_type: z.literal("link") }),
+      pictured.extend({ block_type: z.literal("link") }),
       clickable.extend({ block_type: z.literal("social") }),
       prose.extend({ block_type: z.literal("section"), content: unused }),
       prose.extend({ block_type: z.literal("text") }),
@@ -561,7 +587,7 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         period: unused,
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
-      clickable.extend({
+      pictured.extend({
         block_type: z.literal("embed"),
         url_id: unused,
         direct_url: z

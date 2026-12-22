@@ -8,8 +8,11 @@ import { parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import type { BioBlock } from "@/lib/schemas"
 import {
+  type BioBlockLook,
+  bioBlockLookSchema,
   bioFeedUrlSchema,
   isSafeHref,
+  isSafeHttpUrl,
   storedBioPageSchema,
 } from "@/lib/validations"
 
@@ -28,6 +31,7 @@ export type Block = Pick<
   | "image_url"
   | "image_alt"
   | "color"
+  | "look"
   | "url_id"
   | "direct_url"
   | "event_at"
@@ -65,6 +69,7 @@ export function normalize(block: BioBlockApiResponse): Block {
     image_url: block.image_url,
     image_alt: block.image_alt,
     color: block.color,
+    look: block.look,
     event_at: block.event_at,
     period: block.period,
     translation: block.translation,
@@ -90,6 +95,7 @@ export const emptyBlock: Omit<Block, "key"> = {
   image_url: null,
   image_alt: null,
   color: null,
+  look: null,
   event_at: null,
   period: null,
   translation: null,
@@ -218,6 +224,39 @@ export function normalizeDestination(raw: string): string | null {
     return `tel:${value.replaceAll(" ", "")}`
   return `https://${value}`
 }
+
+/** The web address behind a block, where its picture can be read. */
+export function pictureSource(b: Block, shortLink?: string): string | null {
+  const url = shortLink ?? normalizeDestination(b.direct_url ?? "")
+  return url && isSafeHttpUrl(url) ? url : null
+}
+
+/** A delayed cover must still belong to the same link and picture. */
+export function applyCover(doc: Doc, original: Block, image_url: string): Doc {
+  const current = doc.blocks.find((b) => b.key === original.key)
+  if (
+    !current ||
+    current.block_type !== original.block_type ||
+    current.direct_url !== original.direct_url ||
+    current.url_id !== original.url_id ||
+    current.image_url !== original.image_url
+  )
+    return doc
+  return {
+    ...doc,
+    blocks: doc.blocks.map((b) => (b === current ? { ...b, image_url } : b)),
+  }
+}
+
+/** One change of the look; without any left, the card is like the page. */
+export function withLook(b: Block, change: Partial<BioBlockLook>) {
+  const look = { ...bioBlockLookSchema.parse(b.look ?? {}), ...change }
+  return Object.values(look).every((value) => value === "auto") ? null : look
+}
+
+/** Whether a card ignores the card style of the page. */
+export const hasOwnStyle = ({ look }: Block) =>
+  !!look && (look.cards !== "auto" || look.corners !== "auto")
 
 /** Tell a link, an email or a phone number from words typed to search. */
 export function looksLikeLink(raw: string) {
