@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { CopyPlus, Trash2, TriangleAlert } from "lucide-react"
 import { useDebounce } from "use-debounce"
+import { AvailabilityField } from "@/components/availability-field"
 import { Button } from "@/components/ui/button"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { useNow } from "@/hooks/use-now"
 import { type BioPagePutInput, bioContract } from "@/lib/bio-contract"
 import { toLocalInput } from "@/lib/link-access-draft"
 import {
@@ -28,6 +30,7 @@ import {
   PanelHeader,
   SwitchField,
 } from "./fields"
+import { type BioLinks, blockAvailability, blockStatus } from "./links"
 import { type Block, blockProblem, normalizeDestination } from "./model"
 
 export const blockNames: Record<Block["block_type"], string> = {
@@ -154,6 +157,7 @@ const toUtc = (value: string) => (value ? new Date(value).toISOString() : null)
 export function BlockPanel({
   block,
   page,
+  links,
   readUrls,
   writeUrls,
   update,
@@ -163,6 +167,7 @@ export function BlockPanel({
 }: {
   block: Block
   page: BioPagePutInput
+  links: BioLinks
   readUrls: boolean
   writeUrls: boolean
   update: (change: Partial<Block>, tag?: string) => void
@@ -179,6 +184,9 @@ export function BlockPanel({
   const problem = blockProblem(block)
   const isExperience = type === "experience"
   const isCard = type !== "section" && type !== "social"
+  const link = block.url_id ? links.get(block.url_id) : undefined
+  const now = useNow(link?.active_from, link?.expires_at)
+  const linkProblem = link && blockStatus(block, link, now)?.problem
   return (
     <div className="space-y-5">
       <PanelHeader title={blockNames[type]} close={close}>
@@ -216,6 +224,8 @@ export function BlockPanel({
           <>
             <Destination
               block={block}
+              link={link}
+              problem={linkProblem}
               readUrls={readUrls}
               writeUrls={writeUrls}
               onChange={update}
@@ -296,7 +306,7 @@ export function BlockPanel({
             </Field>
             <Field
               label="Text when it ends"
-              hint="To make the block disappear instead, set “Hide after” below."
+              hint="To make the block disappear instead, set when it ends under Visibility."
             >
               {(id) => (
                 <Input
@@ -396,12 +406,34 @@ export function BlockPanel({
         {(type === "image" || type === "countdown" || isExperience) && (
           <Destination
             block={block}
+            link={link}
+            problem={linkProblem}
             readUrls={readUrls}
             writeUrls={writeUrls}
             optional
             onChange={update}
           />
         )}
+      </Group>
+
+      <Group title="Visibility">
+        <AvailabilityField
+          kind="block"
+          canTurnOff
+          presets={["tonight", "weekend", "week"]}
+          off={!block.is_active}
+          value={blockAvailability(block)}
+          onChange={({ from, until, off }) =>
+            update(
+              {
+                is_active: !off,
+                starts_at: from?.toISOString() ?? null,
+                ends_at: until?.toISOString() ?? null,
+              },
+              "visibility"
+            )
+          }
+        />
       </Group>
 
       {page.translation && (
@@ -463,41 +495,6 @@ export function BlockPanel({
           />
         </More>
       )}
-
-      <More
-        title="Visibility"
-        summary={
-          !block.is_active
-            ? "Hidden"
-            : block.starts_at || block.ends_at
-              ? "Scheduled"
-              : "Always visible"
-        }
-      >
-        <SwitchField
-          label="Visible"
-          checked={block.is_active}
-          onChange={(is_active) => update({ is_active })}
-        />
-        {(
-          [
-            ["starts_at", "Show from", "Right away", "00:00"],
-            ["ends_at", "Hide after", "Never", "23:59"],
-          ] as const
-        ).map(([key, label, placeholder, defaultTime]) => (
-          <Field key={key} label={label}>
-            {(id) => (
-              <DateTimePicker
-                id={id}
-                placeholder={placeholder}
-                defaultTime={defaultTime}
-                value={toLocal(block[key])}
-                onChange={(value) => update({ [key]: toUtc(value) }, key)}
-              />
-            )}
-          </Field>
-        ))}
-      </More>
     </div>
   )
 }

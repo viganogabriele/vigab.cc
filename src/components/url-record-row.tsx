@@ -1,12 +1,10 @@
 import {
   ChartColumn,
-  Clock,
   Copy,
   CornerDownRight,
   Edit,
   Eye,
   EyeOff,
-  Lock,
   Pointer,
   QrCode,
   Split,
@@ -15,10 +13,11 @@ import {
   Unlink,
 } from "lucide-react"
 import { copyToClipboard } from "@/lib/clipboard"
-import { isBroken, linkState } from "@/lib/link-access"
+import { isBroken } from "@/lib/link-access"
 import type { UrlRecord } from "@/lib/schemas"
 import { displayUrl, makeShortUrl, relativeTime } from "@/lib/utils"
 import { useDomain } from "./domain-provider"
+import { LinkStatus } from "./link-status"
 import { TagChip } from "./tag-chip"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -59,39 +58,10 @@ export type UrlRecordRowProps = {
   onTag: (tag: string) => void
 }
 
-/** What keeps a link from opening, e.g. "Expired" or "Page not found". */
+/** Extra facts next to the status of a link. */
 function AccessBadges({ url }: { url: UrlRecord }) {
-  const state = linkState(url)
-  const offline = state !== "online"
-  const label =
-    state === "used-up"
-      ? "No clicks left"
-      : state === "expired"
-        ? "Expired"
-        : state === "scheduled"
-          ? `From ${url.active_from?.toLocaleString()}`
-          : url.expires_at
-            ? `Until ${url.expires_at.toLocaleString()}`
-            : null
   return (
     <>
-      {label && (
-        <Badge variant={offline ? "destructive" : "secondary"}>
-          <Clock className="h-3 w-3" />
-          {label}
-        </Badge>
-      )}
-      {url.max_clicks !== null && state !== "used-up" && (
-        <Badge variant="secondary">
-          {url.limited_clicks}/{url.max_clicks} clicks
-        </Badge>
-      )}
-      {url.has_password && (
-        <Badge variant="secondary">
-          <Lock className="h-3 w-3" />
-          Password
-        </Badge>
-      )}
       {url.targets.length > 0 && (
         <Badge variant="secondary" title="Destinations by country and device">
           <Split className="h-3 w-3" />
@@ -174,7 +144,8 @@ function Tags({ url, onTag, onBio }: UrlRecordRowProps) {
     </div>
   )
 }
-function ShortLink({ url, search, onAnalytics }: UrlRecordRowProps) {
+
+function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
   const domain = useDomain()
   const query = search?.toLowerCase()
   const matches = (alias: string) =>
@@ -221,7 +192,8 @@ function ShortLink({ url, search, onAnalytics }: UrlRecordRowProps) {
           {hidden > 0 && <span className="shrink-0">+{hidden} more</span>}
         </button>
       )}
-      <div className="flex flex-wrap gap-1 empty:hidden">
+      <div className="flex flex-wrap items-center gap-1">
+        <LinkStatus url={url} canWrite={canWrite} />
         <AccessBadges url={url} />
       </div>
     </div>

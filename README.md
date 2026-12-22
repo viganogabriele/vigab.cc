@@ -44,8 +44,9 @@ That makes the codebase easy to inspect, change, and operate.
   the same destination; clicks are counted on the owning link.
 - **Link management** — Create, rename, delete, tag, star, and search links
   from the authenticated dashboard.
-- **Expiry and access** — Keep a link online for a few hours or between two
-  dates, limit its clicks (1 makes a one-time link), protect it with a password
+- **Availability and access** — Click the status of a link to extend it, turn it
+  off or bring it back; keep it online until tonight, for a week or between two
+  dates; limit its clicks (1 makes a one-time link), protect it with a password
   and choose where it goes when it is not available.
 - **Analytics** — See click volume, recent activity, and per-route aggregates.
 - **QR codes** — Plain or styled, in your colors, as PNG or SVG. Scans are
@@ -58,7 +59,8 @@ That makes the codebase easy to inspect, change, and operate.
 - **Destination rules** — Send visitors elsewhere by country and device.
 - **Bio pages** — A main page at `/` and others such as `/cv`, in one or two
   languages. Blocks include links, countdowns, the newest entry of a feed, and
-  YouTube, Spotify and Cal.com embeds that load only when pressed.
+  YouTube, Spotify and Cal.com embeds that load only when pressed. 19 styles, from
+  plain to glass and 3D, whose parts can be mixed.
 - **API tokens** — Give scripts limited, revocable access to the REST API.
 - **Broken links** — A daily job finds destinations that stopped answering and
   marks them in the dashboard.

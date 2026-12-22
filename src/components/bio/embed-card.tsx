@@ -2,7 +2,6 @@
 
 import { type ComponentProps, useState } from "react"
 import type { BioEmbed } from "@/lib/bio-embeds"
-import styles from "./bio-page-view.module.css"
 
 /**
  * A player or calendar of another site. Nothing is loaded from there until the
@@ -13,6 +12,7 @@ export function EmbedCard({
   href,
   title,
   italian,
+  classes,
   children,
   ...props
 }: Omit<ComponentProps<"button">, "type" | "onClick"> & {
@@ -20,6 +20,7 @@ export function EmbedCard({
   href: string
   title: string
   italian: boolean
+  classes: { open: string; frame: string }
 }) {
   const [open, setOpen] = useState(false)
   if (!open)
@@ -30,9 +31,9 @@ export function EmbedCard({
     )
 
   return (
-    <div className={styles.embed}>
+    <div className={classes.open}>
       <iframe
-        className={styles.embedFrame}
+        className={classes.frame}
         data-shape={embed.shape}
         src={embed.src}
         title={title}

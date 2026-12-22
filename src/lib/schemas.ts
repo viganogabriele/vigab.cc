@@ -190,6 +190,16 @@ export const BioBlockRecord = makeBioBlockSchema(
     page_id: bioIdSchema,
     position: z.number().int(),
     short_code: z.string().nullable().optional(),
+    /**
+     * When the short link of a card works, on public pages only. Missing when
+     * the card stays visible anyway; see `selectVisibleBlocks`.
+     */
+    link_window: z
+      .object({
+        from: z.coerce.date().nullable(),
+        until: z.coerce.date().nullable(),
+      })
+      .nullish(),
   },
   bioBlockRecordFields
 )

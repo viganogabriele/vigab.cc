@@ -3,6 +3,7 @@ import { bioStyleSchema } from "@/lib/validations"
 import {
   BIO_OTHER_PALETTES,
   BIO_THEME_DETAILS,
+  BRAND_COLORS,
   getAccentTextColor,
   getBioHref,
   resolveBioLook,
@@ -93,18 +94,24 @@ describe("bio look", () => {
     expect(vars("#101010")).toMatchObject({ "--bio-text": "#ffffff" })
   })
 
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a: string, b: string) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+    return (high + 0.05) / (low + 0.05)
+  }
+
+  it("keeps white icons visible on every brand color", () => {
+    for (const [name, color] of Object.entries(BRAND_COLORS))
+      expect(contrast("#ffffff", color), name).toBeGreaterThan(3)
+  })
+
   it("keeps theme text and muted text readable on every surface", () => {
-    const luminance = (hex: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => {
-        const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
-        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-      })
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    const contrast = (a: string, b: string) => {
-      const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
-      return (high + 0.05) / (low + 0.05)
-    }
     const palettes = [
       ...Object.entries(BIO_THEME_DETAILS),
       ...Object.entries(BIO_OTHER_PALETTES),

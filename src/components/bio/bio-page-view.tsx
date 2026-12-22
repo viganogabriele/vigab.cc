@@ -9,14 +9,19 @@ import type { BioBlock, BioPage } from "@/lib/schemas"
 import { isAllowedImageUrl } from "@/lib/validations"
 import styles from "./bio-page-view.module.css"
 import {
+  BRAND_COLORS,
   getAccentTextColor,
   getBioHref,
   resolveBioLook,
   splitBioSections,
 } from "./bio-presentation"
+import { EmbedArt, RepositoryArt } from "./card-art"
+// The client components get their class names from here: importing the
+// stylesheet would send the whole list of names to the browser as a script.
 import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
+import { Scene } from "./scene"
 import { ShareButton } from "./share-button"
 
 type Profile = Pick<
@@ -66,17 +71,46 @@ export type BioPageViewProps = {
   live?: BioLiveData
   /** Shows one side of a page that follows the device. */
   side?: "light" | "dark"
+  /** Draws a thumbnail: nothing moves and glass is not see-through. */
+  still?: boolean
 }
 
+const findIcon = (name: Block["icon_key"]) =>
+  name && Object.hasOwn(BIO_ICONS, name) ? BIO_ICONS[name as BioIconKey] : null
+
 function BlockIcon({ name }: { name: Block["icon_key"] }) {
-  if (!name || !Object.hasOwn(BIO_ICONS, name)) return null
-  const Icon = BIO_ICONS[name as BioIconKey]
+  const Icon = findIcon(name)
   return (
-    <span className={styles.icon}>
-      <Icon aria-hidden="true" size={16} color="currentColor" />
-    </span>
+    Icon && (
+      <span className={styles.icon}>
+        <Icon aria-hidden="true" size={16} color="currentColor" />
+      </span>
+    )
   )
 }
+
+/** The icon again, huge and faint, to fill the larger cards. */
+function Watermark({ name }: { name: Block["icon_key"] }) {
+  const Icon = findIcon(name)
+  return (
+    Icon && (
+      <span aria-hidden="true" className={styles.mark}>
+        <Icon size={160} color="currentColor" />
+      </span>
+    )
+  )
+}
+
+const brandColor = (icon?: string | null) => {
+  const brand = icon && BRAND_COLORS[icon as BioIconKey]
+  return brand ? ({ "--brand": brand } as CSSProperties) : undefined
+}
+
+const embedIcons = {
+  YouTube: "youtube",
+  Spotify: "spotify",
+  "Cal.com": "calendar",
+} as const satisfies Record<string, BioIconKey>
 
 function SocialLinks({
   blocks,
@@ -101,6 +135,7 @@ function SocialLinks({
           data-block-id={block.id}
           data-icon-only={hideLabel}
           href={href}
+          style={brandColor(block.icon_key)}
           title={hideLabel ? label : undefined}
         >
           <BlockIcon name={block.icon_key} />
@@ -164,7 +199,6 @@ function BioCard({
   index: number
 }) {
   const isImage = block.block_type === "image"
-  const isExperience = block.block_type === "experience"
   const embed =
     block.block_type === "embed" ? parseEmbed(block.direct_url) : null
   const href = ["link", "image", "countdown", "feed", "experience"].includes(
@@ -192,8 +226,10 @@ function BioCard({
         : null
   const color =
     block.color && /^#[\da-f]{6}$/i.test(block.color) ? block.color : null
+  const icon = block.icon_key || kind || (embed && embedIcons[embed.provider])
   const style = {
     "--index": Math.min(index, 12),
+    ...brandColor(icon),
     ...(color && {
       "--card-fill": color,
       "--card-on-fill": getAccentTextColor(color),
@@ -203,7 +239,15 @@ function BioCard({
     className: styles.card,
     style,
     "data-block-id": block.id,
-    "data-kind": isImage || isExperience ? block.block_type : kind,
+    "data-kind": embed
+      ? embed.shape === "list"
+        ? "audio"
+        : embed.shape
+      : ["image", "experience", "countdown", "copy", "text"].includes(
+            block.block_type
+          )
+        ? block.block_type
+        : kind,
     "data-featured": block.is_featured,
     "data-filled": !isImage && (block.is_featured || !!color),
     "data-size": block.bento_size,
@@ -216,6 +260,7 @@ function BioCard({
     (!isImage && !isCountdown && !block.subtitle ? href || block.content : null)
   const repository = live?.repository
   const isCopy = block.block_type === "copy"
+  const isLink = block.block_type === "link" || block.block_type === "feed"
   const body = (
     <>
       {isImage && block.image_url && (
@@ -227,12 +272,22 @@ function BioCard({
           sizes="(min-width: 640px) 640px, 100vw"
         />
       )}
-      {(block.icon_key || kind || block.is_featured) && (
+      {embed && <EmbedArt shape={embed.shape} />}
+      {kind === "repository" ? (
+        <RepositoryArt />
+      ) : (
+        isLink && block.bento_size !== "1x1" && <Watermark name={icon} />
+      )}
+      {(icon || block.is_featured) && (
         <div className={styles.meta}>
-          <BlockIcon name={block.icon_key || kind} />
+          <BlockIcon name={icon} />
           {label && <span className={styles.metaLabel}>{label}</span>}
           {block.is_featured && (
-            <span role="img" aria-label={italian ? "In evidenza" : "Featured"}>
+            <span
+              className={styles.star}
+              role="img"
+              aria-label={italian ? "In evidenza" : "Featured"}
+            >
               ★
             </span>
           )}
@@ -253,6 +308,10 @@ function BioCard({
               {embed.provider}
             </p>
           )}
+          {/* Without a title, the text itself already is the title. */}
+          {isCopy && block.title && (
+            <p className={styles.code}>{block.content}</p>
+          )}
           {repository && (
             <p className={styles.cardSubtitle}>
               <span role="img" aria-label={italian ? "Stelle" : "Stars"}>
@@ -272,13 +331,10 @@ function BioCard({
           until={block.event_at}
           done={block.content || (italian ? "Ci siamo!" : "It’s time!")}
           italian={italian}
+          classes={{ timer: styles.countdown, done: styles.countdownDone }}
         />
       )}
-      {(href || embed) && (
-        <span aria-hidden="true" className={styles.arrow}>
-          {embed ? "\u25B6\uFE0E" : "\u2197\uFE0E"}
-        </span>
-      )}
+      {href && <span aria-hidden="true" className={styles.arrow} />}
     </>
   )
 
@@ -302,6 +358,7 @@ function BioCard({
         href={block.direct_url}
         title={title ?? embed.provider}
         italian={italian}
+        classes={{ open: styles.embed, frame: styles.embedFrame }}
       >
         {body}
       </EmbedCard>
@@ -340,9 +397,22 @@ function isCard(block: Block) {
 }
 
 /** Backgrounds that stay in place while the page scrolls over them. */
-const backdrops = new Set<string>(["mesh", "photo", "horizon"])
+const backdrops = new Set<string>([
+  "mesh",
+  "photo",
+  "horizon",
+  "orbs",
+  "spheres",
+  "ring",
+])
 
-export function BioPageView({ page, blocks, live, side }: BioPageViewProps) {
+export function BioPageView({
+  page,
+  blocks,
+  live,
+  side,
+  still,
+}: BioPageViewProps) {
   const italian = page.lang.startsWith("it")
   const look = resolveBioLook(page, side)
   const photo =
@@ -385,12 +455,14 @@ export function BioPageView({ page, blocks, live, side }: BioPageViewProps) {
       {...look.attributes}
       data-header={header}
       data-background={background}
+      data-still={still}
     >
       {backdrops.has(background) && (
         <div className={styles.backdrop} aria-hidden="true">
           {background === "photo" && photo && (
             <Image src={photo} alt="" fill sizes="128px" />
           )}
+          <Scene background={background} />
           <span className={styles.grain} />
         </div>
       )}
@@ -421,8 +493,8 @@ export function BioPageView({ page, blocks, live, side }: BioPageViewProps) {
                 src={photo}
                 alt={page.avatar_alt}
                 priority
-                width={104}
-                height={104}
+                width={136}
+                height={136}
               />
             ))}
           {page.badge_text && <p className={styles.badge}>{page.badge_text}</p>}
@@ -443,7 +515,16 @@ export function BioPageView({ page, blocks, live, side }: BioPageViewProps) {
                 </a>
               )}
               {page.style.share && (
-                <ShareButton title={page.display_name} italian={italian} />
+                <ShareButton
+                  title={page.display_name}
+                  italian={italian}
+                  classes={{
+                    button: styles.socialLink,
+                    dialog: styles.shareDialog,
+                    qr: styles.qr,
+                    actions: styles.actions,
+                  }}
+                />
               )}
               {page.other_lang && (
                 <a

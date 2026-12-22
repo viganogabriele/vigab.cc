@@ -155,6 +155,39 @@ In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
   plain/styled and white/transparent. Styled codes embed `src/assets/logo.png`
   and use error correction `Q`; plain uses `M`.
 
+## Availability and bio pages
+
+- `AvailabilityField` is the only control for when something is online:
+  shortcuts, a sentence that says the result, and dates that can be typed.
+  Links and bio blocks both use it, and its words come from
+  `describeAvailability()` in `availability.ts`. `LinkStatus` is the button
+  that shows and changes it for one link, in the list and in the bio editor.
+- `DateTimePicker` takes typed dates ("tomorrow 18:00", "+3d", "25/12"):
+  `parseWhen()` in `parse-when.ts`.
+- A stored password is never shown, only that there is one. New ones need
+  `MIN_PASSWORD_LENGTH` characters.
+- On public pages, a link or social card disappears while its short link is
+  outside its dates and has no fallback. `link_window` carries those dates to
+  `selectVisibleBlocks()`; `LINK_ONLY` in `bio-service.ts` lists the block
+  types. Every other card stays and only the editor warns.
+- Client components of the bio page must not import `bio-page-view.module.css`:
+  that ships the map of class names to the browser as a script. They take their
+  names through a `classes` prop.
+- Styles must differ in structure, not only in color. A theme is a set of look
+  options in `BIO_THEME_DETAILS`, which reach the stylesheet as `data-*` on
+  `.page`; never style by theme name. `group` sorts it in the picker. Mixed
+  colors go through `--light` (0 or 1), so one rule serves both sides.
+- `card-art.tsx` draws the art of cards without a picture and `scene.tsx` the
+  backgrounds with depth, both without images. `BRAND_COLORS` must keep a white
+  icon at 3:1, which a test checks.
+- `depth: "tilt"` is the only option with its own script (`tilt.ts`), which
+  `ClickTracker` loads after the page and only when motion is allowed. Animate
+  only `transform` and `opacity`, and give everything that moves a still
+  version.
+- `next/og` knows no OKLCH, `color-mix()` or variables, so `bio-image-art.tsx`
+  repeats every background with plain colors: a new background needs a drawing
+  there too. Bump `PREVIEW_VERSION` when the image changes.
+
 ## Environment
 
 Use `.env.local` locally; it is ignored. `.env.example` documents only a subset

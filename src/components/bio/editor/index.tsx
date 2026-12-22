@@ -44,6 +44,7 @@ import { RequestError, request } from "./api"
 import { BlockPanel } from "./block-panel"
 import { ContentPanel } from "./content-panel"
 import { DesignPanel } from "./design-panel"
+import { useBioLinks } from "./links"
 import {
   type Block,
   blockProblem,
@@ -219,7 +220,9 @@ function Editor({
         action: { label: "Edit", onClick: () => open(added.key) },
       })
   }
+  const links = useBioLinks(blocks, readUrls)
   const listActions = {
+    links,
     disabled: !writeBio,
     edit: (b: Block) => setSelected(b.key),
     toggle: (b: Block) => {
@@ -360,6 +363,58 @@ function Editor({
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty])
 
+  const historyButtons = writeBio && (
+    <div className="flex gap-1 text-muted-foreground">
+      <IconButton
+        size="icon"
+        label="Undo (Ctrl/⌘ Z)"
+        disabled={!history.past.length}
+        onClick={() => dispatch({ type: "undo" })}
+      >
+        <Undo2 />
+      </IconButton>
+      <IconButton
+        size="icon"
+        label="Redo (Ctrl/⌘ Shift Z)"
+        disabled={!history.future.length}
+        onClick={() => dispatch({ type: "redo" })}
+      >
+        <Redo2 />
+      </IconButton>
+    </div>
+  )
+  const saveButtons = (
+    <>
+      {writeBio && !online && (
+        <Button
+          variant="outline"
+          disabled={!dirty || saving.isPending}
+          onClick={() => save()}
+        >
+          Save draft
+        </Button>
+      )}
+      {writeBio && (
+        <Button
+          className="w-20"
+          aria-label={online ? "Save" : "Publish"}
+          aria-busy={saving.isPending}
+          title={online ? "Save (Ctrl/⌘ S)" : "Put this page online"}
+          disabled={saving.isPending || (online && !dirty)}
+          onClick={() => save(true)}
+        >
+          {saving.isPending ? (
+            <Loader2 className="animate-spin" />
+          ) : online ? (
+            "Save"
+          ) : (
+            "Publish"
+          )}
+        </Button>
+      )}
+    </>
+  )
+
   return (
     <div ref={root} className={cn(editorFrame, bioFontVariables)}>
       <div className="flex flex-wrap items-center gap-2">
@@ -389,27 +444,8 @@ function Editor({
                 ? "Online"
                 : "Draft"}
         </output>
-        <div className="ml-auto flex items-center gap-2 max-sm:w-full">
-          {writeBio && (
-            <div className="flex gap-1 text-muted-foreground max-sm:mr-auto">
-              <IconButton
-                size="icon"
-                label="Undo (Ctrl/⌘ Z)"
-                disabled={!history.past.length}
-                onClick={() => dispatch({ type: "undo" })}
-              >
-                <Undo2 />
-              </IconButton>
-              <IconButton
-                size="icon"
-                label="Redo (Ctrl/⌘ Shift Z)"
-                disabled={!history.future.length}
-                onClick={() => dispatch({ type: "redo" })}
-              >
-                <Redo2 />
-              </IconButton>
-            </div>
-          )}
+        <div className="ml-auto flex items-center gap-2">
+          <div className="hidden gap-2 lg:flex">{historyButtons}</div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton
@@ -474,33 +510,7 @@ function Editor({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {writeBio && !online && (
-            <Button
-              variant="outline"
-              disabled={!dirty || saving.isPending}
-              onClick={() => save()}
-            >
-              Save draft
-            </Button>
-          )}
-          {writeBio && (
-            <Button
-              className="w-20"
-              aria-label={online ? "Save" : "Publish"}
-              aria-busy={saving.isPending}
-              title={online ? "Save (Ctrl/⌘ S)" : "Put this page online"}
-              disabled={saving.isPending || (online && !dirty)}
-              onClick={() => save(true)}
-            >
-              {saving.isPending ? (
-                <Loader2 className="animate-spin" />
-              ) : online ? (
-                "Save"
-              ) : (
-                "Publish"
-              )}
-            </Button>
-          )}
+          <div className="hidden gap-2 lg:flex">{saveButtons}</div>
         </div>
       </div>
 
@@ -547,6 +557,7 @@ function Editor({
                     key={block.key}
                     block={block}
                     page={page}
+                    links={links}
                     readUrls={readUrls}
                     writeUrls={writeUrls}
                     update={(values, tag) =>
@@ -601,6 +612,7 @@ function Editor({
         >
           <Preview
             doc={draft}
+            links={links}
             selected={tab === "content" ? selected : null}
             select={(key) => open(key)}
           >
@@ -608,6 +620,12 @@ function Editor({
           </Preview>
         </section>
       </div>
+      {writeBio && (
+        <div className="sticky bottom-0 z-20 -mx-3 -mb-3 flex items-center gap-2 rounded-b-xl border-t bg-card px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6 lg:hidden">
+          {historyButtons}
+          <div className="ml-auto flex gap-2">{saveButtons}</div>
+        </div>
+      )}
       <AddDialog
         open={adding !== null}
         close={() => setAdding(null)}

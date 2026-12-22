@@ -42,12 +42,13 @@ async function fetchTags(): Promise<string[]> {
 
 export function useUrls(
   params: UrlsQueryParams = {},
-  { keepPrevious = false } = {}
+  { keepPrevious = false, enabled = true } = {}
 ) {
   const client = useQueryClient()
   const query = useQuery({
     queryKey: ["urls", params],
     queryFn: () => fetchUrls(params),
+    enabled,
     staleTime: 1000 * 60, // 1 minute
     // Keep the current rows on screen while the next page or filter loads.
     placeholderData: keepPrevious ? keepPreviousData : undefined,

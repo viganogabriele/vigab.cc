@@ -14,6 +14,7 @@ import { selectVisibleBlocks } from "@/lib/bio-visibility"
 import { cn } from "@/lib/utils"
 import { BioPageView } from "../bio-page-view"
 import { blockNames } from "./block-panel"
+import { type BioLinks, linkWindow } from "./links"
 import { type Block, type Doc, normalizeDestination } from "./model"
 
 const devices = [
@@ -60,6 +61,7 @@ export function previewBlock(b: Block, position: number) {
 
 export function Preview({
   doc,
+  links,
   selected,
   select,
   children,
@@ -67,6 +69,7 @@ export function Preview({
   /** Shown at the end of the toolbar. */
   children?: ReactNode
   doc: Doc
+  links?: BioLinks
   /** A block key, or "profile". */
   selected: string | null
   /** Null when the profile was clicked. */
@@ -137,7 +140,13 @@ export function Preview({
     { page: doc.page, blocks: doc.blocks },
     translation && translated ? translation.lang : lang
   )
-  const blocks = selectVisibleBlocks(shown.blocks.map(previewBlock), new Date())
+  const blocks = selectVisibleBlocks(
+    shown.blocks.map((block, position) => ({
+      ...previewBlock(block, position),
+      link_window: linkWindow(block, links),
+    })),
+    new Date()
+  )
   const outline = (id: string, color: string) =>
     `[data-bio-preview] [data-block-id="${id}"]{outline:3px solid ${color};outline-offset:3px}`
 

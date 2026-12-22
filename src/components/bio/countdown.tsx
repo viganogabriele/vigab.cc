@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import styles from "./bio-page-view.module.css"
 
 const units = [
   [86_400, "giorni", "days"],
@@ -15,10 +14,12 @@ export function Countdown({
   until,
   done,
   italian,
+  classes,
 }: {
   until: string | Date
   done: string
   italian: boolean
+  classes: { timer: string; done: string }
 }) {
   const target = +new Date(until)
   // The server and the browser would disagree, so it starts empty.
@@ -32,11 +33,11 @@ export function Countdown({
     return () => clearInterval(timer)
   }, [ended])
 
-  if (ended) return <div className={styles.countdownDone}>{done}</div>
+  if (ended) return <div className={classes.done}>{done}</div>
 
   const left = now === null ? null : Math.ceil((target - now) / 1000)
   return (
-    <div role="timer" className={styles.countdown}>
+    <div role="timer" className={classes.timer}>
       {units.map(([seconds, it, en], index) => {
         const value =
           left === null

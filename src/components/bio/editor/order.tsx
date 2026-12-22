@@ -28,10 +28,13 @@ import {
   TriangleAlert,
   Type,
 } from "lucide-react"
+import { StateDot } from "@/components/availability-field"
 import { Button } from "@/components/ui/button"
+import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
 import { blockNames } from "./block-panel"
 import { BlockGlyph } from "./fields"
+import { type BioLinks, blockAvailability, blockStatus } from "./links"
 import { type Block, blockProblem } from "./model"
 
 type Props = {
@@ -41,6 +44,7 @@ type Props = {
   edit: (b: Block) => void
   toggle: (b: Block) => void
   counts?: Record<string, number>
+  links: BioLinks
 }
 
 const typeIcons = {
@@ -65,19 +69,13 @@ function destination(b: Block) {
     .replace(/\/$/, "")
 }
 
-function schedule(b: Block) {
-  const now = Date.now()
-  if (b.ends_at && +new Date(b.ends_at) <= now) return "Ended"
-  if (b.starts_at && +new Date(b.starts_at) > now) return "Scheduled"
-  return null
-}
-
 function Row({
   block: b,
   disabled,
   edit,
   toggle,
   counts,
+  links,
 }: Omit<Props, "blocks" | "move"> & { block: Block }) {
   const {
     attributes,
@@ -91,10 +89,11 @@ function Row({
   const problem = blockProblem(b)
   const TypeIcon = typeIcons[b.block_type]
   const isHeading = b.block_type === "section"
+  const link = b.url_id ? links.get(b.url_id) : undefined
+  const { from, until } = blockAvailability(b)
+  const now = useNow(from, until, link?.active_from, link?.expires_at)
+  const status = blockStatus(b, link, now)
   const details = [
-    // Hidden cards have a list of their own; icons do not.
-    b.block_type === "social" && !b.is_active && "Hidden",
-    schedule(b),
     b.block_type === "experience" &&
       [b.subtitle, b.period].filter(Boolean).join(", "),
     destination(b) ??
@@ -125,7 +124,7 @@ function Row({
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="w-6 cursor-grab touch-none text-muted-foreground"
+        className="w-6 cursor-grab touch-none text-muted-foreground max-lg:h-13 max-lg:w-10"
         {...attributes}
         {...listeners}
         disabled={disabled}
@@ -175,8 +174,20 @@ function Row({
               <span className="truncate">{problem}</span>
             </span>
           ) : (
-            <span className="block truncate text-xs text-muted-foreground">
-              {details.join(" · ")}
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {status && (
+                <span
+                  className="flex shrink-0 items-center gap-1.5 text-foreground/90"
+                  title={status.problem}
+                >
+                  <StateDot state={status.state} />
+                  {status.label}
+                </span>
+              )}
+              <span className="truncate">
+                {status && "· "}
+                {details.join(" · ")}
+              </span>
             </span>
           )}
         </span>
@@ -185,7 +196,7 @@ function Row({
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="text-muted-foreground"
+        className="text-muted-foreground max-lg:size-11"
         aria-label={b.is_active ? `Hide ${name}` : `Show ${name}`}
         title={b.is_active ? "Hide from the page" : "Show on the page"}
         disabled={disabled}

@@ -7,7 +7,7 @@ export const bioPath = (slug: string | null) => (slug ? `/p/${slug}` : "/")
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 }
 /** Raise it when the drawing changes: it is then drawn and loaded again. */
-export const PREVIEW_VERSION = 1
+export const PREVIEW_VERSION = 2
 /** The `v` of the address of the preview, which changes with every save. */
 export const previewVersion = (page: Pick<BioPage, "updated_at">) =>
   `${PREVIEW_VERSION}-${+new Date(page.updated_at)}`

@@ -76,6 +76,7 @@ import { useDomain } from "./domain-provider"
 import { EditUrlDialog } from "./edit-url-dialog"
 import { IconButton } from "./icon-button"
 import { ImportLinksDialog } from "./import-links-dialog"
+import { LINK_QUERIES } from "./link-status"
 import { PaginationControls } from "./pagination"
 import { Badge } from "./ui/badge"
 import { Toggle } from "./ui/toggle"
@@ -180,18 +181,14 @@ export function Dashboard(props: DashboardProps) {
       <CreateUrlDialog
         open={creating}
         onOpenChange={setCreating}
-        onSuccess={() => {
-          refreshLinks(client)
-          setCreating(false)
-        }}
+        onSuccess={() => refreshLinks(client)}
       />
     </div>
   )
 }
 
 function refreshLinks(client: QueryClient) {
-  // "bio" too: merging two links moves the blocks that use them.
-  for (const key of ["urls", "tags", "analytics", "bio"])
+  for (const key of LINK_QUERIES)
     void client.invalidateQueries({ queryKey: [key] })
 }
 

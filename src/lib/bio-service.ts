@@ -102,6 +102,13 @@ async function assertFreeSlug(db: Db, slug: string) {
     throw new BioError(409, "A short link already uses this address")
 }
 
+/**
+ * A block `b` that is only its short link `u`: without a fallback it would lead
+ * nowhere while the link is offline, so visitors do not see it.
+ */
+export const LINK_ONLY =
+  "b.block_type IN ('link','social') AND u.fallback_url IS NULL"
+
 async function readPage(
   db: Db,
   slug: Slug,
@@ -109,7 +116,8 @@ async function readPage(
 ): Promise<RootBioPage | null> {
   const { rows } = await db.query(
     `
- SELECT row_to_json(p) AS page, row_to_json(b) AS block,u.short_code
+ SELECT row_to_json(p) AS page, row_to_json(b) AS block,u.short_code,
+ CASE WHEN $1 AND ${LINK_ONLY} THEN json_build_object('from',u.active_from,'until',u.expires_at) END AS link_window
  FROM bio_pages p LEFT JOIN bio_blocks b ON b.page_id=p.id AND (NOT $1 OR b.is_active)
  LEFT JOIN urls u ON u.id=b.url_id
  WHERE p.${BY_SLUG} $2 AND (NOT $1 OR p.is_published) ORDER BY b.position`,
@@ -117,13 +125,19 @@ async function readPage(
   )
   if (!rows.length) return null
   const page = BioPageRecord.parse(rows[0].page)
-  const blocks = rows.flatMap(({ block, short_code }) => {
+  const blocks = rows.flatMap(({ block, short_code, link_window }) => {
     if (
       !block ||
       (publicOnly && block.direct_url !== null && !isSafeHref(block.direct_url))
     )
       return []
-    return [BioBlockRecord.parse({ ...block, short_code })]
+    return [
+      BioBlockRecord.parse({
+        ...block,
+        short_code,
+        ...(link_window && { link_window }),
+      }),
+    ]
   })
   return { page, blocks }
 }

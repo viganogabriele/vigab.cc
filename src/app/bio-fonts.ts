@@ -1,10 +1,12 @@
 import {
   Anton,
   Bricolage_Grotesque,
+  DM_Sans,
   Fraunces,
   Instrument_Serif,
   JetBrains_Mono,
   Nunito,
+  Red_Hat_Text,
   Space_Grotesk,
   Unbounded,
 } from "next/font/google"
@@ -55,6 +57,18 @@ const elegant = Instrument_Serif({
   variable: "--bio-font-elegant",
 })
 
+// The two typefaces of PoliNetwork: titles, then everything else.
+const networkTitle = DM_Sans({
+  subsets: ["latin"],
+  preload: false,
+  variable: "--bio-font-network",
+})
+const networkText = Red_Hat_Text({
+  subsets: ["latin"],
+  preload: false,
+  variable: "--bio-font-network-text",
+})
+
 export const bioFontVariables = [
   grotesk,
   rounded,
@@ -64,6 +78,8 @@ export const bioFontVariables = [
   wide,
   condensed,
   elegant,
+  networkTitle,
+  networkText,
 ]
   .map((font) => font.variable)
   .join(" ")

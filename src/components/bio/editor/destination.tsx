@@ -1,13 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChartNoAxesColumn, Link2, Loader2, Unlink } from "lucide-react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  ChartNoAxesColumn,
+  Link2,
+  Loader2,
+  Scissors,
+  TriangleAlert,
+  Unlink,
+} from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useDebounce } from "use-debounce"
 import { AnalyticsDialog } from "@/components/analytics-dialog"
+import { LinkStatus } from "@/components/link-status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useUrls } from "@/hooks/urls"
-import { URLRecord } from "@/lib/schemas"
+import { URLRecord, type UrlRecord } from "@/lib/schemas"
 import { displayUrl } from "@/lib/utils"
 import { request } from "./api"
 import { Field } from "./fields"
@@ -16,6 +24,9 @@ import { type Block, normalizeDestination } from "./model"
 type Target = Pick<Block, "url_id" | "short_code" | "direct_url" | "opaque">
 type Props = {
   block: Block
+  /** The short link in use, for those who can see it. */
+  link?: UrlRecord
+  problem?: string
   readUrls: boolean
   writeUrls: boolean
   optional?: boolean
@@ -68,41 +79,49 @@ function Picker({
   )
 }
 
-/** Where a short link leads, its other addresses, and its statistics. */
-function ShortLinkDetails({ code }: { code: string }) {
+/** Where a short link leads, whether it works, and its statistics. */
+function ShortLinkDetails({
+  link,
+  problem,
+  writeUrls,
+}: {
+  link: UrlRecord
+  problem?: string
+  writeUrls: boolean
+}) {
   const [open, setOpen] = useState(false)
-  const { data } = useQuery({
-    queryKey: ["urls", "one", code],
-    queryFn: async () =>
-      URLRecord.parse(await request(`urls/${encodeURIComponent(code)}`)),
-    staleTime: 60_000,
-    retry: false,
-  })
   return (
-    <div className="flex items-start gap-3 text-xs text-muted-foreground">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="truncate" title={data?.original_url}>
-          {data ? `Opens ${displayUrl(data.original_url)}` : "\u00a0"}
-        </p>
-        {!!data?.aliases.length && (
-          <p>
-            Its aliases ({data.aliases.map((alias) => `/${alias}`).join(", ")})
-            lead there too.
-          </p>
-        )}
+    <div className="space-y-2">
+      <p className="truncate text-xs text-muted-foreground">
+        <span title={link.original_url}>
+          Opens {displayUrl(link.original_url)}
+        </span>
+        {link.aliases.length > 0 &&
+          ` · also ${link.aliases.map((alias) => `/${alias}`).join(", ")}`}
+      </p>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <LinkStatus
+          url={link}
+          canWrite={writeUrls}
+          note={`Saved at once, everywhere /${link.short_code} is used. To hide only this card, use Visibility.`}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setOpen(true)}
+        >
+          <ChartNoAxesColumn /> Statistics
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="-mt-1"
-        onClick={() => setOpen(true)}
-      >
-        <ChartNoAxesColumn /> Statistics
-      </Button>
+      {problem && (
+        <p className="flex gap-2 rounded-md bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+          <TriangleAlert className="size-3.5 shrink-0" /> {problem}
+        </p>
+      )}
       <AnalyticsDialog
         open={open}
-        shortCode={code}
+        shortCode={link.short_code}
         onClose={() => setOpen(false)}
       />
     </div>
@@ -111,6 +130,8 @@ function ShortLinkDetails({ code }: { code: string }) {
 
 export function Destination({
   block,
+  link,
+  problem,
   readUrls,
   writeUrls,
   optional,
@@ -160,8 +181,12 @@ export function Destination({
             <Unlink /> Change
           </Button>
         </div>
-        {readUrls && block.short_code && (
-          <ShortLinkDetails code={block.short_code} />
+        {link && (
+          <ShortLinkDetails
+            link={link}
+            problem={problem}
+            writeUrls={writeUrls}
+          />
         )}
       </div>
     )
@@ -200,9 +225,9 @@ export function Destination({
             {shorten.isPending ? (
               <Loader2 className="animate-spin" />
             ) : (
-              <ChartNoAxesColumn />
+              <Scissors />
             )}
-            Shorten for detailed stats
+            Make it a short link
           </Button>
         )}
         {readUrls && (
@@ -217,6 +242,12 @@ export function Destination({
           </Button>
         )}
       </div>
+      {canShorten && !picking && (
+        <p className="text-xs text-muted-foreground">
+          A short link can have a click limit, a password, an end date and
+          detailed statistics.
+        </p>
+      )}
       {picking && (
         <Picker
           select={(url) => {

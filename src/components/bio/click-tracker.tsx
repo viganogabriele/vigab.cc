@@ -2,7 +2,10 @@
 
 import { useEffect } from "react"
 
-/** Counts clicks on the blocks of the public page, without identifying anyone. */
+/**
+ * What the public page does by itself: counts clicks on its blocks, without
+ * identifying anyone, and starts the effects of the looks that need them.
+ */
 export function ClickTracker() {
   useEffect(() => {
     const count = (event: MouseEvent) => {
@@ -14,9 +17,19 @@ export function ClickTracker() {
       // The beacon survives the page being closed by the click itself.
       if (block) navigator.sendBeacon(`/bio-clicks/${block.dataset.blockId}`)
     }
+    // Only the pages that lean download what makes them lean.
+    const page = document.querySelector<HTMLElement>('[data-depth="tilt"]')
+    let stop: (() => void) | undefined
+    let gone = false
+    if (page?.dataset.motion === "true")
+      import("./tilt").then(({ startTilt }) => {
+        if (!gone) stop = startTilt(page)
+      })
     document.addEventListener("click", count)
     document.addEventListener("auxclick", count)
     return () => {
+      gone = true
+      stop?.()
       document.removeEventListener("click", count)
       document.removeEventListener("auxclick", count)
     }

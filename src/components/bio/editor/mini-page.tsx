@@ -71,6 +71,7 @@ export function MiniPage({
             },
           }}
           blocks={only === "header" ? [] : cards}
+          still
         />
       </span>
     </span>

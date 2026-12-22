@@ -2,7 +2,7 @@ import { nanoid } from "nanoid"
 import type { Pool, PoolClient } from "pg"
 import { ZodError } from "zod"
 import { keepAssets } from "./bio-assets"
-import { toBioError } from "./bio-service"
+import { LINK_ONLY, toBioError } from "./bio-service"
 import { getPool } from "./db"
 import {
   BROKEN_AFTER,
@@ -50,7 +50,9 @@ const BIO_BLOCKS = "bio_blocks b JOIN bio_pages bp ON bp.id = b.page_id"
 /** Whether visitors see a block now; the same rules as `selectVisibleBlocks`. */
 const BIO_VISIBLE = `(bp.is_published AND b.is_active
   AND (b.starts_at IS NULL OR b.starts_at <= now())
-  AND (b.ends_at IS NULL OR now() < b.ends_at))`
+  AND (b.ends_at IS NULL OR now() < b.ends_at)
+  AND NOT EXISTS (SELECT 1 FROM urls u WHERE u.id = b.url_id AND ${LINK_ONLY}
+    AND (u.active_from > now() OR u.expires_at <= now())))`
 const bioUses = (urlId: string) => `(
   SELECT COALESCE(json_agg(
     json_build_object('page', bp.slug, 'visible', ${BIO_VISIBLE})

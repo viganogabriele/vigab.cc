@@ -1,6 +1,7 @@
 import { ImagePlus, RotateCcw, Shuffle } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Segmented } from "@/components/ui/segmented"
 import type { BioPagePutInput } from "@/lib/bio-contract"
 import { cn } from "@/lib/utils"
 import { BIO_THEMES, type BioStyle, bioStyleSchema } from "@/lib/validations"
@@ -9,6 +10,8 @@ import {
   BIO_THEME_DETAILS,
   type BioLookKey,
   resolveBioTheme,
+  THEME_GROUPS,
+  type ThemeGroup,
 } from "../bio-presentation"
 import { Choice, ColorField, choiceTile, More, SwitchField } from "./fields"
 import { MiniPage } from "./mini-page"
@@ -27,15 +30,22 @@ const lookOptions = {
     ["mesh", "Gradient"],
     ["photo", "Blurred photo"],
     ["horizon", "Horizon"],
+    ["orbs", "Drifting light"],
+    ["spheres", "Spheres"],
+    ["ring", "3D ring"],
     ["dots", "Dots"],
     ["grid", "Grid"],
   ],
   cards: [
     ["solid", "Solid"],
+    ["tile", "Tile"],
     ["fill", "Color"],
     ["flat", "Flat"],
     ["outline", "Outline"],
     ["glass", "Glass"],
+    ["liquid", "Liquid glass"],
+    ["slab", "3D slab"],
+    ["ticket", "Ticket"],
     ["neon", "Neon"],
     ["pop", "Pop"],
   ],
@@ -55,6 +65,11 @@ const lookOptions = {
     ["serif", "Serif"],
     ["elegant", "Elegant"],
     ["mono", "Mono"],
+    ["network", "Network"],
+  ],
+  depth: [
+    ["flat", "Stay flat"],
+    ["tilt", "Lean in 3D"],
   ],
 } as const satisfies {
   [K in BioLookKey]: readonly (readonly [
@@ -71,6 +86,7 @@ const themeLook = {
   cards: "auto",
   corners: "auto",
   font: "auto",
+  depth: "auto",
 } as const satisfies Partial<BioStyle>
 
 const cornerSizes = { sharp: 0, soft: 6, round: 12, extra: 20 }
@@ -317,6 +333,7 @@ export function DesignPanel({
           {look("cards", "Style", 3, (value) =>
             mini("cards", value, "cards", 90)
           )}
+          {look("depth", "When the pointer is over a card", 2, () => null)}
           {look("corners", "Corners", 4, (value) => (
             <span
               aria-hidden="true"
@@ -362,7 +379,9 @@ function Part({
   )
 }
 
-/** All themes in one row, drawn with this very page. */
+const newestFirst = [...BIO_THEMES].reverse()
+
+/** The themes of one kind in a row, drawn with this very page. */
 function ThemeStrip({
   page,
   blocks,
@@ -372,58 +391,80 @@ function ThemeStrip({
   blocks: Block[]
   pick: (theme: BioPagePutInput["theme_preset"]) => void
 }) {
-  const strip = useRef<HTMLFieldSetElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
   const name = useId()
   const { theme_preset } = page
-  // The chosen one can be off the edge, on opening or after "Surprise me".
+  const own = BIO_THEME_DETAILS[theme_preset].group
+  const [group, setGroup] = useState<ThemeGroup>(own)
+  // Undo and "Surprise me" can land on a theme of another kind.
+  useEffect(() => setGroup(own), [own])
+  // The chosen one can be off the edge.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another group is another row
   useEffect(() => {
     const row = strip.current
     const tile = row?.querySelector<HTMLElement>(
       `[data-theme="${theme_preset}"]`
     )
-    if (!row || !tile) return
+    if (!row) return
+    if (!tile) {
+      row.scrollTo({ left: 0 })
+      return
+    }
     const left = tile.offsetLeft - row.offsetLeft
     if (
       left < row.scrollLeft ||
       left + tile.offsetWidth > row.scrollLeft + row.clientWidth
     )
       row.scrollTo({ left: left - (row.clientWidth - tile.offsetWidth) / 2 })
-  }, [theme_preset])
+  }, [theme_preset, group])
 
   return (
-    <fieldset
-      ref={strip}
-      className="relative -mx-1 flex min-w-0 gap-2 overflow-x-auto p-1 pb-3"
-    >
+    <fieldset className="min-w-0 space-y-2">
       <legend className="mb-1.5 text-sm text-muted-foreground">
         Theme: {BIO_THEME_DETAILS[theme_preset].label}
       </legend>
-      {BIO_THEMES.map((theme) => (
-        <label
-          key={theme}
-          data-theme={theme}
-          className={cn(choiceTile, "w-28 shrink-0")}
-        >
-          <input
-            type="radio"
-            className="sr-only"
-            name={name}
-            checked={theme === theme_preset}
-            onChange={() => pick(theme)}
-          />
-          <MiniPage
-            page={{
-              ...page,
-              theme_preset: theme,
-              accent_color: null,
-              style: { ...page.style, ...themeLook },
-            }}
-            blocks={blocks}
-            height={180}
-          />
-          {BIO_THEME_DETAILS[theme].label}
-        </label>
-      ))}
+      <Segmented
+        label="Kind of theme"
+        value={group}
+        options={(Object.keys(THEME_GROUPS) as ThemeGroup[]).map((value) => ({
+          value,
+          label: THEME_GROUPS[value],
+        }))}
+        onChange={setGroup}
+      />
+      <div
+        ref={strip}
+        className="relative -mx-1 flex min-w-0 gap-2 overflow-x-auto p-1 pb-3"
+      >
+        {newestFirst
+          .filter((theme) => BIO_THEME_DETAILS[theme].group === group)
+          .map((theme) => (
+            <label
+              key={theme}
+              data-theme={theme}
+              className={cn(choiceTile, "w-32 shrink-0")}
+            >
+              <input
+                type="radio"
+                className="sr-only"
+                name={name}
+                checked={theme === theme_preset}
+                onChange={() => pick(theme)}
+              />
+              <MiniPage
+                page={{
+                  ...page,
+                  theme_preset: theme,
+                  accent_color: null,
+                  style: { ...page.style, ...themeLook },
+                }}
+                blocks={blocks}
+                height={200}
+              />
+              {BIO_THEME_DETAILS[theme].label}
+            </label>
+          ))}
+      </div>
     </fieldset>
   )
 }

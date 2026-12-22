@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { linkState, resolveLinkWindow, windowState } from "./link-access"
-import { accessChanges, accessDraft } from "./link-access-draft"
+import {
+  accessChanges,
+  accessDraft,
+  accessProblem,
+  undoChanges,
+} from "./link-access-draft"
+import type { UrlRecord } from "./schemas"
 import { resetDatabase } from "./test-postgres"
 import { PASSWORD_ATTEMPTS, UrlService } from "./url-service"
 
@@ -50,13 +56,105 @@ describe("online window", () => {
     const saved = accessDraft()
     expect(accessChanges(saved, saved)).toEqual({})
     expect(
-      accessChanges({ ...saved, onlineFor: 60, maxClicks: "1" }, saved)
-    ).toEqual({ expires_in_minutes: 60, max_clicks: 1 })
+      accessChanges(
+        {
+          ...saved,
+          availability: { from: null, until: later(60) },
+          maxClicks: "1",
+        },
+        saved
+      )
+    ).toEqual({ expires_at: later(60).toISOString(), max_clicks: 1 })
+    // Turning off leaves the time to the server, whatever the dates say.
+    expect(
+      accessChanges(
+        { ...saved, off: true, availability: { from: null, until: now } },
+        saved
+      )
+    ).toEqual({ expires_in_minutes: 0 })
     const limited = { ...saved, maxClicks: "5", fallbackUrl: "https://a.b" }
     expect(accessChanges(saved, limited)).toEqual({
       max_clicks: null,
       fallback_url: null,
     })
+  })
+})
+
+describe("settings that cannot be saved", () => {
+  const draft = accessDraft()
+  it("explains the problem before sending anything", () => {
+    expect(accessProblem(draft)).toBeNull()
+    expect(
+      accessProblem({
+        ...draft,
+        availability: { from: later(60), until: later(30) },
+      })
+    ).toMatch(/after the start/)
+    expect(accessProblem({ ...draft, maxClicks: "0" })).toMatch(/click limit/)
+    expect(accessProblem({ ...draft, maxClicks: "1.5" })).toMatch(/whole/)
+    expect(accessProblem({ ...draft, fallbackUrl: "nope" })).toMatch(/fallback/)
+    expect(accessProblem({ ...draft, password: "1234567" })).toMatch(/8 char/)
+    expect(accessProblem({ ...draft, password: "12345678" })).toBeNull()
+  })
+})
+
+describe("undoing a change", () => {
+  const link = (patch: Partial<UrlRecord> = {}) =>
+    ({
+      active_from: null,
+      expires_at: null,
+      fallback_url: null,
+      max_clicks: null,
+      limited_clicks: 0,
+      has_password: false,
+      targets: [],
+      ...patch,
+    }) as unknown as UrlRecord
+  const undo = (
+    before: UrlRecord,
+    patch: Partial<ReturnType<typeof accessDraft>>
+  ) => undoChanges({ ...accessDraft(before), ...patch }, before)
+
+  it("puts back dates, fallback and limit", () => {
+    const until = later(60)
+    const before = link({ expires_at: until, max_clicks: 5, limited_clicks: 2 })
+    expect(
+      undo(before, {
+        availability: { from: null, until: null },
+        fallbackUrl: "https://example.com",
+        maxClicks: "9",
+      })
+    ).toEqual({
+      expires_at: until.toISOString(),
+      fallback_url: null,
+      max_clicks: 5,
+    })
+  })
+
+  it("puts back both dates of a link that was turned off", () => {
+    expect(undo(link({ active_from: now }), { off: true })).toEqual({
+      active_from: now.toISOString(),
+      expires_at: null,
+    })
+  })
+
+  it("removes a password that was just added", () => {
+    expect(undo(link(), { password: "long enough" })).toEqual({
+      password: null,
+    })
+  })
+
+  it("is not offered when the stored password is gone", () => {
+    const before = link({ has_password: true })
+    expect(undo(before, { password: "long enough" })).toBeNull()
+    expect(undo(before, { removePassword: true })).toBeNull()
+  })
+
+  it("is not offered when it would forget the clicks already used", () => {
+    const usedUp = link({ max_clicks: 1, limited_clicks: 1 })
+    expect(undo(usedUp, { maxClicks: "" })).toBeNull()
+    const unused = link({ max_clicks: 1 })
+    expect(undo(unused, { maxClicks: "" })).toEqual({ max_clicks: 1 })
   })
 })
 

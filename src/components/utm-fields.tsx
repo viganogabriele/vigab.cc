@@ -2,7 +2,6 @@
 
 import { useId } from "react"
 import { readUtm, UTM_FIELDS, writeUtm } from "@/lib/redirect-url"
-import { Disclosure } from "./ui/disclosure"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 
@@ -24,29 +23,27 @@ export function UtmFields({
 }) {
   const id = useId()
   const values = readUtm(url)
+  if (!values)
+    return (
+      <p className="text-xs text-muted-foreground">
+        Enter the destination first.
+      </p>
+    )
   return (
-    <Disclosure title="UTM parameters">
-      {values ? (
-        <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-          {UTM_FIELDS.map((field) => (
-            <div key={field} className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-${field}`} className="capitalize">
-                {field}
-              </Label>
-              <Input
-                id={`${id}-${field}`}
-                value={values[field]}
-                onChange={(e) => onChange(writeUtm(url, field, e.target.value))}
-                placeholder={PLACEHOLDERS[field]}
-              />
-            </div>
-          ))}
+    <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+      {UTM_FIELDS.map((field) => (
+        <div key={field} className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-${field}`} className="capitalize">
+            {field}
+          </Label>
+          <Input
+            id={`${id}-${field}`}
+            value={values[field]}
+            onChange={(e) => onChange(writeUtm(url, field, e.target.value))}
+            placeholder={PLACEHOLDERS[field]}
+          />
         </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Enter the destination URL first.
-        </p>
-      )}
-    </Disclosure>
+      ))}
+    </div>
   )
 }

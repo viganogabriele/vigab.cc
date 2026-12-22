@@ -1,8 +1,10 @@
+import { type Availability, availabilityProblem } from "./availability"
 import type { UrlRecord } from "./schemas"
 import {
   isSafeHttpUrl,
   type LinkSettingsInput,
   type LinkTarget,
+  MIN_PASSWORD_LENGTH,
 } from "./validations"
 
 /** One rule in the form. `countries` is what was typed, e.g. "IT, CH". */
@@ -13,12 +15,11 @@ export type TargetDraft = {
   url: string
 }
 
-/** Form state of the link settings. Dates are `datetime-local` values. */
+/** Form state of the link settings. */
 export type LinkSettingsDraft = {
-  activeFrom: string
-  expiresAt: string
-  /** Minutes to stay online, counted from saving. 0 turns the link off. */
-  onlineFor: number | null
+  availability: Availability
+  /** Turned off here: the server uses its own clock, so it is off at once. */
+  off: boolean
   fallbackUrl: string
   maxClicks: string
   password: string
@@ -37,9 +38,11 @@ export function toLocalInput(date: Date | null): string {
 
 export function accessDraft(link?: UrlRecord): LinkSettingsDraft {
   return {
-    activeFrom: toLocalInput(link?.active_from ?? null),
-    expiresAt: toLocalInput(link?.expires_at ?? null),
-    onlineFor: null,
+    availability: {
+      from: link?.active_from ?? null,
+      until: link?.expires_at ?? null,
+    },
+    off: false,
     fallbackUrl: link?.fallback_url ?? "",
     maxClicks: link?.max_clicks?.toString() ?? "",
     password: "",
@@ -85,18 +88,37 @@ const toTargets = (drafts: TargetDraft[]): LinkTarget[] =>
     url: url.trim(),
   }))
 
+const sameDate = (a: Date | null, b: Date | null) =>
+  a?.getTime() === b?.getTime()
+
+/** What keeps these settings from being saved, in words for whoever typed. */
+export function accessProblem(draft: LinkSettingsDraft): string | null {
+  const clicks = draft.maxClicks.trim()
+  if (!draft.off && availabilityProblem(draft.availability))
+    return availabilityProblem(draft.availability)
+  if (clicks && !(Number.isInteger(Number(clicks)) && Number(clicks) >= 1))
+    return "The click limit must be a whole number, at least 1."
+  if (draft.fallbackUrl.trim() && !isSafeHttpUrl(draft.fallbackUrl.trim()))
+    return "The fallback must be a full web address, like https://example.com."
+  if (draft.password && draft.password.length < MIN_PASSWORD_LENGTH)
+    return `The password needs at least ${MIN_PASSWORD_LENGTH} characters.`
+  return null
+}
+
 /** Only the settings that differ, so an unrelated save never rewrites them. */
 export function accessChanges(
   draft: LinkSettingsDraft,
   saved: LinkSettingsDraft = accessDraft()
 ): LinkSettingsInput {
-  const date = (value: string) => (value ? new Date(value).toISOString() : null)
   const changes: LinkSettingsInput = {}
-  if (draft.activeFrom !== saved.activeFrom)
-    changes.active_from = date(draft.activeFrom)
-  if (draft.onlineFor !== null) changes.expires_in_minutes = draft.onlineFor
-  else if (draft.expiresAt !== saved.expiresAt)
-    changes.expires_at = date(draft.expiresAt)
+  const { from, until } = draft.availability
+  if (draft.off) changes.expires_in_minutes = 0
+  else {
+    if (!sameDate(from, saved.availability.from))
+      changes.active_from = from?.toISOString() ?? null
+    if (!sameDate(until, saved.availability.until))
+      changes.expires_at = until?.toISOString() ?? null
+  }
   if (draft.fallbackUrl.trim() !== saved.fallbackUrl)
     changes.fallback_url = draft.fallbackUrl.trim() || null
   if (draft.maxClicks !== saved.maxClicks)
@@ -116,12 +138,31 @@ export function accessChanges(
   return changes
 }
 
-export function formatMinutes(minutes: number): string {
-  const [value, unit] =
-    minutes % 1440 === 0
-      ? [minutes / 1440, "day"]
-      : minutes % 60 === 0
-        ? [minutes / 60, "hour"]
-        : [minutes, "minute"]
-  return `${value} ${unit}${value === 1 ? "" : "s"}`
+/**
+ * What puts `link` back as it was before `draft` was saved, or `null` when that
+ * is not possible: a stored password is never sent here, and a click limit that
+ * comes back starts counting from 0, which would reopen a used-up link.
+ */
+export function undoChanges(
+  draft: LinkSettingsDraft,
+  link: UrlRecord
+): LinkSettingsInput | null {
+  const saved = accessDraft(link)
+  const lostPassword =
+    link.has_password && (draft.password !== "" || draft.removePassword)
+  const lostCount =
+    link.max_clicks !== null && link.limited_clicks > 0 && !draft.maxClicks
+  if (lostPassword || lostCount) return null
+  const changes = accessChanges(saved, {
+    ...draft,
+    password: "",
+    removePassword: false,
+  })
+  if (draft.password) changes.password = null
+  if (draft.off) {
+    // The server set the end, and may have cleared the start.
+    changes.active_from = link.active_from?.toISOString() ?? null
+    changes.expires_at = link.expires_at?.toISOString() ?? null
+  }
+  return changes
 }

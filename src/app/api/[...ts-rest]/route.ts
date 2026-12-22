@@ -96,6 +96,8 @@ const handler = createNextHandler(
         const urlRecord = await urlService.patchUrl(params.shortCode, body)
         if (!urlRecord) return { status: 404, body: { error: "URL not found" } }
         revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
+        // Cards of the bio disappear while their link is offline.
+        revalidateBio()
         return { status: 200, body: urlRecord }
       } catch (error) {
         return linkFailure(error)

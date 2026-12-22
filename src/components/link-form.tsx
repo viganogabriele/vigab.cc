@@ -5,8 +5,10 @@ import { useId, useState } from "react"
 import {
   accessChanges,
   accessDraft,
+  accessProblem,
   targetProblem,
 } from "@/lib/link-access-draft"
+import { readUtm, UTM_FIELDS } from "@/lib/redirect-url"
 import type { UrlRecord } from "@/lib/schemas"
 import {
   destinationSchema,
@@ -16,7 +18,7 @@ import {
 } from "@/lib/validations"
 import { useDomain } from "./domain-provider"
 import { IconButton } from "./icon-button"
-import { LinkAccessFields } from "./link-access-fields"
+import { LinkAccessFields, useAccessSummary } from "./link-access-fields"
 import { LinkPreviewFields, LinkTargetFields } from "./link-sharing-fields"
 import { TagChip } from "./tag-chip"
 import { Button } from "./ui/button"
@@ -103,6 +105,7 @@ export function LinkForm({
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const accessSummary = useAccessSummary(access, initial)
 
   const changeAccess = (draft: typeof access) => {
     setAccess(draft)
@@ -115,6 +118,14 @@ export function LinkForm({
     "aria-invalid": errors[field] ? true : undefined,
     "aria-describedby": errors[field] ? `${id}-${field}-error` : undefined,
   })
+
+  /** Shows a field that was refused, also inside a closed section. */
+  const reveal = (field: Field) => {
+    const input = document.getElementById(`${id}-${field}`)
+    const section = input?.closest("details")
+    if (section) section.open = true
+    input?.focus()
+  }
 
   const typed = url.trim()
   // "example.com/page" is a natural thing to paste; make it a real URL.
@@ -202,7 +213,12 @@ export function LinkForm({
     setError("shortCode", codeError)
     const alias = commitAlias()
     const tag = commitTag()
-    if (urlError || codeError || !alias.aliases || !tag.tags) return
+    if (urlError) return reveal("url")
+    if (codeError) return reveal("shortCode")
+    if (!alias.aliases) return reveal("alias")
+    if (!tag.tags) return reveal("tag")
+    const accessError = accessProblem(access)
+    if (accessError) return setFormError(accessError)
 
     setSubmitting(true)
     try {
@@ -228,79 +244,20 @@ export function LinkForm({
     add()
   }
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      onChange={() => setFormError(null)}
-      noValidate
-      className="flex flex-col gap-5"
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-url`}>Destination</Label>
-        <Input
-          {...fieldProps("url")}
-          type="text"
-          inputMode="url"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value)
-            setError("url")
-          }}
-          placeholder="https://example.com/page"
-        />
-        <FieldError id={`${id}-url-error`} error={errors.url} />
-        <UtmFields
-          url={destination}
-          onChange={(value) => {
-            setUrl(value)
-            setError("url")
-          }}
-        />
-      </div>
+  const utm = readUtm(destination)
+  const campaign =
+    utm &&
+    UTM_FIELDS.map((field) => utm[field])
+      .filter(Boolean)
+      .join(", ")
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-shortCode`}>
-          {initial ? "Primary link" : "Short link"}
-        </Label>
-        <div className="flex">
-          <CodeInput
-            {...fieldProps("shortCode")}
-            value={shortCode}
-            onChange={(e) => {
-              setShortCode(e.target.value)
-              setError("shortCode")
-            }}
-            placeholder={initial ? undefined : "random"}
-          />
-        </div>
-        <FieldError id={`${id}-shortCode-error`} error={errors.shortCode} />
-        {!initial && (
-          <p className="text-xs text-muted-foreground">
-            Leave empty to get a random code.
-          </p>
-        )}
-        {renamed && (
-          <div className="flex items-center gap-2 text-sm">
-            <Switch
-              id={`${id}-keep`}
-              checked={keepOldCode}
-              onCheckedChange={setKeepOldCode}
-            />
-            <Label htmlFor={`${id}-keep`} className="font-normal">
-              <span>
-                Keep <span className="font-mono">/{initial.short_code}</span>{" "}
-                working as an alias
-              </span>
-            </Label>
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-alias`}>Aliases</Label>
+  const more = (
+    <>
+      <Disclosure
+        title="Aliases"
+        summary={finalAliases.map((item) => `/${item}`).join(", ") || "None"}
+        className="flex flex-col gap-1.5"
+      >
         <p className="text-xs text-muted-foreground">
           Extra short links that open the same destination.
         </p>
@@ -350,6 +307,7 @@ export function LinkForm({
               setError("alias")
             }}
             onKeyDown={addOnEnter(commitAlias)}
+            aria-label="New alias"
             placeholder="another-name"
           />
           <Button type="button" variant="outline" onClick={commitAlias}>
@@ -358,45 +316,103 @@ export function LinkForm({
           </Button>
         </div>
         <FieldError id={`${id}-alias-error`} error={errors.alias} />
+      </Disclosure>
+      <Disclosure title="Campaign (UTM)" summary={campaign || "None"}>
+        <UtmFields
+          url={destination}
+          onChange={(value) => {
+            setUrl(value)
+            setError("url")
+          }}
+        />
+      </Disclosure>
+      <Disclosure
+        title="By country and device"
+        summary={
+          access.targets.length === 0
+            ? "Same for everyone"
+            : access.targets.length === 1
+              ? "1 rule"
+              : `${access.targets.length} rules`
+        }
+      >
+        <LinkTargetFields draft={access} onChange={changeAccess} />
+      </Disclosure>
+      <Disclosure
+        title="Social preview"
+        summary={
+          access.ogTitle ||
+          (access.ogDescription || access.ogImage
+            ? "Custom"
+            : "From the destination")
+        }
+      >
+        <LinkPreviewFields draft={access} onChange={changeAccess} />
+      </Disclosure>
+    </>
+  )
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      onChange={() => setFormError(null)}
+      noValidate
+      className="flex flex-col gap-4"
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${id}-url`}>Destination</Label>
+        <Input
+          {...fieldProps("url")}
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setError("url")
+          }}
+          placeholder="https://example.com/page"
+        />
+        <FieldError id={`${id}-url-error`} error={errors.url} />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-tag`}>Tags</Label>
-        <p className="text-xs text-muted-foreground">
-          Labels to organise and filter this list. Visitors never see them.
-        </p>
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
-              <TagChip
-                key={tag}
-                tag={tag}
-                onRemove={() => setTags(tags.filter((item) => item !== tag))}
-              />
-            ))}
+        <Label htmlFor={`${id}-shortCode`}>
+          {initial ? "Primary link" : "Short link"}
+        </Label>
+        <div className="flex">
+          <CodeInput
+            {...fieldProps("shortCode")}
+            value={shortCode}
+            onChange={(e) => {
+              setShortCode(e.target.value)
+              setError("shortCode")
+            }}
+            placeholder={initial ? undefined : "random, or a name"}
+          />
+        </div>
+        <FieldError id={`${id}-shortCode-error`} error={errors.shortCode} />
+        {renamed && (
+          <div className="flex items-center gap-2 text-sm">
+            <Switch
+              id={`${id}-keep`}
+              checked={keepOldCode}
+              onCheckedChange={setKeepOldCode}
+            />
+            <Label htmlFor={`${id}-keep`} className="font-normal">
+              <span>
+                Keep <span className="font-mono">/{initial.short_code}</span>{" "}
+                working as an alias
+              </span>
+            </Label>
           </div>
         )}
-        <div className="flex gap-2">
-          <Input
-            {...fieldProps("tag")}
-            value={tagDraft}
-            onChange={(e) => {
-              setTagDraft(e.target.value)
-              setError("tag")
-            }}
-            onKeyDown={addOnEnter(commitTag)}
-            placeholder="work"
-          />
-          <Button type="button" variant="outline" onClick={commitTag}>
-            <Plus />
-            Add
-          </Button>
-        </div>
-        <FieldError id={`${id}-tag-error`} error={errors.tag} />
       </div>
 
-      <div className="space-y-1 border-y py-2">
-        <Disclosure title="Expiry, click limit and password">
+      <div className="border-y py-1">
+        <Disclosure title="Availability" summary={accessSummary}>
           <LinkAccessFields
             draft={access}
             link={initial}
@@ -404,14 +420,55 @@ export function LinkForm({
           />
         </Disclosure>
         <Disclosure
-          title="Destinations by country and device"
-          open={savedAccess.targets.length > 0}
+          title="Tags"
+          summary={tags.join(", ") || "None"}
+          className="flex flex-col gap-1.5"
         >
-          <LinkTargetFields draft={access} onChange={changeAccess} />
+          <p className="text-xs text-muted-foreground">
+            Labels to organise and filter this list. Visitors never see them.
+          </p>
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((tag) => (
+                <TagChip
+                  key={tag}
+                  tag={tag}
+                  onRemove={() => setTags(tags.filter((item) => item !== tag))}
+                />
+              ))}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Input
+              {...fieldProps("tag")}
+              value={tagDraft}
+              onChange={(e) => {
+                setTagDraft(e.target.value)
+                setError("tag")
+              }}
+              onKeyDown={addOnEnter(commitTag)}
+              aria-label="New tag"
+              placeholder="work"
+            />
+            <Button type="button" variant="outline" onClick={commitTag}>
+              <Plus />
+              Add
+            </Button>
+          </div>
+          <FieldError id={`${id}-tag-error`} error={errors.tag} />
         </Disclosure>
-        <Disclosure title="Social preview">
-          <LinkPreviewFields draft={access} onChange={changeAccess} />
-        </Disclosure>
+        {/* A saved link shows all it has; a new one starts with little. */}
+        {initial ? (
+          more
+        ) : (
+          <Disclosure
+            title="More options"
+            summary="Aliases, campaign, rules, preview"
+            className="ml-2 border-l pt-0 pl-4"
+          >
+            {more}
+          </Disclosure>
+        )}
       </div>
 
       {removed.length > 0 && (

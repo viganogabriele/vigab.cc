@@ -71,6 +71,9 @@ export const destinationSchema = z
 
 const timestamp = z.union([z.date(), z.string().datetime({ offset: true })])
 
+/** For new passwords; older, shorter ones keep working. */
+export const MIN_PASSWORD_LENGTH = 8
+
 /**
  * When and how a link can be opened. On updates, omitted fields stay as they
  * are and `null` removes the setting.
@@ -90,7 +93,7 @@ export const linkAccessSchema = z.object({
   max_clicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
   password: z
     .string()
-    .min(8, "Use at least 8 characters")
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
     .max(128)
     .nullable()
     .optional(),
@@ -279,6 +282,11 @@ export const BIO_THEMES = [
   "headline",
   "pearl",
   "ambient",
+  "polinetwork",
+  "bento",
+  "liquid-glass",
+  "spatial",
+  "ticket",
 ] as const
 export const BIO_BENTO_SIZES = ["1x1", "2x1", "1x2", "2x2", "4x1"] as const
 
@@ -294,12 +302,28 @@ export const bioStyleSchema = z.object({
       "mesh",
       "photo",
       "horizon",
+      "orbs",
+      "spheres",
+      "ring",
       "dots",
       "grid",
     ])
     .default("auto"),
   cards: z
-    .enum(["auto", "solid", "flat", "outline", "glass", "pop", "fill", "neon"])
+    .enum([
+      "auto",
+      "solid",
+      "tile",
+      "flat",
+      "outline",
+      "glass",
+      "liquid",
+      "slab",
+      "ticket",
+      "pop",
+      "fill",
+      "neon",
+    ])
     .default("auto"),
   corners: z.enum(["auto", "sharp", "soft", "round", "extra"]).default("auto"),
   font: z
@@ -314,9 +338,12 @@ export const bioStyleSchema = z.object({
       "wide",
       "condensed",
       "elegant",
+      "network",
     ])
     .default("auto"),
   header: z.enum(["auto", "classic", "hero", "poster"]).default("auto"),
+  /** "tilt" lets cards lean towards the pointer. */
+  depth: z.enum(["auto", "flat", "tilt"]).default("auto"),
   avatar_shape: z.enum(["squircle", "circle", "square"]).default("squircle"),
   socials: z.enum(["labels", "icons"]).default("labels"),
   profile: z.enum(["side", "top"]).default("side"),
