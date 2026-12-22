@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 
 export function LoginPage({ error }: { error?: string }) {
   return (
-    <AuthCard description="Sign in with Pocket ID to manage your short URLs">
+    <AuthCard description="Sign in to manage your short links">
       <div className="flex flex-col gap-3">
         {error && (
           <p

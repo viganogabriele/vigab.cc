@@ -105,7 +105,7 @@ docker run --env-file .env -p 127.0.0.1:6111:6111 \
   ghcr.io/viganogabriele/vigab.cc:latest
 ```
 
-To build it yourself, run `pnpm docker:build` and use the image `tmsu-cc`. Inside
+To build it yourself, run `pnpm docker:build` and use the image `vigab-cc`. Inside
 a container `localhost` is the container itself, so `DB_URL` needs the host name
 of the database.
 
