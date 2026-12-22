@@ -50,7 +50,7 @@ export function Location({
       ctx.fill()
       const tilt = lat * rad
       function dot(x: number, y: number, pin = false) {
-        if (!ctx) return
+        if (!ctx || !node) return
         const a = (x - lon + angle) * rad,
           b = y * rad,
           z = Math.cos(a) * Math.cos(b)
