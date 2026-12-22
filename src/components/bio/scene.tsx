@@ -47,7 +47,10 @@ export function Scene({ background }: { background: BioStyle["background"] }) {
             style={
               {
                 "--step": step,
-                "--level": (((step * 7) % 11) + 4) / 15,
+                "--level":
+                  background === "equalizer"
+                    ? (((step * 7) % 11) + 4) / 15
+                    : undefined,
               } as CSSProperties
             }
           />
@@ -70,27 +73,18 @@ export function Scene({ background }: { background: BioStyle["background"] }) {
         ) : background === "cubes" ? (
           [0, 1, 2].map((cube) => (
             <span className={styles.cube} key={cube}>
-              {[
-                "rotateY(0deg)",
-                "rotateY(90deg)",
-                "rotateY(180deg)",
-                "rotateY(270deg)",
-                "rotateX(90deg)",
-                "rotateX(-90deg)",
-              ].map((face) => (
-                <i
-                  key={face}
-                  style={{
-                    transform: `${face} translateZ(calc(var(--edge) / 2))`,
-                  }}
-                />
-              ))}
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
             </span>
           ))
         ) : (
           <>
-            <i className={styles.record} />
-            <i className={styles.record} />
+            <i className={styles.backdropRecord} />
+            <i className={styles.backdropRecord} />
           </>
         )}
       </span>

@@ -363,7 +363,7 @@ it("gives the icons of clear cards a gradient of their own page", () => {
 
 it.each([
   ["prism", "cubes", styles.cube],
-  ["vinyl", "records", styles.record],
+  ["vinyl", "records", styles.backdropRecord],
   ["helix", "coil", styles.coil],
   ["tide", "waves", styles.waves],
   ["eclipse", "corona", styles.corona],
@@ -384,5 +384,9 @@ it.each([
     expect(html).toContain(`data-background="${background}"`)
     expect(html).toContain('data-motion="false"')
     expect(html).toContain(`class="${scene}"`)
+    if (background === "records") {
+      expect(html.split(`class="${scene}"`)).toHaveLength(3)
+      expect(html).not.toContain(`class="${styles.record}"`)
+    }
   }
 )
