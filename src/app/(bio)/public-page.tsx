@@ -66,6 +66,8 @@ export async function PublicBioPage({
   }
 
   const blocks = selectVisibleBlocks(data.blocks, new Date())
+  // Another page is named after its subject, not after its owner.
+  const main = slug ? (await loadPage(null, searchParams))?.page : null
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
@@ -75,7 +77,9 @@ export async function PublicBioPage({
         type="application/ld+json"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON with "<" escaped
         dangerouslySetInnerHTML={{
-          __html: jsonLdScript(personJsonLd(data.page, blocks, env.DOMAIN)),
+          __html: jsonLdScript(
+            personJsonLd(data.page, blocks, env.DOMAIN, main)
+          ),
         }}
       />
       <BioPageView page={data.page} blocks={blocks} live={await live.data} />
