@@ -11,7 +11,7 @@ import { CoverError, fetchCover } from "./link-cover"
 import type { BioBlock } from "./schemas"
 import { revalidateUrlCodes } from "./url-cache"
 
-function mapBioError<S extends 400 | 404 | 409>(
+function mapBioError<S extends 400 | 403 | 404 | 409>(
   error: unknown,
   allowedStatuses: readonly S[]
 ): { status: S; body: { error: string } } {
@@ -51,19 +51,6 @@ export function serializeBioBlock(
 }
 
 export function createBioHandlers(service: BioService = bioService) {
-  /**
-   * Whether this change starts to publish clicks. A block that does already
-   * can still be saved by someone who cannot see them.
-   */
-  async function publishesClicks(
-    blocks: { id: number | null; look?: { publish_clicks?: boolean } | null }[]
-  ) {
-    const wanted = blocks.filter(({ look }) => look?.publish_clicks)
-    if (!wanted.length) return false
-    const already = await service.listClickPublishers()
-    return wanted.some(({ id }) => id === null || !already.has(id))
-  }
-
   return tsr.router(contract.bio, {
     stats: async () => {
       const auth = await authorizeApi(canReadBio)
@@ -213,15 +200,14 @@ export function createBioHandlers(service: BioService = bioService) {
       const allowUrlDetails = canReadUrls(auth.caller.roles)
       if (
         !allowUrlDetails &&
-        (body.blocks.some((block) => block.fields.url_id != null) ||
-          (await publishesClicks(
-            body.blocks.map(({ id, fields }) => ({ id, look: fields.look }))
-          )))
+        body.blocks.some((block) => block.fields.url_id != null)
       ) {
         return FORBIDDEN_RESPONSE
       }
       try {
-        const root = await service.saveDocument(body, query.page)
+        const root = await service.saveDocument(body, query.page, {
+          publishClicks: allowUrlDetails,
+        })
         revalidateBio()
         return {
           status: 200,
@@ -233,7 +219,7 @@ export function createBioHandlers(service: BioService = bioService) {
           },
         }
       } catch (error) {
-        return mapBioError(error, [400, 404, 409])
+        return mapBioError(error, [400, 403, 404, 409])
       }
     },
 
@@ -267,40 +253,39 @@ export function createBioHandlers(service: BioService = bioService) {
     createBlock: async ({ body, query }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (
-        (body.url_id != null || body.look?.publish_clicks) &&
-        !canReadUrls(auth.caller.roles)
-      ) {
+      const publishClicks = canReadUrls(auth.caller.roles)
+      if (body.url_id != null && !publishClicks) {
         return FORBIDDEN_RESPONSE
       }
       try {
-        const block = await service.createBlock(body, query.page)
+        const block = await service.createBlock(body, query.page, {
+          publishClicks,
+        })
         revalidateBio()
         return { status: 201, body: block }
       } catch (error) {
-        return mapBioError(error, [400, 404])
+        return mapBioError(error, [400, 403, 404])
       }
     },
 
     updateBlock: async ({ params, body }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (
-        !canReadUrls(auth.caller.roles) &&
-        (body.url_id != null ||
-          (await publishesClicks([{ id: params.id, look: body.look }])))
-      ) {
+      const allowUrlDetails = canReadUrls(auth.caller.roles)
+      if (body.url_id != null && !allowUrlDetails) {
         return FORBIDDEN_RESPONSE
       }
       try {
-        const block = await service.updateBlock(params.id, body)
+        const block = await service.updateBlock(params.id, body, {
+          publishClicks: allowUrlDetails,
+        })
         revalidateBio()
         return {
           status: 200,
-          body: serializeBioBlock(block, canReadUrls(auth.caller.roles)),
+          body: serializeBioBlock(block, allowUrlDetails),
         }
       } catch (error) {
-        return mapBioError(error, [400, 404])
+        return mapBioError(error, [400, 403, 404])
       }
     },
 

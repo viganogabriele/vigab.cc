@@ -38,7 +38,7 @@ import {
 
 export class BioError extends Error {
   constructor(
-    public readonly status: 400 | 404 | 409,
+    public readonly status: 400 | 403 | 404 | 409,
     message: string
   ) {
     super(message)
@@ -186,12 +186,33 @@ async function upsertPage(
 function images({ image_url, look }: BioBlockPatch) {
   return [image_url, look?.second, look?.third, look?.phone_image]
 }
+
+/** What the person who saves is allowed to do. */
+type Rights = { publishClicks: boolean }
+const allRights: Rights = { publishClicks: true }
+
+/**
+ * Showing the clicks of all links to everyone needs the right to see them. A
+ * block that does already can still be saved without it, so `row` must be the
+ * block as the locked page has it: someone may have just turned it off.
+ */
+function checkPublishing(
+  { look }: BioBlockPatch,
+  { publishClicks }: Rights,
+  row?: BlockRow
+) {
+  if (look?.publish_clicks && !publishClicks && !row?.look?.publish_clicks)
+    throw new BioError(403, "Insufficient permissions for this operation")
+}
+
 async function insertBlock(
   db: Db,
   pageId: number,
   input: BioBlockInput,
-  position: number
+  position: number,
+  rights: Rights
 ) {
+  checkPublishing(input, rights)
   const c = columns({
     ...bioBlockSchema.parse(input),
     page_id: pageId,
@@ -204,16 +225,23 @@ async function insertBlock(
   return BioBlockRecord.parse(rows[0])
 }
 
-type BlockRow = { id: number; page_id: number; position: number }
+type BlockRow = {
+  id: number
+  page_id: number
+  position: number
+  look: { publish_clicks?: boolean } | null
+}
 
 /** `row` is the block as the locked page has it now, if it has it. */
 async function patchBlock(
   db: Db,
   row: BlockRow | undefined,
   patch: BioBlockPatch,
+  rights: Rights,
   position?: number
 ) {
   if (!row) throw new BioError(404, "Bio block not found")
+  checkPublishing(patch, rights, row)
   const current = storedBioBlockPatchSchema.parse(row)
   const c = columns({
     ...storedBioBlockSchema.parse({
@@ -392,7 +420,7 @@ export class BioService {
     })
   }
 
-  createBlock(input: BioBlockInput, slug?: Slug) {
+  createBlock(input: BioBlockInput, slug?: Slug, rights = allRights) {
     return this.mutate({ slug }, async (client, pageId) => {
       const { rows } = await client.query(
         "SELECT COALESCE(MAX(position),-1)+1 AS next, COUNT(*)::int AS total FROM bio_blocks WHERE page_id=$1",
@@ -401,23 +429,27 @@ export class BioService {
       if (rows[0].total >= BIO_MAX_BLOCKS)
         throw new BioError(400, BIO_TOO_MANY_BLOCKS)
       await keepAssets(client, images(input))
-      return insertBlock(client, pageId, input, rows[0].next)
+      return insertBlock(client, pageId, input, rows[0].next, rights)
     })
   }
 
-  updateBlock(id: number, patch: BioBlockPatch) {
+  updateBlock(id: number, patch: BioBlockPatch, rights = allRights) {
     return this.mutate({ blockId: id }, async (client, pageId) => {
       await keepAssets(client, images(patch))
       const { rows } = await client.query<BlockRow>(
         "SELECT * FROM bio_blocks WHERE page_id=$1 AND id=$2",
         [pageId, bioIdSchema.parse(id)]
       )
-      return patchBlock(client, rows[0], patch)
+      return patchBlock(client, rows[0], patch, rights)
     })
   }
 
   /** Replace the page and its whole block list, or change nothing at all. */
-  saveDocument(input: BioDocumentPutInput, slug?: Slug): Promise<RootBioPage> {
+  saveDocument(
+    input: BioDocumentPutInput,
+    slug?: Slug,
+    rights = allRights
+  ): Promise<RootBioPage> {
     return this.transaction(async (client) => {
       const { rows } = await client.query(
         `SELECT id, updated_at FROM bio_pages WHERE ${BY_SLUG} $1 FOR UPDATE`,
@@ -446,13 +478,14 @@ export class BioService {
       )
       const byId = new Map(stored.rows.map((row) => [row.id, row]))
       for (const [position, { id, fields }] of input.blocks.entries()) {
-        if (id) await patchBlock(client, byId.get(id), fields, position)
+        if (id) await patchBlock(client, byId.get(id), fields, rights, position)
         else
           await insertBlock(
             client,
             page.id,
             bioBlockSchema.parse(fields),
-            position
+            position,
+            rights
           )
       }
       const root = await readPage(client, slug, false)
@@ -508,14 +541,6 @@ export class BioService {
         if (!result.rowCount) throw new BioError(404, "Bio block not found")
       }
     )
-  }
-
-  /** Blocks that already show the clicks of all links to everyone. */
-  async listClickPublishers(): Promise<Set<number>> {
-    const { rows } = await this.pool.query<{ id: number }>(
-      "SELECT id FROM bio_blocks WHERE look->>'publish_clicks' = 'true'"
-    )
-    return new Set(rows.map(({ id }) => id))
   }
 
   reorderBlocks(input: { ids: number[] }, slug?: Slug) {

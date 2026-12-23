@@ -308,6 +308,46 @@ describe("bio API permission matrix", () => {
     ).toBe(403)
   })
 
+  it("checks the right to publish clicks on the locked page", async () => {
+    await bioService.upsertBioPage(FULL_PAGE)
+    const look = { publish_clicks: true }
+    const { id } = await bioService.createBlock({
+      block_type: "stats",
+      content: "Total=clicks\nTwo=2",
+      look,
+    })
+    // Someone turns it off just before the save of a bio editor gets the lock.
+    const save = bioService.updateBlock.bind(bioService)
+    const spy = vi
+      .spyOn(bioService, "updateBlock")
+      .mockImplementationOnce(async (...args) => {
+        await save(id, { look: null })
+        return save(...args)
+      })
+    setCaller(["bio"])
+    const response = await callApi("PATCH", `/bio/blocks/${id}`, { look })
+    spy.mockRestore()
+    expect(response.status).toBe(403)
+    const root = await bioService.getBioPage(null, false)
+    expect(root?.blocks[0].look?.publish_clicks).toBeFalsy()
+  })
+
+  it("keeps the commands of a terminal in its translation", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const create = async (content: string) =>
+      (
+        await callApi("POST", "/bio/blocks", {
+          block_type: "terminal",
+          content: "projects=Hello",
+          translation: { content },
+        })
+      ).status
+    expect(await create("projects=Ciao")).toBe(201)
+    expect(await create("")).toBe(201)
+    expect(await create("Progetti=Ciao")).toBe(400)
+  })
+
   it("moves the date of a block only when the block changes", async () => {
     setCaller(["admin"])
     await bioService.upsertBioPage(FULL_PAGE)
