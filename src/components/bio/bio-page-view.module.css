@@ -1196,9 +1196,10 @@
   }
 }
 
-/* Thumbnails: dozens are on screen together. */
-.page[data-cards][data-still="true"],
-.page[data-still="true"] .card[data-cards] {
+/* Thumbnails, where dozens are on screen together, and slow devices
+   (`pace.ts`): nothing is blurred, so the cards are less transparent. */
+.page[data-cards]:is([data-still="true"], [data-pace]),
+.page:is([data-still="true"], [data-pace]) .card[data-cards] {
   --glass: 66%;
 
   :is(.card, .socialLink, .socials) {
@@ -1828,6 +1829,18 @@
   .page[data-background="aurora"][data-motion="true"]::before {
     animation: drift 26s ease-in-out infinite alternate;
   }
+}
+
+/* On a slow device the background stops where it is, without a jump. */
+.page[data-pace]::before,
+.page[data-pace] .backdrop,
+.page[data-pace] .backdrop *,
+.page[data-pace] .backdrop::before,
+.page[data-pace] .backdrop::after,
+.page[data-pace] .backdrop *::before,
+.page[data-pace] .backdrop *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: every background sets its own animation, which would start it again */
+  animation-play-state: paused !important;
 }
 
 @keyframes drift {
