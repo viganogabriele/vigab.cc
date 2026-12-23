@@ -35,7 +35,12 @@ import {
   SectionTabs,
 } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
-import { type Block, blockProblem, normalizeDestination } from "./model"
+import {
+  type Block,
+  blockProblem,
+  normalizeDestination,
+  withLook,
+} from "./model"
 import { widgetFields } from "./widget-fields"
 
 export const blockNames: Record<Block["block_type"], string> = {
@@ -277,6 +282,16 @@ export function BlockPanel({
                   value={block.image_url}
                   maxSize={1600}
                   onChange={(image_url) => update({ image_url })}
+                />
+                <ImageField
+                  label="Another image on phones (optional)"
+                  maxSize={1600}
+                  value={block.look?.phone_image ?? null}
+                  onChange={(url) =>
+                    update({
+                      look: withLook(block, { phone_image: url ?? undefined }),
+                    })
+                  }
                 />
                 <Field
                   label="Image description"

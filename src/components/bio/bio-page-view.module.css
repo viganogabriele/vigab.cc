@@ -963,7 +963,7 @@
   .socials {
     gap: 14px 10px;
   }
-  .socialLink .icon {
+  .socialLink:not([data-icon-only="true"]) .icon {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.3),
       0 3px 0 color-mix(in srgb, currentColor 34%, transparent);
@@ -5637,5 +5637,56 @@ button.socialLink {
 @media (prefers-reduced-motion: no-preference) {
   .page[data-motion="true"] [data-tower] {
     animation: riseTower 800ms ease-out both;
+  }
+}
+
+/* Keeps the stars from crossing the words. */
+.page[data-background="stars"] .bio {
+  position: relative;
+  isolation: isolate;
+}
+.page[data-background="stars"] .bio::before {
+  content: "";
+  position: absolute;
+  inset: -0.6em -1.6em;
+  background: var(--bio-background);
+  opacity: 0.7;
+  /* Fades on every side, so no edge shows on a colored sky. */
+  mask:
+    linear-gradient(
+      transparent,
+      black 0.8em,
+      black calc(100% - 0.8em),
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      transparent,
+      black 1.6em,
+      black calc(100% - 1.6em),
+      transparent
+    );
+  mask-composite: intersect;
+  z-index: -1;
+}
+.object[data-shape="document"] .solid {
+  --w: min(55cqw, 55cqh);
+  --h: calc(var(--w) * 1.414);
+  --round: 2px;
+  --thick: 2px;
+  --bezel: 3px;
+  --pitch: 12deg;
+  --yaw: -18deg;
+  --case: white;
+}
+.object[data-shape="document"] .face img {
+  object-fit: contain;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .object[data-shape="document"] .face {
+    transition: transform 0.35s ease;
+  }
+  .page[data-motion="true"] .card:hover .object[data-shape="document"] .face {
+    transform: translate3d(0, -6%, 24px) rotateY(12deg);
   }
 }

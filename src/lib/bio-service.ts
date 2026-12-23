@@ -183,6 +183,9 @@ async function upsertPage(
   return BioPageRecord.parse(rows[0])
 }
 
+function images({ image_url, look }: BioBlockPatch) {
+  return [image_url, look?.second, look?.third, look?.phone_image]
+}
 async function insertBlock(
   db: Db,
   pageId: number,
@@ -387,14 +390,14 @@ export class BioService {
       )
       if (rows[0].total >= BIO_MAX_BLOCKS)
         throw new BioError(400, BIO_TOO_MANY_BLOCKS)
-      await keepAssets(client, [input.image_url])
+      await keepAssets(client, images(input))
       return insertBlock(client, pageId, input, rows[0].next)
     })
   }
 
   updateBlock(id: number, patch: BioBlockPatch) {
     return this.mutate({ blockId: id }, async (client, pageId) => {
-      await keepAssets(client, [patch.image_url])
+      await keepAssets(client, images(patch))
       const { rows } = await client.query<BlockRow>(
         "SELECT * FROM bio_blocks WHERE page_id=$1 AND id=$2",
         [pageId, bioIdSchema.parse(id)]
@@ -417,7 +420,7 @@ export class BioService {
 
       await keepAssets(client, [
         input.page.avatar_url,
-        ...input.blocks.map(({ fields }) => fields.image_url),
+        ...input.blocks.flatMap(({ fields }) => images(fields)),
       ])
       const page = await upsertPage(client, input.page, slug, !rows.length)
       const keep = input.blocks.flatMap(({ id }) => (id ? [id] : []))
