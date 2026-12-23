@@ -97,14 +97,14 @@ it("records analytics for the route actually credited, or none if it vanished", 
   expect(revalidate).toHaveBeenCalledExactlyOnceWith(["deleted"])
 })
 it("does not count HEAD, invalid codes, misses or unsafe destinations", async () => {
-  expect((await redirect("wp-login.php")).status).toBe(307)
+  expect((await redirect("wp-login.php")).status).toBe(404)
   expect(lookup).not.toHaveBeenCalled()
   lookup
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ originalUrl: "ftp://example.org" })
     .mockResolvedValueOnce({ originalUrl: "https://example.org" })
-  expect((await redirect("unknown")).status).toBe(307)
-  expect((await redirect("unsafe")).status).toBe(307)
+  expect((await redirect("unknown")).status).toBe(404)
+  expect((await redirect("unsafe")).status).toBe(404)
   expect((await redirect("valid", "HEAD", "?src=bio")).status).toBe(307)
   expect(after).not.toHaveBeenCalled()
 })
@@ -177,22 +177,36 @@ it("counts a bio redirect once on the URL and alias and once per analytics scope
   ).toBe(2)
 })
 
-it("sends missing short URLs to the styled 404 page and leaves HEAD bodyless", async () => {
+it("answers missing short URLs with the 404 page at the same address, and HEAD without a body", async () => {
   lookup.mockResolvedValue(null)
   const response = await redirect("unknown")
-  expect(response.status).toBe(307)
-  expect(response.headers.get("location")).toBe("/404")
+  expect(response.status).toBe(404)
+  expect(response.headers.get("location")).toBeNull()
+  expect(await response.text()).toContain("This address leads nowhere")
   const head = await redirect("unknown", "HEAD")
   expect(head.status).toBe(404)
   expect(await head.text()).toBe("")
   expect(after).not.toHaveBeenCalled()
 })
 
+it("writes the 404 page in the language of the visitor", async () => {
+  lookup.mockResolvedValue(null)
+  const response = await GET(
+    new Request("https://vigab.cc/unknown", {
+      headers: { "accept-language": "it-IT,it;q=0.9,en;q=0.8" },
+    }),
+    { params: Promise.resolve({ shortCode: "unknown" }) }
+  )
+  const html = await response.text()
+  expect(html).toContain('<html lang="it">')
+  expect(html).toContain("Questo indirizzo non porta da nessuna parte")
+})
+
 it("opens a bio page at its own code, after short links", async () => {
   lookup.mockResolvedValue(null)
   const response = await redirect("cv", "GET", "?lang=en")
   expect(response.headers.get("location")).toBe("/p/cv?lang=en")
-  expect((await redirect("CV")).headers.get("location")).toBe("/404")
+  expect((await redirect("CV")).status).toBe(404)
 
   lookup.mockResolvedValue({
     urlId: 1,
@@ -319,7 +333,7 @@ describe("restricted links", () => {
 
   it("answers 404 without a fallback and never counts a click", async () => {
     target({ expiresAt: "2020-01-01T00:00:00Z" })
-    expect((await call("GET")).headers.get("location")).toBe("/404")
+    expect((await call("GET")).status).toBe(404)
     expect((await call("HEAD")).status).toBe(404)
     expect(after).not.toHaveBeenCalled()
   })
@@ -330,7 +344,7 @@ describe("restricted links", () => {
     expect((await call("GET")).headers.get("location")).toBe(
       "https://example.org/secret"
     )
-    expect((await call("GET")).headers.get("location")).toBe("/404")
+    expect((await call("GET")).status).toBe(404)
     expect(after).toHaveBeenCalledTimes(1)
   })
 
