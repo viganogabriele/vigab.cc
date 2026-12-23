@@ -8,13 +8,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Toggle } from "@/components/ui/toggle"
 import type { BioPagePutInput } from "@/lib/bio-contract"
 import { sameLanguage } from "@/lib/bio-language"
 import { QR_DOTS } from "@/lib/qr-config"
-import { type BioStyle, bioPageTranslationSchema } from "@/lib/validations"
+import {
+  BIO_SHARE_APPS,
+  type BioStyle,
+  bioPageTranslationSchema,
+} from "@/lib/validations"
 import { resolveBioLook } from "../bio-presentation"
 import { accentOf, pageQrStyle } from "../page-qr"
-import { Choice, Field, More, SwitchField } from "./fields"
+import { SHARE_APPS } from "../share-apps"
+import { BlockGlyph, Choice, Field, More, SwitchField } from "./fields"
 
 const emptyVcard = { email: "", phone: "", organization: "", title: "" }
 const vcardFields = [
@@ -82,6 +88,34 @@ export function Extras({
           checked={style.share_photo}
           onChange={(share_photo) => setStyle({ share_photo })}
         />
+        <fieldset className="min-w-0 space-y-1.5">
+          <legend className="text-sm text-muted-foreground">
+            Apps under the QR code
+          </legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {BIO_SHARE_APPS.map((app) => (
+              <Toggle
+                key={app}
+                variant="outline"
+                className="min-w-0 justify-start"
+                pressed={style.share_apps.includes(app)}
+                onPressedChange={(on) =>
+                  setStyle({
+                    share_apps: on
+                      ? [...style.share_apps, app]
+                      : style.share_apps.filter((other) => other !== app),
+                  })
+                }
+              >
+                <BlockGlyph name={SHARE_APPS[app].icon} />
+                {SHARE_APPS[app].name}
+              </Toggle>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            They appear in the order you turn them on.
+          </p>
+        </fieldset>
         <Choice
           label="QR code"
           columns={3}
