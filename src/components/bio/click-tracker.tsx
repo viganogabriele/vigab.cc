@@ -1,12 +1,19 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useLayoutEffect } from "react"
+import { awaitPictures } from "./pictures-arrive"
 
 /**
  * What the public page does by itself: counts clicks on its blocks, without
- * identifying anyone, and starts the effects of the looks that need them.
+ * identifying anyone, shows which pictures are still on their way, and starts
+ * the effects of the looks that need them.
  */
 export function ClickTracker() {
+  // Before the first paint of a page opened from another one.
+  useLayoutEffect(() => {
+    const page = document.querySelector<HTMLElement>("main[data-bio-theme]")
+    return page ? awaitPictures(page) : undefined
+  }, [])
   useEffect(() => {
     const count = (event: MouseEvent) => {
       // auxclick also fires for the right button, which opens nothing.

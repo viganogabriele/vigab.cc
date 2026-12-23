@@ -5,6 +5,9 @@ import { cityCoordinates, validZone } from "@/lib/city"
 import land from "./land.json"
 
 const rad = Math.PI / 180
+/** The globe is drawn on a square of this side, whatever its real size. */
+const SIDE = 240
+const R = SIDE / 2
 /** Once the globe has turned to the city, only the pin still moves. */
 const CALM_MS = 66
 
@@ -13,10 +16,12 @@ export function Location({
   city,
   coords,
   zone,
+  classes,
 }: {
   city: string
   coords: string
   zone: string
+  classes: { globe: string; copy: string; title: string; subtitle: string }
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [time, setTime] = useState("")
@@ -51,13 +56,10 @@ export function Location({
       motion.matches ||
       node.closest<HTMLElement>("[data-motion]")?.dataset.motion === "false"
     function draw() {
-      if (!ctx || !node) return
-      ctx.clearRect(0, 0, 240, 240)
+      if (!ctx || !node?.width) return
+      ctx.setTransform(node.width / SIDE, 0, 0, node.width / SIDE, 0, 0)
+      ctx.clearRect(0, 0, SIDE, SIDE)
       ctx.fillStyle = getComputedStyle(node).color
-      ctx.globalAlpha = 0.08
-      ctx.beginPath()
-      ctx.arc(120, 120, 115, 0, Math.PI * 2)
-      ctx.fill()
       const tilt = lat * rad
       function dot(x: number, y: number, pin = false) {
         if (!ctx || !node) return
@@ -66,8 +68,8 @@ export function Location({
           z = Math.cos(a) * Math.cos(b)
         const depth = z * Math.cos(tilt) + Math.sin(b) * Math.sin(tilt)
         if (depth <= 0) return
-        const u = 120 + 115 * Math.sin(a) * Math.cos(b),
-          v = 120 - 115 * (Math.sin(b) * Math.cos(tilt) - z * Math.sin(tilt))
+        const u = R + R * Math.sin(a) * Math.cos(b),
+          v = R - R * (Math.sin(b) * Math.cos(tilt) - z * Math.sin(tilt))
         ctx.globalAlpha = pin ? 1 : 0.15 + 0.65 * depth
         if (pin) {
           ctx.fillStyle =
@@ -113,6 +115,14 @@ export function Location({
       start()
     })
     observer.observe(node)
+    // As many dots as the screen has, so the globe is sharp at every size.
+    const resize = new ResizeObserver(() => {
+      const side = Math.round(node.clientWidth * devicePixelRatio)
+      if (side === node.width) return
+      node.width = node.height = side
+      draw()
+    })
+    resize.observe(node)
     motion.addEventListener("change", start)
     node.onpointerdown = (e) => {
       node.setPointerCapture(e.pointerId)
@@ -120,7 +130,8 @@ export function Location({
     }
     node.onpointermove = (e) => {
       if (drag !== null) {
-        angle += e.clientX - drag
+        // The point under the finger follows it.
+        angle += (e.clientX - drag) / (node.clientWidth / 2) / rad
         drag = e.clientX
         draw()
       }
@@ -131,6 +142,7 @@ export function Location({
     }
     return () => {
       observer.disconnect()
+      resize.disconnect()
       cancelAnimationFrame(frame)
       motion.removeEventListener("change", start)
       node.onpointerdown = node.onpointermove = node.onlostpointercapture = null
@@ -138,39 +150,26 @@ export function Location({
   }, [coords])
   const hour = Number(time.slice(0, 2))
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 6,
-        width: "100%",
-      }}
-    >
+    <>
       {cityCoordinates(coords) && (
         <canvas
           role="img"
           aria-label={city}
           ref={ref}
-          width={240}
-          height={240}
-          style={{
-            width: "42%",
-            maxWidth: 150,
-            touchAction: "pan-y",
-            cursor: "grab",
-          }}
+          className={classes.globe}
         />
       )}
-      <div>
-        <strong>{city}</strong>
-        <br />
-        {time && validZone(zone) && (
-          <span>
-            {hour >= 6 && hour < 18 ? "☀\uFE0E" : "☾\uFE0E"} {time}
-          </span>
+      <div className={classes.copy}>
+        <div className={classes.title}>{city}</div>
+        {validZone(zone) && (
+          <p className={classes.subtitle}>
+            {/* The time is known only in the browser: keep its line free. */}
+            {time
+              ? `${hour >= 6 && hour < 18 ? "☀\uFE0E" : "☾\uFE0E"} ${time}`
+              : "\u00a0"}
+          </p>
         )}
       </div>
-    </div>
+    </>
   )
 }

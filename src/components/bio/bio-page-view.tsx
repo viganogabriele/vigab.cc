@@ -500,6 +500,12 @@ function BioCard({
           city={block.title ?? ""}
           coords={block.subtitle ?? ""}
           zone={block.content ?? ""}
+          classes={{
+            globe: styles.globe,
+            copy: styles.cardCopy,
+            title: styles.cardTitle,
+            subtitle: styles.cardSubtitle,
+          }}
         />
       </div>
     )
@@ -512,7 +518,13 @@ function BioCard({
           login={block.title ?? ""}
           italian={italian}
           sky={block.subtitle === "skyline"}
-          full={["4x1", "2x2"].includes(block.bento_size)}
+          size={layout === "list" ? "4x1" : block.bento_size}
+          classes={{
+            root: styles.contributions,
+            weeks: styles.weeks,
+            title: styles.cardTitle,
+            subtitle: styles.cardSubtitle,
+          }}
         />
       </div>
     )
@@ -529,6 +541,8 @@ function BioCard({
           alt={block.image_alt ?? ""}
           fill
           sizes={PICTURE_SIZES.cover}
+          // The editor has nothing that marks the pictures that arrived.
+          data-picture={preview ? "here" : undefined}
         />
       )}
       {object ? (

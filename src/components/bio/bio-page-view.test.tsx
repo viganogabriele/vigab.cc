@@ -590,3 +590,63 @@ it("validates alternate pictures", () => {
       .success
   ).toBe(false)
 })
+
+describe("widgets", () => {
+  const card = (patch: Partial<Block>, live?: BioPageViewProps["live"]) =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, layout_mode: "bento" }}
+        blocks={[block(0, patch)]}
+        live={live}
+      />
+    )
+  const object = { object: "cube" } as const
+
+  it("keeps the color of the brand for objects without a picture", () => {
+    const link = {
+      direct_url: "https://example.com/",
+      look: bioBlockLookSchema.parse(object),
+    }
+    expect(card(link)).not.toContain("data-pictured")
+    expect(card({ ...link, image_url: "/bio-assets/a.png" })).toContain(
+      'data-pictured="true"'
+    )
+  })
+
+  it("draws the city like the words of the other cards", () => {
+    const html = card({
+      block_type: "location",
+      bento_size: "2x2",
+      title: "Milan",
+      subtitle: "45.5,9.2",
+      content: "Europe/Rome",
+    })
+    expect(html).toContain(`<div class="${styles.cardTitle}">Milan</div>`)
+    expect(html).toContain("<canvas")
+    // The line of the time is there before the browser knows it.
+    expect(html).toContain(`<p class="${styles.cardSubtitle}">\u00a0</p>`)
+  })
+
+  it.each([
+    ["4x1", "flat", "0 0 52.85 6.85"],
+    ["2x1", "skyline", "0 0 60 7"],
+    ["2x2", "flat", "0 0 26.85 14.85"],
+    ["1x2", "flat", "0 0 17.85 22.85"],
+  ] as const)(
+    "draws the whole year of contributions in a %s %s card",
+    (bento_size, subtitle, viewBox) => {
+      // From a Sunday, as GitHub does.
+      const contributions = Array.from({ length: 367 }, (_, i) => ({
+        date: new Date(Date.UTC(2025, 11, 21 + i)).toISOString().slice(0, 10),
+        contributionCount: i % 5,
+      }))
+      const html = card(
+        { block_type: "contributions", bento_size, title: "octo", subtitle },
+        { 1: { contributions } }
+      )
+      expect(html).toContain(`viewBox="${viewBox}"`)
+      expect(html.match(/<g transform/g)).toHaveLength(367)
+      expect(html).toContain("<title>2025-12-22 · 1</title>")
+    }
+  )
+})

@@ -22,6 +22,8 @@
   --bio-card-shadow: none;
   /* 1 on light pages, so one rule can hold both strengths of a shadow. */
   --light: 0;
+  /* Where a picture will be, until it arrives. */
+  --bio-blank: color-mix(in srgb, var(--bio-text) 16%, var(--bio-background));
 }
 
 .page[data-scheme="light"] {
@@ -2083,6 +2085,10 @@
   object-fit: cover;
 }
 
+.hero:has(> img) {
+  background: var(--bio-blank);
+}
+
 .page .hero ~ * {
   position: relative;
   max-inline-size: calc(100% - 40px);
@@ -2556,6 +2562,53 @@
   inset-inline-end: 14px;
 }
 
+/* Pictures on their way. `pictures-arrive.ts` marks them as waiting,
+   arriving, here or missing, so without scripts they simply appear. What is already drawn of them stays out of sight, and only
+   the opacity moves: a few times, not forever. */
+
+.card:has(> .cover:not([data-picture="here"])) {
+  background-color: var(--bio-blank);
+}
+
+.page img:is([data-picture="waiting"], [data-picture="missing"]) {
+  background: color-mix(in srgb, var(--bio-text) 12%, transparent);
+  object-position: -200vw 0;
+}
+
+/* An empty drawing, instead of the browser's broken picture. */
+.page img[data-picture="missing"] {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E");
+}
+
+.page .backdrop img[data-picture] {
+  background: none;
+}
+
+/* It holds the ring around the photo, so it never goes away completely. */
+.page .avatar {
+  --dim: 0.5;
+}
+
+.page .avatar:is([data-picture="waiting"], [data-picture="missing"]) {
+  background: var(--bio-blank);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] img[data-picture="waiting"] {
+    animation: wait 1.8s ease-in-out 250ms 12 both;
+  }
+}
+
+@keyframes wait {
+  0%,
+  100% {
+    opacity: var(--dim, 0);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 /* Drawings of the cards. A list has no room for them. */
 
 .mark,
@@ -2975,6 +3028,15 @@
   );
   color: #ffffff;
   transform: translateZ(calc(var(--thick) / 2));
+}
+
+/* The color of the brand is only for things without a picture. */
+.object[data-pictured] {
+  --tone: var(--bio-blank);
+}
+
+.face:has(> img) {
+  background: var(--bio-blank);
 }
 
 .face > svg {
@@ -6394,13 +6456,14 @@ button.socialLink {
 }
 
 /* Blocks with their own drawing sit in the middle of their card. */
-.layout[data-layout="bento"] .card[data-widget]:not([data-kind="image"]) {
+.layout[data-layout="bento"]
+.card[data-widget]:not([data-kind="image"], [data-widget="location"]) {
   justify-content: safe center;
   align-items: center;
   overflow-wrap: anywhere;
   gap: 4px;
 }
-.card[data-widget] > * {
+.card[data-widget]:not([data-widget="location"]) > * {
   max-inline-size: 100%;
   min-inline-size: 0;
 }
@@ -6412,16 +6475,152 @@ button.socialLink {
   display: block;
   margin-block-start: 0.6em;
 }
-.card[data-widget="location"] > div {
-  justify-content: center;
-}
 .card[data-widget="stats"] {
   text-align: center;
 }
-.card[data-widget="contributions"] svg {
-  margin-block: 4px;
+
+/* A city on its globe. The disc is there before the script draws the land. */
+.globe {
+  flex: none;
+  inline-size: 72px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  cursor: grab;
+  touch-action: pan-y;
+
+  &:active {
+    cursor: grabbing;
+  }
 }
-.card[data-widget="contributions"][data-size="1x1"] svg,
-.card[data-widget="contributions"][data-size$="x0"] svg {
+
+.card[data-widget="location"] .cardCopy {
+  /* The globe can be dragged also from behind the words. */
+  pointer-events: none;
+}
+
+.card[data-widget="location"][data-size$="x0"] .globe {
+  inline-size: 36px;
+}
+
+.layout[data-layout="bento"]
+  .card[data-widget="location"]:not([data-size$="x0"]) {
+  --room: calc(var(--cell) * 0.66);
+
+  .globe {
+    position: absolute;
+    inset: 8px 0 auto;
+    margin-inline: auto;
+    inline-size: min(100% - 16px, var(--room));
+  }
+
+  &:is([data-size="1x1"], [data-size="1x2"]) {
+    padding-block-start: calc(var(--room) + 16px);
+  }
+
+  &[data-size="1x2"] {
+    --room: calc(var(--cell) * 1.4);
+
+    .globe {
+      inset-inline: 50% auto;
+      margin-inline: calc(var(--room) / -2);
+      inline-size: var(--room);
+    }
+  }
+
+  /* Larger than the card, which cuts it. */
+  &:is([data-size="2x1"], [data-size="4x1"]) {
+    .globe {
+      inset: 50% -9% auto auto;
+      inline-size: auto;
+      block-size: 136%;
+      translate: 0 -46%;
+    }
+
+    .cardCopy {
+      max-inline-size: 46%;
+    }
+  }
+
+  &[data-size="4x1"] .globe {
+    inset-inline-end: 2%;
+  }
+
+  /* The whole card. It fades under the words. */
+  &[data-size="2x2"] .globe {
+    inset: 50% auto auto 50%;
+    inline-size: 116%;
+    translate: -50% -54%;
+    mask-image: linear-gradient(#000 58%, rgb(0 0 0 / 0.12) 82%);
+  }
+}
+
+/* A year of contributions: the words above and below, and all that is left
+   for the drawing. */
+.contributions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.weeks {
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  min-block-size: 0;
+  /* It fills what the card has, and never makes it taller. */
+  container-type: size;
+
+  svg {
+    display: block;
+    inline-size: 100%;
+    /* No less than 20 weeks, or a few cells would be huge. */
+    block-size: min(100cqh, 100cqw * 7 / 20);
+  }
+
+  &[data-rows] svg {
+    block-size: 100cqh;
+  }
+
+  &[data-year] {
+    flex: none;
+    container-type: normal;
+
+    svg {
+      block-size: auto;
+    }
+  }
+}
+
+/* The weeks that do not fit fade away instead of being cut in half. */
+.weeks:not([data-year], [data-rows]) {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+@container bio-page (max-width: 639.98px) {
+  .weeks[data-year] {
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+
+    svg {
+      aspect-ratio: 27 / 7;
+    }
+  }
+}
+
+.layout[data-layout] .card[data-widget="contributions"][data-size="1x1"] {
+  .contributions {
+    gap: 6px;
+  }
+
+  .cardTitle {
+    font-size: 1rem;
+  }
+}
+
+.card[data-widget="contributions"][data-size$="x0"] .weeks {
   display: none;
 }

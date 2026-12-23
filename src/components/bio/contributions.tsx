@@ -3,88 +3,89 @@
 import { useEffect, useRef, useState } from "react"
 import type { BioLiveData } from "@/lib/bio-live"
 import { streaks } from "@/lib/contributions"
+import type { BioBlock } from "@/lib/schemas"
 
-/** A year of GitHub contributions, as many weeks as fit in the card. */
+/** Tall cards cut the year into rows, one below the other. */
+const ROWS: Record<string, number> = { "2x2": 2, "1x2": 3 }
+/** How far a day of the skyline leans to the side, in cells. */
+const LEAN = 6
+
+/**
+ * A year of GitHub contributions. The drawing has no size of its own: the
+ * stylesheet makes it as large as the card, so it is right from the first
+ * paint. Where the whole year does not fit, the oldest weeks are cut.
+ */
 export function Contributions({
   days,
   sky,
-  full,
+  size,
   login,
   italian,
+  classes,
 }: {
   days: BioLiveData[number]["contributions"]
   sky: boolean
-  full: boolean
+  size: BioBlock["bento_size"]
   login: string
   italian: boolean
+  classes: { root: string; weeks: string; title: string; subtitle: string }
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  const [phone, setPhone] = useState(true)
   const [active, setActive] = useState(false)
-  const hasDays = !!days
+  const rises = !!days && sky
   useEffect(() => {
     const node = ref.current
-    if (!hasDays || !node) return
-    // As in the stylesheet, a phone is a narrow page: the editor previews it.
-    const page = node.closest("main")
-    const resize = new ResizeObserver(() => {
-      setWidth(node.clientWidth)
-      setPhone((page?.clientWidth ?? window.innerWidth) < 640)
-    })
+    if (!rises || !node) return
     const visible = new IntersectionObserver(([e]) =>
       setActive(e.isIntersecting)
     )
-    resize.observe(node)
     visible.observe(node)
-    return () => {
-      resize.disconnect()
-      visible.disconnect()
-    }
-  }, [hasDays])
-  if (!days) return <strong>GitHub · @{login}</strong>
+    return () => visible.disconnect()
+  }, [rises])
+  if (!days) return <div className={classes.title}>GitHub · @{login}</div>
   const { total, current, longest } = streaks(days)
   const peak = Math.max(1, ...days.map((d) => d.contributionCount))
-  const end = new Date(days[days.length - 1].date).getUTCDay()
-  const cols =
-    full && width >= 230 && !phone
-      ? 54
-      : Math.min(phone ? 40 : 26, Math.floor(width / 9))
-  const shown = days.slice(-((cols - 1) * 7 + end + 1))
-  const step = Math.min(full && !phone ? 13 : 9, width / (cols + (sky ? 7 : 0)))
+  /** Cells free above the first day, whose week may have started before. */
+  const start = new Date(days[0].date).getUTCDay()
+  const rows = ROWS[size] ?? 1
+  const cols = Math.ceil((start + days.length) / 7 / rows)
+  /** The last week is always the last one of its row. */
+  const skipped = cols * rows - Math.ceil((start + days.length) / 7)
+  const width = cols + (sky ? LEAN + 1 : -0.15)
+  const height = rows * 8 - (sky ? 1 : 1.15)
   return (
-    <div
-      ref={ref}
-      style={{ width: "100%", minWidth: 0, fontSize: 12, lineHeight: 1.35 }}
-    >
-      <b>
+    <div className={classes.root}>
+      <div className={classes.title}>
         {total} {italian ? "contributi" : "contributions"}
-      </b>
-      {width >= 145 && (
+      </div>
+      <div
+        ref={ref}
+        className={classes.weeks}
+        data-year={size === "4x1" || undefined}
+        data-rows={rows > 1 || undefined}
+      >
         <svg
           role="img"
           aria-label={`GitHub @${login}`}
-          width="100%"
-          height={step * 7}
-          viewBox={`0 0 ${width} ${step * 7}`}
-          style={{ display: "block" }}
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio={rows > 1 ? "xMidYMid" : "xMaxYMid slice"}
         >
-          <title>GitHub @{login}</title>
-          {shown.map(({ date, contributionCount: n }, i) => {
-            const offset = i + cols * 7 - 6 + end - shown.length,
-              x = Math.floor(offset / 7),
-              y = offset % 7
+          {/* One string: React leaves out a title made of parts. */}
+          <title>{`GitHub @${login}`}</title>
+          {days.map(({ date, contributionCount: n }, i) => {
+            const week = skipped + Math.floor((start + i) / 7),
+              x = week % cols,
+              y = (start + i) % 7,
+              top = Math.floor(week / cols) * 8
             const h = (n * 3) / peak
             const fill = `color-mix(in srgb,var(--bio-accent) ${n ? 30 + 70 * Math.sqrt(n / peak) : 0}%,currentColor 12%)`
             return (
               <g
                 key={date}
-                transform={`translate(${step * (sky ? x + 6 - y : x)} ${step * (sky ? 3 + (x / cols + y / 7) * 1.7 : y)}) scale(${step})`}
+                transform={`translate(${sky ? x + LEAN - y : x} ${top + (sky ? 3 + (x / cols + y / 7) * 1.7 : y)})`}
                 fill={fill}
               >
-                <title>
-                  {date} · {n}
-                </title>
+                <title>{`${date} · ${n}`}</title>
                 {sky ? (
                   <g
                     data-tower=""
@@ -102,11 +103,11 @@ export function Contributions({
             )
           })}
         </svg>
-      )}
-      <div>
+      </div>
+      <p className={classes.subtitle}>
         {italian ? "Serie" : "Streak"} {current} · {italian ? "Record" : "Best"}{" "}
         {longest}
-      </div>
+      </p>
     </div>
   )
 }
