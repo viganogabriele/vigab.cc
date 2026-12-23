@@ -136,7 +136,7 @@ Tables and their cascade behaviour:
 - `qr_codes` — one code per place of a link; its address ends in `?src=qr-<key>` and its scans go to `alias_id = -3` and to their own source.
 - `link_conversions` — daily totals per link, variant and event.
 - `presets` (UTM, QR styles, bio looks), `files` (PDFs up to 3 MB), `shared_reports` (hash of the token), `webhooks` / `webhook_deliveries`.
-- `bio_versions` — the last 50 versions of each page. `bio_pages.draft` is the waiting draft, `publish_at` its date.
+- `bio_versions` — the last 200 versions of each page (`MAX_VERSIONS`), which the editor previews without opening them (`editor/versions.tsx`). `bio_pages.draft` is the waiting draft, `publish_at` its date.
 
 Analytics tables must not store a time finer than their bucket. `updated_at` on `click_analytics_buckets` and `click_country_analytics` is unused and waits to be dropped one release after the code stopped writing it: `pnpm db:migrate` runs while the previous deployment still serves clicks, so a column it writes can only be dropped in the next release.
 

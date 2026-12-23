@@ -291,7 +291,7 @@ const picturesOf = (value: unknown) => [JSON.stringify(value)]
 const NO_DRAFT = { draft: null, publish_at: null, draft_token: null }
 
 /** Versions kept for each page. */
-const MAX_VERSIONS = 50
+const MAX_VERSIONS = 200
 
 /**
  * Keep the page as it is now, before a change. Small changes that follow each
