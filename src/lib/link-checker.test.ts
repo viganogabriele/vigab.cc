@@ -35,6 +35,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(req.method === "HEAD" ? 405 : 404).end()
   else if (req.url === "/loop") redirect("/loop")
   else if (req.url === "/forbidden") res.writeHead(403).end()
+  else if (req.url?.startsWith("/status/"))
+    res.writeHead(Number(req.url.slice(8))).end()
   else if (req.url !== "/slow") res.writeHead(404).end()
 })
 let upgradeUrl = ""
@@ -164,6 +166,34 @@ it("tells a missing page from one that refuses robots", async () => {
   expect((await checkLink("http://127.0.0.1/")).error).toBeNull()
   expect((await checkLink("https://vigab.cc/x", local)).error).toBeNull()
   expect(requests).toHaveLength(before)
+})
+
+it.each([
+  [500, "Server error"],
+  [503, "Server error"],
+  [599, "Server error"],
+  [600, null],
+  // How LinkedIn refuses automated requests.
+  [999, null],
+])("reads an answer with status %i as %s", async (status, error) => {
+  expect(await checkLink(`${base}/status/${status}`, local)).toEqual({
+    status,
+    error,
+  })
+})
+
+it("forgets the failures of a link that answers 999", async () => {
+  const pool = await resetDatabase()
+  const links = new UrlService({ pool })
+  await links.createShortUrl(`${base}/status/999`, "profile")
+  await pool.query("UPDATE urls SET check_failures = 1")
+  const check = (url: string) => checkLink(url, local)
+  expect(await checkLinks({ pool, check })).toMatchObject({ failed: 0 })
+  expect(await links.getUrlByShortCode("profile")).toMatchObject({
+    check_failures: 0,
+    check_status: 999,
+    check_error: null,
+  })
 })
 
 it("gives a site that hangs on HEAD a short second chance", async () => {

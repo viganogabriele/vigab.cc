@@ -23,11 +23,12 @@ const TIMED_OUT = "Timed out"
 
 /**
  * Only answers that mean "this page is gone". Sites often refuse automated
- * requests with 401, 403 or 429 while the page works fine in a browser.
+ * requests with 401, 403 or 429, or with codes outside the standard such as
+ * 999, while the page works fine in a browser.
  */
 function statusError(status: number): string | null {
   if (status === 404 || status === 410) return "Page not found"
-  return status >= 500 ? "Server error" : null
+  return status >= 500 && status <= 599 ? "Server error" : null
 }
 
 function networkError(error: unknown): string {
