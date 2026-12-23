@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Lock, Pointer } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { refreshLinks } from "@/hooks/platform"
 import { useNow } from "@/hooks/use-now"
 import { editUrlAction } from "@/lib/actions"
 import { describeAvailability } from "@/lib/availability"
@@ -20,12 +21,6 @@ import { StateDot } from "./availability-field"
 import { LinkAccessFields } from "./link-access-fields"
 import { Button } from "./ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover"
-
-/**
- * Everything that shows links or whether they work. "bio" too: merging two
- * links moves the blocks that use them.
- */
-export const LINK_QUERIES = ["urls", "tags", "analytics", "bio"]
 
 /**
  * Whether a link works, as a button that changes it: availability, click limit,
@@ -125,9 +120,7 @@ function StatusForm({
     const result = await editUrlAction(url.id, { settings }).catch(() => ({
       error: "Something went wrong. Check your connection and retry.",
     }))
-    if (!result.error)
-      for (const key of LINK_QUERIES)
-        void client.invalidateQueries({ queryKey: [key] })
+    if (!result.error) refreshLinks(client)
     return result.error
   }
   const undo = async (settings: typeof changes) => {

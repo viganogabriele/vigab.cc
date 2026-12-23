@@ -1,9 +1,12 @@
 import { nanoid } from "nanoid"
 import type { Pool, PoolClient } from "pg"
 import { ZodError } from "zod"
+import { beginAsActor } from "./actor"
 import { keepAssets } from "./bio-assets"
 import { LINK_ONLY, toBioError } from "./bio-service"
+import { splitCode } from "./codes"
 import { getPool } from "./db"
+import { extraDomains } from "./domains"
 import {
   BROKEN_AFTER,
   type LinkAccess,
@@ -11,7 +14,8 @@ import {
   resolveLinkWindow,
 } from "./link-access"
 import type { LinkPreview } from "./link-pages"
-import { hashPassword, verifyPassword } from "./password"
+import { hashPassword } from "./password"
+import { checkPassword } from "./password-gate"
 import {
   type GetUrlsQueryParams,
   type PaginatedUrlsResponse,
@@ -20,10 +24,13 @@ import {
   type UrlRecord,
 } from "./schemas"
 import {
+  type BulkEditInput,
   destinationSchema,
   type EditUrlInput,
+  type LinkNotice,
   type LinkSettingsInput,
   type LinkTarget,
+  type LinkVariant,
   newShortCodeValidator,
   type PatchUrlInput,
 } from "./validations"
@@ -36,14 +43,28 @@ export interface ClickTarget {
   access?: LinkAccess
   /** Card for link preview crawlers, when the link has its own. */
   preview?: LinkPreview
-  /** Other destinations by country and device; see `pickDestination`. */
+  /** Other destinations for some visitors; see `chooseDestination`. */
   targets?: LinkTarget[]
+  variants?: LinkVariant[]
+  /** Page to show first, and the look of the password page. */
+  notice?: LinkNotice
+  /** Present only while the destination is broken. */
+  backupUrl?: string
+  /** Tell the destination which link brought the visitor. */
+  trackConversions?: true
 }
 
 const TARGET_COLUMNS = `u.original_url, u.active_from, u.expires_at,
   u.fallback_url, u.max_clicks IS NOT NULL AS limited,
   u.password_hash IS NOT NULL AS protected,
-  u.og_title, u.og_description, u.og_image, u.targets`
+  u.og_title, u.og_description, u.og_image, u.targets, u.variants, u.notice,
+  CASE WHEN u.check_failures >= ${BROKEN_AFTER} THEN u.backup_url END AS backup,
+  u.track_conversions`
+
+/** Settings a link would lose, or force on another one, in a merge. */
+const CUSTOMIZED = `(num_nonnulls(active_from, expires_at, max_clicks, password_hash,
+    og_title, og_description, og_image, notice, backup_url, notes) > 0
+  OR targets <> '[]' OR variants <> '[]' OR track_conversions)`
 
 /** Joins `bio_blocks b` to its page `bp`. */
 const BIO_BLOCKS = "bio_blocks b JOIN bio_pages bp ON bp.id = b.page_id"
@@ -58,9 +79,6 @@ const bioUses = (urlId: string) => `(
     json_build_object('page', bp.slug, 'visible', ${BIO_VISIBLE})
     ORDER BY ${BIO_VISIBLE} DESC, bp.is_root DESC, b.position), '[]')
   FROM ${BIO_BLOCKS} WHERE b.url_id = ${urlId}) AS bio`
-
-/** Password attempts allowed in each 15-minute window. */
-export const PASSWORD_ATTEMPTS = { perVisitor: 5, perLink: 100 }
 
 /** Attempts at drawing an unused generated code before giving up. */
 const GENERATED_CODE_ATTEMPTS = 5
@@ -89,6 +107,15 @@ export function expectedLinkError(error: unknown): string | null {
   return null
 }
 
+/** Codes for a domain we do not serve would never open. */
+function assertKnownDomain(code: string) {
+  const { host } = splitCode(code)
+  if (host && !extraDomains().includes(host))
+    throw new LinkEditError(
+      `${host} is not one of the domains of this installation. Add it to EXTRA_DOMAINS first.`
+    )
+}
+
 export class UrlService {
   private pool: Pool
   private generateCode: () => string
@@ -110,6 +137,7 @@ export class UrlService {
     let shortCode: string
     if (customShortCode) {
       shortCode = newShortCodeValidator.parse(customShortCode)
+      assertKnownDomain(shortCode)
       if (await this.codeExists(shortCode)) {
         throw new LinkEditError(
           "Short code already exists. Please choose a different one."
@@ -124,7 +152,7 @@ export class UrlService {
       is_custom: Boolean(customShortCode),
       ...(await this.settingColumns(settings)),
     }
-    await keepAssets(this.pool, [settings.og_image])
+    await keepAssets(this.pool, [settings.og_image, settings.notice?.image])
     // Column names come from this file only, never from the request.
     const names = Object.keys(row)
     const sql = `INSERT INTO urls (${names.join(", ")})
@@ -136,7 +164,7 @@ export class UrlService {
     }
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       const {
         rows: [row],
       } = await client.query(sql, params)
@@ -264,6 +292,10 @@ export class UrlService {
         },
       }),
       ...(row.targets.length > 0 && { targets: row.targets }),
+      ...(row.variants.length > 0 && { variants: row.variants }),
+      ...(row.notice && { notice: row.notice }),
+      ...(row.backup && { backupUrl: row.backup }),
+      ...(row.track_conversions && { trackConversions: true }),
     }
   }
 
@@ -281,51 +313,8 @@ export class UrlService {
     return result.rows.length > 0
   }
 
-  /**
-   * Check a link password. Each attempt is counted before the comparison, so
-   * parallel guesses cannot get past the limit. `visitor` is a hash of the IP.
-   */
-  async checkPassword(
-    urlId: number,
-    password: string,
-    visitor: string
-  ): Promise<"ok" | "wrong" | "limited"> {
-    const attempt = async (key: string) => {
-      const { rows } = await this.pool.query(
-        `INSERT INTO url_password_attempts (url_id, visitor, window_start)
-         VALUES ($1, $2, date_bin('15 minutes', now(), 'epoch'))
-         ON CONFLICT (url_id, visitor, window_start)
-         DO UPDATE SET attempts = url_password_attempts.attempts + 1
-         RETURNING attempts`,
-        [urlId, key]
-      )
-      return rows[0].attempts as number
-    }
-    // A blocked visitor must not use up the attempts of everybody else.
-    if ((await attempt(visitor)) > PASSWORD_ATTEMPTS.perVisitor)
-      return "limited"
-    if ((await attempt("all")) > PASSWORD_ATTEMPTS.perLink) return "limited"
-
-    const { rows } = await this.pool.query(
-      "SELECT password_hash FROM urls WHERE id = $1",
-      [urlId]
-    )
-    if (!rows[0]) return "wrong"
-    const hash: string | null = rows[0].password_hash
-    if (hash !== null && !(await verifyPassword(password, hash))) {
-      await this.pool.query(
-        "DELETE FROM url_password_attempts WHERE window_start < now() - interval '1 day'"
-      )
-      return "wrong"
-    }
-    // Only failures count towards the limits.
-    await this.pool.query(
-      `UPDATE url_password_attempts SET attempts = attempts - 1
-       WHERE url_id = $1 AND visitor IN ($2, 'all')
-         AND window_start = date_bin('15 minutes', now(), 'epoch')`,
-      [urlId, visitor]
-    )
-    return "ok"
+  checkPassword(urlId: number, password: string, visitor: string) {
+    return checkPassword(this.pool, "link", urlId, password, visitor)
   }
 
   async getAllUrls(
@@ -366,6 +355,7 @@ export class UrlService {
       const idx = filterParams.length
       conditions.push(
         `(u.original_url ILIKE $${idx} OR u.short_code ILIKE $${idx}
+          OR u.notes ILIKE $${idx} OR u.project ILIKE $${idx}
           OR u.id IN (SELECT url_id FROM url_aliases WHERE alias_code ILIKE $${idx}))`
       )
     }
@@ -386,6 +376,15 @@ export class UrlService {
     }
     if (brokenOnly) {
       conditions.push(`u.check_failures >= ${BROKEN_AFTER}`)
+    }
+    if (options.archived !== "included") {
+      conditions.push(
+        `u.archived_at IS ${options.archived === "only" ? "NOT " : ""}NULL`
+      )
+    }
+    if (options.project !== undefined) {
+      filterParams.push(options.project)
+      conditions.push(`u.project = $${filterParams.length}`)
     }
     if (tag !== undefined) {
       filterParams.push(tag)
@@ -481,7 +480,7 @@ export class UrlService {
     const { is_starred, ...settings } = patch
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       const {
         rows: [current],
       } = await client.query(
@@ -492,7 +491,7 @@ export class UrlService {
         await client.query("ROLLBACK")
         return null
       }
-      await keepAssets(client, [settings.og_image])
+      await keepAssets(client, [settings.og_image, settings.notice?.image])
       const changes = {
         ...(is_starred !== undefined && { is_starred }),
         ...(await this.settingColumns(settings, current)),
@@ -522,7 +521,7 @@ export class UrlService {
   async deleteUrlWithCodes(shortCode: string): Promise<string[] | null> {
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       const urlRes = await client.query(
         "SELECT id FROM urls WHERE short_code = $1 FOR UPDATE",
         [shortCode]
@@ -622,6 +621,209 @@ export class UrlService {
     return result.rows.map((r: { tag_name: string }) => r.tag_name)
   }
 
+  // ── Library ────────────────────────────────────────────────────────────────
+
+  /** Names of the projects in use, with how many links and pages they hold. */
+  async getProjects(): Promise<
+    { name: string; links: number; archived: number; pages: number }[]
+  > {
+    const { rows } = await this.pool.query(
+      `SELECT project AS name,
+         COUNT(*) FILTER (WHERE is_link AND NOT archived)::int AS links,
+         COUNT(*) FILTER (WHERE is_link AND archived)::int AS archived,
+         COUNT(*) FILTER (WHERE NOT is_link)::int AS pages
+       FROM (
+         SELECT project, TRUE AS is_link, archived_at IS NOT NULL AS archived FROM urls
+         UNION ALL SELECT project, FALSE, FALSE FROM bio_pages
+       ) used WHERE project IS NOT NULL GROUP BY project ORDER BY lower(project)`
+    )
+    return rows
+  }
+
+  /** Rename a project, merge it into another one, or empty it with `null`. */
+  async renameProject(from: string, to: string | null): Promise<boolean> {
+    const client = await this.pool.connect()
+    try {
+      await beginAsActor(client)
+      const links = await client.query(
+        "UPDATE urls SET project = $2 WHERE project = $1",
+        [from, to]
+      )
+      const pages = await client.query(
+        "UPDATE bio_pages SET project = $2 WHERE project = $1",
+        [from, to]
+      )
+      await client.query("COMMIT")
+      return (links.rowCount ?? 0) + (pages.rowCount ?? 0) > 0
+    } catch (error) {
+      await client.query("ROLLBACK")
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  /**
+   * Links that already lead to this address, so nobody makes a second one by
+   * mistake. A final slash, "www." and the protocol make no difference.
+   */
+  async findDuplicates(url: string, limit = 5): Promise<UrlRecord[]> {
+    const same = (value: string) =>
+      `regexp_replace(regexp_replace(${value}, '^https?://(www\\.)?', '', 'i'), '/+$', '')`
+    const { rows } = await this.pool.query(
+      `SELECT id FROM urls WHERE ${same("original_url")} = ${same("$1::text")}
+       ORDER BY archived_at IS NOT NULL, click_count DESC, id LIMIT $2`,
+      [url, limit]
+    )
+    return Promise.all(rows.map(({ id }) => this.loadRecordById(this.pool, id)))
+  }
+
+  /**
+   * One change to many links, all or nothing. Returns the codes whose cached
+   * target may have changed.
+   */
+  async bulkEdit(input: BulkEditInput): Promise<{
+    changed: number
+    affectedCodes: string[]
+  }> {
+    const client = await this.pool.connect()
+    try {
+      await beginAsActor(client)
+      const { rows: links } = await client.query<{
+        id: number
+        original_url: string
+        targets: LinkTarget[]
+        variants: LinkVariant[]
+        fallback_url: string | null
+        backup_url: string | null
+      }>(
+        "SELECT * FROM urls WHERE short_code = ANY($1::text[]) ORDER BY id FOR UPDATE",
+        [input.codes]
+      )
+      const ids = links.map(({ id }) => id)
+      const { rows: codes } = await client.query<{ code: string }>(
+        `SELECT short_code AS code FROM urls WHERE id = ANY($1::int[])
+         UNION ALL SELECT alias_code FROM url_aliases WHERE url_id = ANY($1::int[])`,
+        [ids]
+      )
+      const changed = new Set<number>()
+      const touch = (rows: { id: number }[]) => {
+        for (const { id } of rows) changed.add(id)
+      }
+
+      if (input.remove) {
+        await client.query("DELETE FROM urls WHERE id = ANY($1::int[])", [ids])
+        await client.query("COMMIT")
+        return {
+          changed: ids.length,
+          affectedCodes: codes.map(({ code }) => code),
+        }
+      }
+      if (input.removeTags?.length)
+        touch(
+          (
+            await client.query(
+              `DELETE FROM url_tags WHERE url_id = ANY($1::int[])
+                 AND tag_name = ANY($2::text[]) RETURNING url_id AS id`,
+              [ids, input.removeTags]
+            )
+          ).rows
+        )
+      if (input.addTags?.length)
+        touch(
+          (
+            await client.query(
+              `INSERT INTO url_tags (url_id, tag_name)
+               SELECT id, tag FROM unnest($1::int[]) id, unnest($2::text[]) tag
+               ON CONFLICT DO NOTHING RETURNING url_id AS id`,
+              [ids, input.addTags]
+            )
+          ).rows
+        )
+      if (input.project !== undefined)
+        touch(
+          (
+            await client.query(
+              `UPDATE urls SET project = $2
+               WHERE id = ANY($1::int[]) AND project IS DISTINCT FROM $2 RETURNING id`,
+              [ids, input.project]
+            )
+          ).rows
+        )
+      if (input.archived !== undefined)
+        touch(
+          (
+            await client.query(
+              `UPDATE urls SET archived_at = CASE WHEN $2 THEN now() END
+               WHERE id = ANY($1::int[]) AND (archived_at IS NOT NULL) <> $2 RETURNING id`,
+              [ids, input.archived]
+            )
+          ).rows
+        )
+      if (input.replace) {
+        const { from, to } = input.replace
+        const swap = <T extends string | null>(url: T) =>
+          url?.includes(from)
+            ? destinationSchema.parse(url.replaceAll(from, to))
+            : url
+        for (const link of links) {
+          const next = {
+            original_url: swap(link.original_url),
+            targets: link.targets.map((t) => ({ ...t, url: swap(t.url) })),
+            variants: link.variants.map((v) => ({ ...v, url: swap(v.url) })),
+            fallback_url: swap(link.fallback_url),
+            backup_url: swap(link.backup_url),
+          }
+          const was = [link.original_url, link.targets, link.variants]
+          const now = [next.original_url, next.targets, next.variants]
+          if (
+            JSON.stringify([was, link.fallback_url, link.backup_url]) ===
+            JSON.stringify([now, next.fallback_url, next.backup_url])
+          )
+            continue
+          await client.query(
+            `UPDATE urls SET original_url = $2, targets = $3, variants = $4,
+               fallback_url = $5, backup_url = $6,
+               checked_at = CASE WHEN original_url = $2 THEN checked_at END,
+               check_status = CASE WHEN original_url = $2 THEN check_status END,
+               check_error = CASE WHEN original_url = $2 THEN check_error END,
+               check_failures = CASE WHEN original_url = $2 THEN check_failures ELSE 0 END
+             WHERE id = $1`,
+            [
+              link.id,
+              next.original_url,
+              JSON.stringify(next.targets),
+              JSON.stringify(next.variants),
+              next.fallback_url,
+              next.backup_url,
+            ]
+          )
+          changed.add(link.id)
+        }
+      }
+      await client.query(
+        "UPDATE urls SET updated_at = CURRENT_TIMESTAMP WHERE id = ANY($1::int[])",
+        [[...changed]]
+      )
+      await client.query("COMMIT")
+      return {
+        changed: changed.size,
+        affectedCodes: codes.map(({ code }) => code),
+      }
+    } catch (error) {
+      await client.query("ROLLBACK")
+      const { code } = error as { code?: string }
+      // foreign_key_violation or restrict_violation
+      throw code === "23503" || code === "23001"
+        ? new LinkEditError(
+            "A bio page uses one of these links. Remove it from the page first."
+          )
+        : error
+    } finally {
+      client.release()
+    }
+  }
+
   // ── Tag methods ────────────────────────────────────────────────────────────
 
   async addTag(urlId: number, tagName: string): Promise<void> {
@@ -660,7 +862,7 @@ export class UrlService {
   ): Promise<string[]> {
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       if (allowBioLinkMerge) await this.lockBioPages(client, [aliasCode])
       const affectedCodes = await this.insertAlias(
         client,
@@ -705,6 +907,7 @@ export class UrlService {
     allowBioLinkMerge: boolean
   ) {
     newShortCodeValidator.parse(aliasCode)
+    assertKnownDomain(aliasCode)
     await this.assertNotBioPage(client, aliasCode)
     const affectedCodes = [aliasCode]
     // Lock both rows inside the transaction to prevent races
@@ -715,8 +918,7 @@ export class UrlService {
       ),
       client.query(
         `SELECT id, original_url, click_count, last_clicked_at,
-           num_nonnulls(active_from, expires_at, max_clicks, password_hash,
-             og_title, og_description, og_image) > 0 OR targets <> '[]' AS customized
+           ${CUSTOMIZED} AS customized
          FROM urls WHERE short_code = $1 FOR UPDATE`,
         [aliasCode]
       ),
@@ -736,7 +938,7 @@ export class UrlService {
       // lose its own destinations and card.
       if (oldUrlRes.rows[0].customized)
         throw new LinkEditError(
-          `"${aliasCode}" has its own expiry, click limit, password, preview or destination rules. Remove them before merging it.`
+          `"${aliasCode}" has its own expiry, password, notes, preview, destination rules or other settings. Remove them before merging it.`
         )
 
       const oldUrlId: number = oldUrlRes.rows[0].id
@@ -914,7 +1116,7 @@ export class UrlService {
   ): Promise<UrlRecord | null> {
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       if (!(await this.swapPrimary(client, urlId, aliasCode))) {
         await client.query("ROLLBACK")
         return null
@@ -1034,7 +1236,7 @@ export class UrlService {
     const { shortCode, addAliases = [], removeCodes = [] } = input
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       if (allowBioLinkMerge) await this.lockBioPages(client, addAliases)
       const current = await client.query(
         "SELECT * FROM urls WHERE id = $1 FOR UPDATE",
@@ -1060,7 +1262,10 @@ export class UrlService {
          WHERE id = $1`,
         [urlId, input.url ?? null, input.is_starred ?? null]
       )
-      await keepAssets(client, [input.settings?.og_image])
+      await keepAssets(client, [
+        input.settings?.og_image,
+        input.settings?.notice?.image,
+      ])
       const settings = await this.settingColumns(
         input.settings ?? {},
         current.rows[0]
@@ -1142,6 +1347,7 @@ export class UrlService {
     code: string
   ): Promise<void> {
     newShortCodeValidator.parse(code)
+    assertKnownDomain(code)
     await this.assertNotBioPage(client, code)
     const taken = await client.query(
       `SELECT 1 FROM urls WHERE short_code = $1
@@ -1222,6 +1428,21 @@ export class UrlService {
       ),
       // pg would turn a plain array into a PostgreSQL array.
       ...(input.targets && { targets: JSON.stringify(input.targets) }),
+      ...(input.variants && { variants: JSON.stringify(input.variants) }),
+      ...(input.notice !== undefined && {
+        notice: input.notice && JSON.stringify(input.notice),
+      }),
+      ...Object.fromEntries(
+        (["backup_url", "project", "notes"] as const).flatMap((name) =>
+          input[name] === undefined ? [] : [[name, input[name] || null]]
+        )
+      ),
+      ...(input.archived !== undefined && {
+        archived_at: input.archived ? new Date() : null,
+      }),
+      ...(input.track_conversions !== undefined && {
+        track_conversions: input.track_conversions,
+      }),
     }
   }
 
@@ -1251,7 +1472,7 @@ export class UrlService {
   ): Promise<UrlRecord | null> {
     const client = await this.pool.connect()
     try {
-      await client.query("BEGIN")
+      await beginAsActor(client)
       const result = await client.query(sql, params)
       if (!result.rows[0]) {
         await client.query("ROLLBACK")

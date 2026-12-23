@@ -27,11 +27,17 @@ export function bioAssetType(data: Buffer): BioAssetType | null {
 
 type Db = Pick<Pool | PoolClient, "query">
 
-/** Names of the uploads in use, also when written with their full address. */
-const USED_NAMES = `SELECT substring(url FROM '/bio-assets/(u-[\\w-]+\\.\\w+)')
- FROM (SELECT avatar_url AS url FROM bio_pages
- UNION ALL SELECT image_url FROM bio_blocks
- UNION ALL SELECT og_image FROM urls) AS images`
+/**
+ * Names of the uploads in use, wherever an address can be written, also inside
+ * JSON and also with the full address.
+ */
+const USED_NAMES = `SELECT (regexp_matches(text, '/bio-assets/(u-[\\w-]+\\.\\w+)', 'g'))[1]
+ FROM (SELECT concat_ws(' ', avatar_url, draft::text) AS text FROM bio_pages
+ UNION ALL SELECT concat_ws(' ', image_url, extra::text) FROM bio_blocks
+ UNION ALL SELECT concat_ws(' ', og_image, notice::text) FROM urls
+ UNION ALL SELECT document::text FROM bio_versions
+ UNION ALL SELECT data::text FROM presets
+ UNION ALL SELECT style::text FROM qr_codes) AS places`
 const IS_USED = `(name IN (${USED_NAMES})) IS TRUE`
 
 /**
@@ -53,14 +59,17 @@ export async function purgeUnusedAssets(db: Db) {
 
 /**
  * Call it before saving images. Without it, an upload noted as unused long ago
- * would have no day of grace left when it is replaced again.
+ * would have no day of grace left when it is replaced again. The texts can be
+ * addresses, or JSON with addresses inside.
  */
 export async function keepAssets(
   db: Db,
   urls: readonly (string | null | undefined)[]
 ) {
-  const names = urls.flatMap(
-    (url) => url?.match(/\/bio-assets\/(u-[\w-]+\.\w+)/)?.[1] ?? []
+  const names = urls.flatMap((text) =>
+    [...(text ?? "").matchAll(/\/bio-assets\/(u-[\w-]+\.\w+)/g)].map(
+      ([, name]) => name
+    )
   )
   if (names.length)
     await db.query(

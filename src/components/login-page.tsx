@@ -1,11 +1,13 @@
 import { KeyRound, LogIn } from "lucide-react"
 import { AuthCard } from "@/components/auth-card"
+import { KeepNewLink } from "@/components/keep-new-link"
 import { Button } from "@/components/ui/button"
 
 export function LoginPage({ error }: { error?: string }) {
   return (
     <AuthCard description="Sign in with Pocket ID to manage your short URLs">
       <div className="flex flex-col gap-3">
+        <KeepNewLink />
         {error && (
           <p
             role="alert"

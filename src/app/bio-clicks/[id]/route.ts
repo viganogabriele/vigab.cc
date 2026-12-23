@@ -2,6 +2,7 @@ import { after } from "next/server"
 import { analyticsService } from "@/lib/analytics-service"
 import { isVisit } from "@/lib/request-ip"
 import { bioIdSchema } from "@/lib/validations"
+import { isIgnoredVisitor } from "@/lib/visits"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -14,6 +15,7 @@ export async function POST(request: Request, { params }: Props) {
   if (
     id.success &&
     isVisit(request.headers) &&
+    !isIgnoredVisitor(request.headers) &&
     (!site || site === "same-origin")
   )
     after(() => analyticsService.recordBlockClickSafely(id.data))

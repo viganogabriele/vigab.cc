@@ -1,32 +1,41 @@
 import type { Metadata } from "next"
 import { headers } from "next/headers"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { after } from "next/server"
 import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
 import { ClickTracker } from "@/components/bio/click-tracker"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
-import { getBioPageCached } from "@/lib/bio-cache"
+import {
+  getBioPageCached,
+  getBioPagesCached,
+  getPublicBioCached,
+} from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { loadBioLiveData } from "@/lib/bio-live"
-import { bioMetadata, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
-import { selectVisibleBlocks } from "@/lib/bio-visibility"
+import { bioMetadata, bioPath, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
+import { bioService } from "@/lib/bio-service"
+import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
 import { visitSource } from "@/lib/click-dimensions"
 import { getCountryFromHeaders } from "@/lib/geo"
-import { extractIp, isVisit } from "@/lib/request-ip"
+import { extractIp, isPreviewCrawler, isVisit } from "@/lib/request-ip"
+import type { RootBioPage } from "@/lib/schemas"
+import { isIgnoredVisitor } from "@/lib/visits"
+import { LockedPage } from "./locked-page"
+import { hasOpened } from "./opened"
 
 export type SearchParams = Promise<
   Record<string, string | string[] | undefined>
 >
 
-/** The page in the language of this visitor. `null` is the main page. */
-async function loadPage(slug: string | null, searchParams: SearchParams) {
-  const data = await getBioPageCached(slug)
-  if (!data) return null
-  const { lang } = await searchParams
-  const asked = typeof lang === "string" ? lang : null
+const text = (value: string | string[] | undefined) =>
+  typeof value === "string" ? value : null
+
+/** In the language of this visitor. */
+async function localize(data: RootBioPage, searchParams: SearchParams) {
   const accepted = (await headers()).get("accept-language")
+  const asked = text((await searchParams).lang)
   return localizeBio(data, pickLanguage(data.page, accepted, asked))
 }
 
@@ -34,12 +43,34 @@ export async function publicMetadata(
   slug: string | null,
   searchParams: SearchParams
 ): Promise<Metadata> {
-  const data = await loadPage(slug, searchParams)
-  if (!data) return {}
+  const open = await getBioPageCached(slug)
+  const { draft } = await searchParams
+  // Nothing about a page behind a password, or not published yet, may leak
+  // into a chat or a search engine.
+  if (!open || draft)
+    return { title: env.DOMAIN, robots: { index: false, follow: false } }
+  const data = await localize(open, searchParams)
   const langInUrl =
     data.page.other_lang !== null &&
     (await searchParams).lang === data.page.lang
-  return bioMetadata(data.page, env.DOMAIN, langInUrl)
+  return {
+    ...bioMetadata(data.page, env.DOMAIN, langInUrl),
+    ...(open.visibility === "unlisted" && {
+      robots: { index: false, follow: false },
+    }),
+  }
+}
+
+/** The menu between the pages that asked to be in it. */
+async function menuOf(slug: string | null, label: string) {
+  if (!label) return undefined
+  return (await getBioPagesCached())
+    .filter((page) => page.menu && (page.listed || page.slug === slug))
+    .map((page) => ({
+      label: page.menu,
+      href: bioPath(page.slug),
+      current: page.slug === slug,
+    }))
 }
 
 export async function PublicBioPage({
@@ -49,23 +80,34 @@ export async function PublicBioPage({
   slug: string | null
   searchParams: SearchParams
 }) {
-  const data = await loadPage(slug, searchParams)
-  if (!data) notFound()
-
+  const { src, utm_source, via: asked, draft } = await searchParams
   const h = await headers()
-  if (isVisit(h)) {
-    const { src, utm_source } = await searchParams
+  const token = text(draft)
+  const preview = token ? await bioService.getDraftByToken(slug, token) : null
+  if (token && !preview) notFound()
+  const open = preview ? null : await getPublicBioCached(slug)
+  if (!preview && !open) notFound()
+  if (open?.takeover && !isPreviewCrawler(h)) redirect(open.takeover.url)
+  if (open?.lock && !(await hasOpened(open.page.id, open.lock)))
+    return <LockedPage slug={slug} italian={open.page.lang.startsWith("it")} />
+  const data = await localize((preview ?? open) as RootBioPage, searchParams)
+  const via = text(asked)?.toLowerCase() ?? null
+
+  if (!preview && isVisit(h) && !isIgnoredVisitor(h)) {
     const view = {
       pageId: data.page.id,
       ip: extractIp(h),
       userAgent: h.get("user-agent") ?? "",
-      source: visitSource([src, utm_source], h.get("referer")),
+      source: visitSource([src, utm_source, asked], h.get("referer")),
       country: getCountryFromHeaders(h),
     }
     after(() => analyticsService.recordBioViewSafely(view))
   }
 
-  const blocks = selectVisibleBlocks(data.blocks, new Date())
+  const blocks = selectForVisitor(
+    selectVisibleBlocks(data.blocks, new Date()),
+    { via, lang: data.page.lang }
+  )
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
@@ -78,8 +120,21 @@ export async function PublicBioPage({
           __html: jsonLdScript(personJsonLd(data.page, blocks, env.DOMAIN)),
         }}
       />
-      <BioPageView page={data.page} blocks={blocks} live={await live.data} />
-      <ClickTracker />
+      <BioPageView
+        page={data.page}
+        blocks={blocks}
+        live={await live.data}
+        menu={await menuOf(slug, data.page.style.menu)}
+      />
+      {preview ? (
+        <p className="fixed inset-x-0 top-0 z-50 bg-black/80 py-1.5 text-center text-xs text-white">
+          {data.page.lang.startsWith("it")
+            ? "Anteprima privata: non ancora pubblicata"
+            : "Private preview: not published yet"}
+        </p>
+      ) : (
+        <ClickTracker />
+      )}
     </div>
   )
 }

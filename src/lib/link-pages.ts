@@ -1,3 +1,6 @@
+import { inkOn } from "./colors"
+import type { LinkNotice } from "./validations"
+
 export interface LinkPreview {
   title: string | null
   description: string | null
@@ -18,6 +21,9 @@ const STYLE = `
 @media(prefers-color-scheme:dark){:root{--bg:#101113;--card:#1b1c20;--line:#33353a;--text:#f0f3f1;--muted:#b0b6bd;--accent:#8ab4ff;--on:#101113;--bad:#ff9d92}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+.logo{display:block;max-width:100%;max-height:120px;margin:0 auto 18px;border-radius:12px;object-fit:contain}
+.note{white-space:pre-line}
+.small{margin:14px 0 0;font-size:.85rem;text-align:center}
 main{width:100%;max-width:26rem;padding:28px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 h1{margin:0 0 8px;font-size:1.35rem;line-height:1.25}
 p{margin:0 0 18px;color:var(--muted);overflow-wrap:anywhere}
@@ -39,7 +45,7 @@ function page(
   head = ""
 ): Response {
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title>${head}<style>${STYLE}</style></head><body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>${STYLE}</style>${head}</head><body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`,
     {
       ...init,
       headers: {
@@ -56,8 +62,55 @@ function page(
   )
 }
 
+/** The picture, color and words of the owner for a page. */
+function dress(notice?: LinkNotice | null) {
+  const color = notice?.color
+  return {
+    // Checked again: this goes into a stylesheet.
+    head:
+      color && /^#[\da-f]{6}$/i.test(color)
+        ? `<style>body{--accent:${color};--on:${inkOn(color)}}</style>`
+        : "",
+    image: notice?.image
+      ? `<img class="logo" src="${escapeHtml(notice.image)}" alt="">`
+      : "",
+    text: notice?.text ? `<p class="note">${escapeHtml(notice.text)}</p>` : "",
+    headers: {
+      "Content-Security-Policy":
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    },
+  }
+}
+
+/**
+ * The owner's own page before a redirect. `host` says where the link goes, or
+ * is null when that must stay hidden.
+ */
+export function noticePage(notice: LinkNotice, host: string | null): Response {
+  const { head, image, text, headers } = dress(notice)
+  return page(
+    notice.title || (host ? `You are going to ${host}` : "Open this link"),
+    `${image}${text}<form method="post"><button type="submit">${escapeHtml(notice.button || "Continue")}</button></form>${notice.title && host ? `<p class="small">Goes to ${escapeHtml(host)}</p>` : ""}`,
+    { headers },
+    head
+  )
+}
+
+/** An address with a path that no link has. */
+export function missingPage(): Response {
+  return page(
+    "Page not found",
+    `<p>There is nothing at this address.</p><a class="button" href="/">Go to the home page</a>`,
+    { status: 404 }
+  )
+}
+
 /** Asks for the password of a link. The form posts back to the same address. */
-export function passwordPage(error?: "wrong" | "limited"): Response {
+export function passwordPage(
+  error?: "wrong" | "limited",
+  notice?: LinkNotice | null
+): Response {
+  const { head, image, text, headers } = dress(notice)
   const message =
     error === "wrong"
       ? "Wrong password. Try again."
@@ -65,12 +118,16 @@ export function passwordPage(error?: "wrong" | "limited"): Response {
         ? "Too many attempts. Wait 15 minutes, then try again."
         : ""
   return page(
-    "This link is protected",
-    `<p>Enter the password to open it.</p><form method="post"><label for="password">Password</label><input id="password" name="password" type="password" maxlength="128" autocomplete="off" required autofocus${message ? ' aria-invalid="true" aria-describedby="error"' : ""}>${message ? `<p id="error" class="bad" role="alert">${message}</p>` : ""}<button type="submit">Open link</button></form>`,
+    notice?.title || "This link is protected",
+    `${image}${text}<p>Enter the password to open it.</p><form method="post"><label for="password">Password</label><input id="password" name="password" type="password" maxlength="128" autocomplete="off" required autofocus${message ? ' aria-invalid="true" aria-describedby="error"' : ""}>${message ? `<p id="error" class="bad" role="alert">${message}</p>` : ""}<button type="submit">Open link</button></form>`,
     {
       status: error === "limited" ? 429 : error === "wrong" ? 403 : 200,
-      headers: error === "limited" ? { "Retry-After": "900" } : {},
-    }
+      headers: {
+        ...(notice && headers),
+        ...(error === "limited" && { "Retry-After": "900" }),
+      },
+    },
+    head
   )
 }
 

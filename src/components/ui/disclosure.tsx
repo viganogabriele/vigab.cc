@@ -18,7 +18,7 @@ function Disclosure({
   return (
     <details data-slot="disclosure" {...props}>
       <summary className="hover:bg-accent focus-visible:ring-ring/50 -mx-2 flex h-9 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium transition-colors outline-none select-none focus-visible:ring-[3px] [&::-webkit-details-marker]:hidden">
-        {title}
+        <span className="shrink-0">{title}</span>
         <span className="text-muted-foreground ml-auto flex min-w-0 items-center gap-1.5 truncate text-xs font-normal">
           {summary}
         </span>

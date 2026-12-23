@@ -27,7 +27,8 @@ CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with `SKIP_ENV_
 ### Entry points
 
 ```text
-src/app/[shortCode]/route.ts          cached lookup, 307 redirect, click recording after response
+src/app/[shortCode]/route.ts          short links; all the logic is in src/lib/open-link.ts
+src/app/[shortCode]/[...path]/route.ts codes with a path, such as /events/2027
 src/app/admin/page.tsx                session-gated dashboard
 src/app/api/[...ts-rest]/route.ts     authenticated REST implementation, base path /api
 src/app/auth/login/route.ts           OIDC PKCE S256 login redirect
@@ -46,6 +47,12 @@ src/app/(bio)/preview.png/route.ts   link preview image of the bio page (`bio-im
 src/app/(bio)/p/[slug]/page.tsx      other bio pages; /<slug> redirects here
 src/app/(bio)/public-page.tsx        what every public bio page shares
 src/app/sitemap.ts, robots.ts        published bio pages only
+src/app/(bio)/unlock.ts, opened.ts    password of a bio page and its cookie (`lock-cookie.ts`)
+src/app/bio-events/[id]/route.ts      calendar file of an event card
+src/app/files/[name]/route.ts         uploaded PDFs
+src/app/report/[token]/page.tsx       read-only report, without an account
+src/app/badge/[...code]/route.ts      SVG badge for a README
+tools/                                command line, browser extension, Raycast, phone shortcuts
 ```
 
 The script of the `/api` docs page is pinned to an exact version with Subresource Integrity: to update it, change `SCALAR_VERSION` and `SCALAR_INTEGRITY` in `route.tsx` together, as its comment explains.
@@ -55,6 +62,17 @@ The script of the `/api` docs page is pinned to an exact version with Subresourc
 ```text
 src/lib/contract.ts          ts-rest routes — the API source of truth
 src/lib/url-service.ts       all DB operations on urls/url_aliases/url_tags
+src/lib/open-link.ts         cached lookup, redirect, pages before it, click recording after response
+src/lib/platform-contract.ts, platform-handlers.ts  everything of the API that is not a single link or the bio
+src/lib/platform-schema.ts, bio-schema.ts  parts of DATABASE_BOOTSTRAP_SQL
+src/lib/library-service.ts   presets, PDFs and the codes printed for each place
+src/lib/history-service.ts   changes of links, undo, addresses that do not exist
+src/lib/insights-service.ts  numbers of all links together, shared reports
+src/lib/webhook-service.ts   webhooks: format per service, signature, retries (`link-events.ts`, `bio-events.ts`)
+src/lib/daily-jobs.ts        everything the daily cron job does
+src/lib/domains.ts, codes.ts other domains (`EXTRA_DOMAINS`) and how codes store them
+src/lib/actor.ts             who makes a change, for the history
+src/lib/visits.ts            the cookie that leaves your own visits out
 src/lib/analytics-service.ts click recording + aggregated analytics queries
 src/lib/analytics-schema.ts  Zod schemas for analytics tables
 src/lib/click-dimensions.ts  referring host and kind of device of a click
@@ -79,14 +97,17 @@ src/lib/bio-live.ts          cached feed entries and GitHub stars of the public 
 src/lib/feed.ts              RSS/Atom reader
 src/lib/link-cover.ts        copies the cover picture of a link into the uploads
 src/lib/links-csv.ts         CSV export and import of links (`csv.ts` holds the format)
-src/lib/qr-config.ts         QR option source of truth
+src/lib/qr-config.ts         QR option source of truth: schema, ready looks
+src/lib/qr-render.ts         our own SVG renderer, on the server and in the browser
+src/lib/qr-content.ts        codes without a link: Wi-Fi, contact, message
+src/lib/qr-files.ts, pdf.ts  PNG and PDF, only in the browser
 src/env.ts                   @t3-oss/env-nextjs validated env definition
 src/hooks/urls.ts            TanStack Query hooks for the dashboard
 ```
 
 ### Change cascade
 
-When changing an API: update `contract.ts` → `validations.ts`/`schemas.ts` → `url-service.ts` or `analytics-service.ts` → `src/app/api/[...ts-rest]/route.ts` → `mcp-server.ts`. Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQL. Every mutation that changes which code resolves where must call `revalidateUrlCodes()` with the affected codes.
+When changing an API: update `contract.ts` → `validations.ts`/`schemas.ts` → `url-service.ts` or `analytics-service.ts` → `src/app/api/[...ts-rest]/route.ts` → `mcp-server.ts`. Schema changes go in `DATABASE_BOOTSTRAP_SQL` (`db-schema.ts`, with `bio-schema.ts` and `platform-schema.ts`) as idempotent SQL. Every mutation that changes which code resolves where must call `revalidateUrlCodes()` with the affected codes.
 
 ## Database
 
@@ -108,6 +129,13 @@ Tables and their cascade behaviour:
 - `bio_view_dimensions` — the same daily views by `source` (`?src=`/`utm_source` of the address, else the referring host; at most 50 a day, then `Other`), `device` and `country`.
 - `bio_page_views` / `bio_page_view_dedup` — daily bio page view totals and their same-day dedup hashes (purged with the click ones).
 - `daily_unique_click_dedup` — transient HMAC hashes used for same-day unique dedup; purged after `DEDUP_RETENTION_DAYS` (1 day) by the first event of a UTC day on each instance (`purgeOncePerDay()`), by the cron job, and outside Vercel by `startDailyPurge()` after every UTC midnight. IPs and User-Agents are **never written to any table**.
+
+- `link_changes` — history of links, written only by the triggers on `urls` (columns in `TRACKED_LINK_COLUMNS`). No foreign key: a deleted link is brought back from here. Kept for a year. The author comes from `vigab.actor`, set by the service from `actor`.
+- `missing_codes` — addresses that lead nowhere, at most 500, by day.
+- `qr_codes` — one code per place of a link; its address ends in `?src=qr-<key>` and its scans go to `alias_id = -3` and to their own source.
+- `link_conversions` — daily totals per link, variant and event.
+- `presets` (UTM, QR styles, bio looks), `files` (PDFs up to 3 MB), `shared_reports` (hash of the token), `webhooks` / `webhook_deliveries`.
+- `bio_versions` — the last 50 versions of each page. `bio_pages.draft` is the waiting draft, `publish_at` its date.
 
 Analytics tables must not store a time finer than their bucket. `updated_at` on `click_analytics_buckets` and `click_country_analytics` is unused and waits to be dropped one release after the code stopped writing it: `pnpm db:migrate` runs while the previous deployment still serves clicks, so a column it writes can only be dropped in the next release.
 
@@ -133,10 +161,11 @@ For local dashboard work without OIDC, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` wh
 - `resolveClickTargetCached()` also remembers which codes are bio addresses (as `null`), so changing a slug must call `revalidateUrlCodes()` too. It never stores unknown codes, and it asks the database itself when an entry is older than the TTL, because Next keeps an expired entry when its refresh throws.
 - `/` serves the published bio page (404 while it is a draft); `/links` is the same page.
 - Short URLs are always `https://${DOMAIN}/${short_code}`. `DOMAIN` is known only to the server and only at runtime (the Docker image is built without it): server code reads `env.DOMAIN`, client components call `useDomain()`, filled by `DomainProvider` in `src/app/admin/layout.tsx`. Never import `@/env` in client code, and never add a `NEXT_PUBLIC_` domain. Without `DOMAIN` at build time the root layout renders every page on request, so no prerendered page keeps a wrong domain.
-- Custom codes: 2–25 chars `[a-zA-Z0-9_-]`; `admin`, `api`, `auth`, `privacy`, `session`, `_next` are reserved for new codes/aliases/renames (`RESERVED_SHORT_CODES` in `validations.ts`). Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Generated codes are redrawn up to 5 times on collision.
+- Codes can hold a path (`events/2027`). A code of another domain only is stored as `host:code`: always show it with `displayCode()` and build its address with `makeShortUrl()` / `makeAliasUrl()`. On another domain `findTarget()` tries `host:code` first, then the plain code.
+- Custom codes: 2–25 chars `[a-zA-Z0-9_-]` in each part; `admin`, `api`, `auth`, `privacy`, `session`, `_next` are reserved for new codes/aliases/renames (`RESERVED_SHORT_CODES` in `validations.ts`). Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Generated codes are redrawn up to 5 times on collision.
 - Access rules live on `urls` and apply to the primary code and every alias: `active_from`/`expires_at`, `max_clicks`, `password_hash`, and `fallback_url` for when the link is not available. The cached target carries only the rules: check dates per request, take limited clicks with `consumeLimitedClick()` before redirecting, and never reveal the destination of a protected or limited link to `HEAD`, crawlers or prefetches.
-- `urls.targets` holds destination rules by country and device: always resolve through `pickDestination()`. `og_*` is the link's own card, answered by `socialPage()` only to `isPreviewCrawler()` requests, without counting a click and without the destination of protected or limited links.
-- The query string of a short URL is forwarded to the destination (`forwardQuery()` in `redirect-url.ts`), except our own `?src=bio` / `?src=qr` marker, which picks the analytics source scope.
+- `urls.targets` holds destination rules by country and device: always resolve through `chooseDestination()`, which also picks one of `urls.variants` (same visitor, same variant, nothing stored). `notice` is a page before the redirect, `backup_url` replaces a destination the daily check found broken. `og_*` is the link's own card, answered by `socialPage()` only to `isPreviewCrawler()` requests, without counting a click and without the destination of protected or limited links.
+- The query string of a short URL is forwarded to the destination (`forwardQuery()` in `redirect-url.ts`), except our own `?src=bio` / `?src=qr` / `?src=qr-<key>` marker, which picks the analytics source scope. Links with `track_conversions` add `?vgb=<code>~<variant>`, which `POST /conversions` accepts back.
 - `/<code>+` previews the destination without counting a click; it hides protected, limited and offline ones.
 - `PUT`/`PATCH`/`DELETE` on `/urls/:shortCode` targets the **primary** code; they do not work via alias.
 - `UrlRecord.bio` lists the bio blocks that use a link and whether visitors see them. It is read from `bio_blocks` every time: never mark bio links with a tag. `BIO_VISIBLE` in `url-service.ts` must follow the same rules as `selectVisibleBlocks()`.
@@ -168,6 +197,10 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - The Design tab shows one section at a time (`SectionTabs`: theme, colors, layout, backdrop, cards, font), and so does the panel of a card (content, style, picture, dates). Keep every section short enough for a laptop screen without scrolling; only the open one draws its previews. Options of the whole page (share, contact, languages) live in `extras.tsx`, below the blocks.
 - The editor's thumbnails (`mini-page.tsx`) are the real `BioPageView`, scaled down. Backgrounds that fill the screen use `--bio-viewport` instead of `100svh`, so they also fit the previews.
 - Bump the key in `bio-cache.ts` when the shape of the cached page changes.
+- Draft and scheduling: `PUT /bio/draft` keeps a document apart, `?draft=<token>` previews it, and visitors get a scheduled one from `publish_at` on, even before the daily job stores it.
+- `getOpenedBio()` is the way to read a page for a visitor outside the page itself: it respects the password. An unlisted or locked page is left out of the sitemap, menus and search engines.
+- What only some block types have lives in `bio_blocks.extra` (items, place, count, contexts). `contexts` shows a card only with a matching `?via=`; the choice is made on the server.
+- The QR code of the page (`page-qr.ts`) is drawn on the server, in its accent, and shown by `share-sheet.tsx` with a native dialog. Keep the script of the public page small: the sheet and the search are the only additions.
 - On public pages, a link or social card disappears while its short link is outside its dates and has no fallback. `link_window` carries those dates to `selectVisibleBlocks()`; `LINK_ONLY` in `bio-service.ts` lists the block types. Every other card stays and only the editor warns.
 - `bio_blocks.look` gives one card its own card style, corners and 3D object; `null` or `auto` means "like the page". Card styles are therefore keyed on `data-cards` of each `.card`, never of `.page`, and `.card[data-cards]` resets the variables so that the page's style does not leak in.
 - `card-object.tsx` draws the 3D objects (screen, phone, cube, record) in CSS only, with the card's picture or its icon on them. `link-cover.ts` copies the cover of a link (YouTube, Spotify, else `og:image`) into `bio_assets` through `POST /bio/covers`: the public page must never load it from the provider.
@@ -184,7 +217,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Required for dashboard/API access (unless local anonymous dev bypass is active): `OIDC_URL`, `OIDC_CLIENT_ID`, `SESSION_SECRET` (min 32 chars). They are optional in the `env.ts` schema so builds and public redirects work without them; `/admin`, `/api`, and Server Actions fail closed at runtime when any is missing.
 - Optional OIDC/roles: `OIDC_CLIENT_SECRET`, `OIDC_SCOPE` (default `openid profile email`), `OIDC_REDIRECT_URI`, `SESSION_TTL_DAYS` (default `1`), `ROLES_CLAIM` (default `groups`), `ROLE_ADMIN`, `ROLE_URLS`, `ROLE_BIO`, `ROLE_VIEWER`.
 - Access policy (at least one required to sign in): `ALLOWED_EMAILS` (comma-separated), `ALLOWED_SUBS` (comma-separated OIDC `sub` values), `ROLE_*`. Operators read their own `sub` at `/session` while signed in. Recommend `ALLOWED_SUBS` when the IdP is shared with other people, because the email claim is not a stable identifier.
-- Domain/port: `DOMAIN` (default `vigab.cc`), `PORT` (default `6111`).
+- Domain/port: `DOMAIN` (default `vigab.cc`), `EXTRA_DOMAINS` (comma-separated, short links only), `PORT` (default `6111`).
 - Database: `DB_URL` or `DATABASE_URL`; or component vars (default `DB_PORT=5432`).
 - Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
 

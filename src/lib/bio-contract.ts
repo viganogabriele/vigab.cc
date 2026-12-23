@@ -3,6 +3,7 @@ import z from "zod"
 import { BioBlockRecord, BioPageRecord } from "./schemas"
 import {
   BIO_BENTO_SIZES,
+  bioBlockExtraSchema,
   bioBlockLookSchema,
   bioBlockPatchSchema,
   bioBlockSchema,
@@ -14,8 +15,11 @@ import {
   bioPagePatchSchema,
   bioPageQuerySchema,
   bioPageSchema,
+  bioSettingsPatchSchema,
   bioSlugSchema,
   isSafeHttpUrl,
+  storedBioBlockPatchSchema,
+  storedBioPageSchema,
 } from "./validations"
 
 const c = initContract()
@@ -69,7 +73,14 @@ export const OpaqueBioBlockRecord = z.object({
   position: z.number().int(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
-  block_type: z.enum(["link", "social", "image", "countdown", "experience"]),
+  block_type: z.enum([
+    "link",
+    "social",
+    "image",
+    "countdown",
+    "experience",
+    "event",
+  ]),
   bento_size: z.enum(BIO_BENTO_SIZES),
   is_active: z.boolean(),
   is_featured: z.boolean(),
@@ -87,6 +98,7 @@ export const OpaqueBioBlockRecord = z.object({
   event_at: bioTimestamp.nullable(),
   period: z.string().nullable(),
   translation: bioBlockTranslationSchema.strip().nullable(),
+  extra: bioBlockExtraSchema.strip().nullable().default(null),
   hasShortLink: z.literal(true),
 })
 
@@ -99,14 +111,52 @@ export const BioPageWithBlocksResponse = z.object({
   blocks: z.array(BioBlockResponse),
 })
 
-export const bioDocumentPutSchema = z
-  .object({
+/**
+ * A whole page on its own: what a draft, a version, a copy, a template and an
+ * exported file are.
+ */
+export const bioDocumentSchema = z
+  .object({ page: bioPagePutSchema, blocks: bioDocumentBlocksSchema })
+  .strict()
+
+export const bioDocumentPutSchema = bioDocumentSchema
+  .extend({
     /** `page.updated_at` the edit started from; null when no page existed. */
     revision: z.string().datetime({ offset: true }).nullable(),
-    page: bioPagePutSchema,
-    blocks: bioDocumentBlocksSchema,
   })
   .strict()
+
+/** A document as it is stored: it can come from another release. */
+export const StoredBioDocument = z.object({
+  page: storedBioPageSchema,
+  blocks: z.array(
+    z.object({ id: bioIdSchema.nullable(), fields: storedBioBlockPatchSchema })
+  ),
+})
+
+/** What surrounds a page; see `bioSettingsPatchSchema`. */
+export const BioPageSettings = z.object({
+  visibility: z.enum(["public", "unlisted"]),
+  has_password: z.boolean(),
+  takeover: z
+    .object({ url: z.string(), until: z.coerce.date().nullable() })
+    .nullable(),
+  project: z.string().nullable(),
+  has_draft: z.boolean(),
+  /** When the draft replaces the page by itself. */
+  publish_at: z.coerce.date().nullable(),
+  /** Opens the draft without an account, as `?draft=`. */
+  draft_token: z.string().nullable(),
+})
+
+export const BioVersion = z.object({
+  id: z.number(),
+  /** When this version was replaced by the next one. */
+  saved_at: z.coerce.date(),
+  /** Who replaced it. */
+  actor: z.string().nullable(),
+  blocks: z.number(),
+})
 
 export const BioPageSummary = z.object({
   id: bioIdSchema,
@@ -117,10 +167,21 @@ export const BioPageSummary = z.object({
   updated_at: z.coerce.date(),
   /** Page views over the last 30 days. */
   views: z.number(),
+  visibility: z.enum(["public", "unlisted"]),
+  has_password: z.boolean(),
+  has_draft: z.boolean(),
+  publish_at: z.coerce.date().nullable(),
+  project: z.string().nullable(),
+  /** Its name in the menu that joins the pages. */
+  menu: z.string(),
 })
 
 export type BioPageSummary = z.infer<typeof BioPageSummary>
 
+export type BioDocument = z.infer<typeof bioDocumentSchema>
+export type StoredBioDocument = z.infer<typeof StoredBioDocument>
+export type BioPageSettings = z.infer<typeof BioPageSettings>
+export type BioVersion = z.infer<typeof BioVersion>
 export type BioDocumentPutInput = z.infer<typeof bioDocumentPutSchema>
 export type BioPagePutInput = z.infer<typeof bioPagePutSchema>
 export type OpaqueBioBlock = z.infer<typeof OpaqueBioBlockRecord>
@@ -192,10 +253,23 @@ export const bioContract = c.router({
   createPage: {
     method: "POST",
     path: "/bio/pages",
-    body: z.object({ slug: bioSlugSchema }).strict(),
-    responses: { 201: BioPageRecord, 400: APIError, 409: APIError },
+    body: z
+      .object({
+        slug: bioSlugSchema,
+        /** Slug of the page to copy with its blocks; null is the main one. */
+        from: z.string().max(25).nullable().optional(),
+        /** What to start from, such as an exported page. */
+        document: bioDocumentSchema.optional(),
+      })
+      .strict(),
+    responses: {
+      201: BioPageRecord,
+      400: APIError,
+      404: APIError,
+      409: APIError,
+    },
     summary:
-      "Create an empty draft page at /p/<slug> with the profile and look of the main one",
+      "Create a draft page at /p/<slug>: with the profile and look of the main one, as a copy, or from a document",
   },
   renamePage: {
     method: "PATCH",
@@ -278,6 +352,65 @@ export const bioContract = c.router({
       409: APIError,
     },
     summary: "Save a bio page and all its blocks in one transaction",
+  },
+  getSettings: {
+    method: "GET",
+    path: "/bio/settings",
+    query: bioPageQuerySchema,
+    responses: { 200: BioPageSettings, 404: APIError },
+    summary: "Get who can open a bio page, its redirect and its draft",
+  },
+  patchSettings: {
+    method: "PATCH",
+    path: "/bio/settings",
+    query: bioPageQuerySchema,
+    body: bioSettingsPatchSchema,
+    responses: { 200: BioPageSettings, 400: APIError, 404: APIError },
+    summary:
+      "Hide a bio page from search engines, protect it, send it elsewhere for a while, or put it in a project",
+  },
+  getDraft: {
+    method: "GET",
+    path: "/bio/draft",
+    query: bioPageQuerySchema,
+    responses: { 200: StoredBioDocument, 404: APIError },
+    summary: "Get the changes kept apart from the page visitors see",
+  },
+  putDraft: {
+    method: "PUT",
+    path: "/bio/draft",
+    query: bioPageQuerySchema,
+    body: bioDocumentSchema
+      .extend({
+        /** When it replaces the page by itself; null waits for a save. */
+        publish_at: z.string().datetime({ offset: true }).nullable(),
+      })
+      .strict(),
+    responses: { 200: BioPageSettings, 400: APIError, 404: APIError },
+    summary:
+      "Keep changes apart from the page visitors see, or schedule when they replace it",
+  },
+  deleteDraft: {
+    method: "DELETE",
+    path: "/bio/draft",
+    query: bioPageQuerySchema,
+    responses: { 204: z.void(), 404: APIError },
+    summary: "Discard the draft of a bio page and its schedule",
+  },
+  listVersions: {
+    method: "GET",
+    path: "/bio/versions",
+    query: bioPageQuerySchema,
+    responses: { 200: z.array(BioVersion), 404: APIError },
+    summary: "List earlier versions of a bio page, newest first",
+  },
+  getVersion: {
+    method: "GET",
+    path: "/bio/versions/:id",
+    pathParams: z.object({ id: bioBlockIdParamSchema }),
+    responses: { 200: StoredBioDocument, 404: APIError },
+    summary:
+      "Get an earlier version of a bio page; save it as the document to bring it back",
   },
   uploadAsset: {
     method: "POST",

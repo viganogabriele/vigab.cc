@@ -1,82 +1,128 @@
-/**
- * Single source of truth for QR Code generation options
- */
+import { z } from "zod"
+import { contrast, isDarker } from "./colors"
 
-export interface QrOptionConfig<T extends string> {
-  label: string
-  options: readonly T[]
-  default: T
-  description?: string[]
-}
+export const QR_DOTS = [
+  "square",
+  "rounded",
+  "fluid",
+  "classy",
+  "dots",
+  "diamond",
+  "bars",
+  "lines",
+] as const
+export const QR_EYES = [
+  "square",
+  "rounded",
+  "circle",
+  "leaf",
+  "cushion",
+] as const
+export const QR_PUPILS = ["square", "rounded", "circle", "diamond"] as const
+export const QR_GRADIENTS = ["diagonal", "down", "radial"] as const
+export const QR_FRAMES = [
+  "none",
+  "label",
+  "pill",
+  "bubble",
+  "ticket",
+  "phone",
+  "corners",
+] as const
 
-export const QR_OPTIONS = {
-  style: {
-    label: "Style",
-    options: ["plain", "styled"] as const,
-    default: "plain" as const,
-    description: [
-      "A styled QR code will use a more aggressive error correction level to include the logo in the center.",
-    ] as const,
+const hex = z.string().regex(/^#[\da-f]{6}$/i, "Use a #rrggbb color")
+
+/** Look of a QR code. Missing options fall back, so old styles keep working. */
+export const qrStyleSchema = z.object({
+  dots: z.enum(QR_DOTS).default("rounded"),
+  eyes: z.enum(QR_EYES).default("rounded"),
+  pupil: z.enum(QR_PUPILS).default("rounded"),
+  color: hex.default("#111318"),
+  /** Second color of the gradient; null for a single one. */
+  color_2: hex.nullable().default(null),
+  gradient: z.enum(QR_GRADIENTS).default("diagonal"),
+  /** Color of the three corners; null uses the one of the dots. */
+  eye_color: hex.nullable().default(null),
+  /** Null is transparent. */
+  background: hex.nullable().default("#ffffff"),
+  /** "site" is the logo of this site; else the path of an upload. */
+  logo: z
+    .string()
+    .regex(/^(?:site|\/bio-assets\/[\w-]+\.(?:png|jpg|webp))$/)
+    .nullable()
+    .default(null),
+  logo_shape: z.enum(["square", "circle"]).default("square"),
+  frame: z.enum(QR_FRAMES).default("none"),
+  caption: z.string().max(30).default(""),
+  /** Color of the frame; null uses the one of the dots. */
+  frame_color: hex.nullable().default(null),
+})
+export type QrStyle = z.infer<typeof qrStyleSchema>
+
+export const DEFAULT_QR_STYLE: QrStyle = qrStyleSchema.parse({})
+
+/** Ready-made looks, each checked by a test to be easy to scan. */
+export const QR_LOOKS: Record<string, Partial<QrStyle>> = {
+  Classic: {
+    dots: "square",
+    eyes: "square",
+    pupil: "square",
+    color: "#000000",
   },
-  background: {
-    label: "Background",
-    options: ["white", "color", "transparent"] as const,
-    default: "white" as const,
-    description: [
-      "Transparent background should be used when placing the QR code on colored surfaces (like in a powerpoint presentation).",
-      "When using a transparent background: always use high-contrast backgrounds and make sure the QR code is easily scannable in its final context.",
-    ] as const,
+  Soft: {},
+  Ink: {
+    dots: "fluid",
+    eyes: "circle",
+    pupil: "circle",
+    color: "#1e1b4b",
+    color_2: "#6d28d9",
   },
-} as const satisfies Record<string, QrOptionConfig<string>>
-
-// Derive TypeScript types from the configuration
-export type QrOptionKey = keyof typeof QR_OPTIONS
-export type QrOptionValue<K extends QrOptionKey> =
-  (typeof QR_OPTIONS)[K]["options"][number]
-
-export type QrOptions = {
-  [K in QrOptionKey]: QrOptionValue<K>
-} & {
-  /** Color of the modules; null uses the default of the style. */
-  color: string | null
-  /** Used when `background` is "color". */
-  backgroundColor: string
-}
-
-export const QR_STYLE_COLORS = { plain: "#000000", styled: "#1447e6" }
-
-export function qrColors(options: QrOptions) {
-  return {
-    color: options.color ?? QR_STYLE_COLORS[options.style],
-    background: {
-      white: "#ffffff",
-      color: options.backgroundColor,
-      transparent: null,
-    }[options.background],
-  }
-}
-
-function luminance(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((start) => {
-    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  Sunset: {
+    dots: "dots",
+    eyes: "circle",
+    pupil: "circle",
+    color: "#9f1239",
+    color_2: "#c2410c",
+    background: "#fff7ed",
+  },
+  Forest: {
+    dots: "classy",
+    eyes: "leaf",
+    pupil: "rounded",
+    color: "#14532d",
+    color_2: "#0f766e",
+    gradient: "down",
+  },
+  Ocean: {
+    dots: "bars",
+    eyes: "cushion",
+    pupil: "rounded",
+    color: "#1e3a8a",
+    color_2: "#0369a1",
+    gradient: "down",
+  },
+  Gem: {
+    dots: "diamond",
+    eyes: "square",
+    pupil: "diamond",
+    color: "#111827",
+    eye_color: "#be123c",
+  },
+  Scan: {
+    dots: "lines",
+    eyes: "rounded",
+    pupil: "rounded",
+    color: "#111827",
+    eye_color: "#1d4ed8",
+    frame: "corners",
+    caption: "Scan me",
+  },
 }
 
 /** Many scanners need clearly darker modules on a lighter background. */
-export function isScannable(color: string, background: string | null) {
-  const [dark, light] = [luminance(color), luminance(background ?? "#ffffff")]
-  return light > dark && (light + 0.05) / (dark + 0.05) >= 4
-}
-
-// Helper to get default options
-export function getDefaultQrOptions(): QrOptions {
-  return {
-    ...(Object.fromEntries(
-      Object.entries(QR_OPTIONS).map(([key, config]) => [key, config.default])
-    ) as Pick<QrOptions, QrOptionKey>),
-    color: null,
-    backgroundColor: "#f1f5f9",
-  }
+export function isScannable(style: QrStyle): boolean {
+  const light = style.background ?? "#ffffff"
+  return [style.color, style.color_2, style.eye_color].every(
+    (color) => !color || (isDarker(color, light) && contrast(color, light) >= 4)
+  )
 }

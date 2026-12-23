@@ -43,31 +43,63 @@ That makes the codebase easy to inspect, change, and operate.
 - **Short links and aliases** — Resolve a primary short code or any alias to
   the same destination; clicks are counted on the owning link.
 - **Link management** — Create, rename, delete, tag, star, and search links
-  from the authenticated dashboard.
+  from the authenticated dashboard. Group them in projects, write notes, archive
+  what is over, change many at once, copy a link with all its options, and find
+  links that lead to the same address.
+- **Paths and domains** — Codes can have a path (`/events/2027`), and the links
+  can also open from other domains (`EXTRA_DOMAINS`), for all links or for one.
+- **History** — Every change and deletion is kept for a year with its author,
+  and can be undone. The dashboard also lists the addresses people asked for
+  that do not exist, ready to become links.
 - **Availability and access** — Click the status of a link to extend it, turn it
   off or bring it back; keep it online until tonight, for a week or between two
   dates; limit its clicks (1 makes a one-time link), protect it with a password
   and choose where it goes when it is not available.
 - **Analytics** — See click volume, recent activity, and per-route aggregates.
-- **QR codes** — Plain or styled, in your colors, as PNG or SVG. Scans are
-  counted apart from clicks.
+  **Insights** compares all links with the period before, by project, and makes
+  read-only reports to share without an account. You can leave your own visits
+  out.
+- **Conversions** — A link that tracks them adds `?vgb=<code>` to its
+  destination. Your site then calls `POST /api/conversions` with
+  `{"ref": "<value of vgb>", "event": "signup"}` and an API token that can do
+  only that.
+- **QR codes** — 12 ready looks, or your own: shapes, gradients, frames with a
+  sentence, logo or photo, transparent background. As PNG, SVG or PDF, also on
+  sheets of labels to cut. One link can have a code for each place, counted
+  apart from the others and from clicks. The dashboard warns when a look is hard
+  to scan. Codes without a link (Wi-Fi, contact, message) are made too.
 - **Query strings and UTM** — `/code?utm_source=cv` reaches the destination, and
   the dashboard edits UTM parameters for you.
 - **Link preview** — Add `+` to a short URL to see where it goes.
 - **Social preview** — Choose the title, description and image that chats show
   for a link.
-- **Destination rules** — Send visitors elsewhere by country and device.
+- **Destination rules** — Send visitors elsewhere by country, device, language,
+  day and hour. Split them between several versions, show a page before the
+  redirect, and name a spare address for when the destination breaks.
 - **Bio pages** — A main page at `/` and others such as `/cv`, in one or two
   languages. Blocks include links, countdowns, the newest entry of a feed, and
   YouTube, Spotify and Cal.com embeds that load only when pressed. 19 styles, from
   plain to glass and 3D, whose parts can be mixed. Every card can have its own
   style, and show the cover of its link on a screen, a phone, a cube or a record
-  in 3D.
+  in 3D. Pressing the photo shows the QR code of the page, in its colors.
+  Galleries, questions, lists, events with a calendar file, maps, booking and PDF
+  cards; a search, a menu and sections that open; cards for some visitors only
+  (`?via=stage`).
+- **Bio drafts and versions** — Work on a page without changing what visitors
+  see, share a private preview, publish at a date, and go back to an older
+  version. Start from a template, a copy or a file. A page can be unlisted,
+  behind a password, or lead somewhere else for a while.
+- **Messages and webhooks** — Slack, Discord, Telegram, ntfy or signed JSON when
+  a link breaks, is about to end, or passes a round number of clicks, and a
+  summary every week. Failed deliveries are tried again.
+- **Everywhere else** — A bookmarklet, the share menu of Android, a browser
+  extension, Raycast, a command line and an iPhone shortcut: see
+  [`tools`](tools/README.md). `/badge/<code>.svg` is a badge for a README.
 - **API tokens** — Give scripts limited, revocable access to the REST API.
 - **Broken links** — A daily job finds destinations that stopped answering and
   marks them in the dashboard.
 - **CSV** — Export links and daily statistics, and import up to 500 links at a
-  time. Exports do not contain passwords, so the import skips links that had one
+  time, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. Exports do not contain passwords, so the import skips links that had one
   until you fill in a `password` column, and links with no clicks left. Text cells that start like a
   spreadsheet formula (`=`, `+`, `-`, `@`) are exported with a leading
   apostrophe, which the import removes.
@@ -147,6 +179,11 @@ tables on startup.
 variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, and `DB_NAME`) are also
 supported. `DOMAIN` is the value used when displaying and encoding short URLs. It
 is read when the server runs, so a prebuilt image works with any domain.
+
+`EXTRA_DOMAINS` (`go.example.com,example.org`) names other domains that point to
+the same deployment. They open every short link; the dashboard and the bio pages
+stay on `DOMAIN`. A link can also be made for one of them only: the same code
+then leads elsewhere on the others.
 
 The database connection is **not encrypted** unless you ask for it. When the
 database is on another host, add `?sslmode=verify-full` to `DB_URL`, or set

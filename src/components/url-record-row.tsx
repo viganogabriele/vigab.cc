@@ -1,26 +1,47 @@
 import {
+  Archive,
+  ArchiveRestore,
   ChartColumn,
   Copy,
   CornerDownRight,
   Edit,
+  Ellipsis,
   Eye,
   EyeOff,
+  Folder,
+  History,
   Pointer,
   QrCode,
+  Shuffle,
   Split,
   Star,
+  StickyNote,
   Trash2,
   Unlink,
 } from "lucide-react"
 import { copyToClipboard } from "@/lib/clipboard"
+import { splitCode } from "@/lib/codes"
 import { isBroken } from "@/lib/link-access"
 import type { UrlRecord } from "@/lib/schemas"
-import { displayUrl, makeShortUrl, relativeTime } from "@/lib/utils"
+import {
+  displayCode,
+  displayUrl,
+  makeShortUrl,
+  relativeTime,
+} from "@/lib/utils"
 import { useDomain } from "./domain-provider"
 import { LinkStatus } from "./link-status"
 import { TagChip } from "./tag-chip"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
+import { Checkbox } from "./ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu"
 import { TableCell, TableRow } from "./ui/table"
 
 // Keep repeated row controls lightweight when switching pages.
@@ -48,7 +69,12 @@ export type UrlRecordRowProps = {
   canWrite: boolean
   /** Current search, so a link found through an alias shows that alias. */
   search?: string
+  /** While choosing links, a checkbox takes the place of the star. */
+  chosen?: { has: (id: number) => boolean; toggle: (url: UrlRecord) => void }
   onDelete: (url: UrlRecord) => void
+  onHistory: (url: UrlRecord) => void
+  onArchive: (url: UrlRecord) => void
+  onProject: (project: string) => void
   onEdit: (url: UrlRecord) => void
   onQrCode: (url: UrlRecord) => void
   onToggleStar: (url: UrlRecord) => void
@@ -63,9 +89,30 @@ function AccessBadges({ url }: { url: UrlRecord }) {
   return (
     <>
       {url.targets.length > 0 && (
-        <Badge variant="secondary" title="Destinations by country and device">
+        <Badge
+          variant="secondary"
+          title="Rules that send some visitors elsewhere"
+        >
           <Split className="h-3 w-3" />
           {url.targets.length}
+        </Badge>
+      )}
+      {url.variants.length > 0 && (
+        <Badge variant="secondary" title="Destinations that share the clicks">
+          <Shuffle className="h-3 w-3" />
+          {url.variants.length}
+        </Badge>
+      )}
+      {url.notes && (
+        <Badge variant="secondary" title={url.notes}>
+          <StickyNote className="h-3 w-3" />
+          <span className="sr-only">Notes</span>
+        </Badge>
+      )}
+      {url.archived_at && (
+        <Badge variant="outline" title="It still works">
+          <Archive className="h-3 w-3" />
+          Archived
         </Badge>
       )}
       {isBroken(url) && (
@@ -85,8 +132,19 @@ function AccessBadges({ url }: { url: UrlRecord }) {
 function StarButton({
   url,
   canWrite,
+  chosen,
   onToggleStar,
-}: Pick<UrlRecordRowProps, "url" | "canWrite" | "onToggleStar">) {
+}: Pick<UrlRecordRowProps, "url" | "canWrite" | "chosen" | "onToggleStar">) {
+  if (chosen)
+    return (
+      <span className="grid size-8 place-items-center">
+        <Checkbox
+          aria-label={`Choose ${displayCode(url.short_code)}`}
+          checked={chosen.has(url.id)}
+          onCheckedChange={() => chosen.toggle(url)}
+        />
+      </span>
+    )
   return (
     <IconButton
       label={url.is_starred ? "Remove star" : "Add star"}
@@ -134,10 +192,23 @@ function BioBadge({ url, onBio }: Pick<UrlRecordRowProps, "url" | "onBio">) {
   )
 }
 
-function Tags({ url, onTag, onBio }: UrlRecordRowProps) {
+function Tags({ url, onTag, onBio, onProject }: UrlRecordRowProps) {
   return (
     <div className="flex flex-wrap gap-1 empty:hidden [&>button]:max-w-full">
       <BioBadge url={url} onBio={onBio} />
+      {url.project && (
+        <Badge asChild variant="outline" className="max-w-40">
+          <button
+            type="button"
+            title={`Show the project ${url.project}`}
+            className="transition-colors hover:bg-accent"
+            onClick={() => onProject(url.project as string)}
+          >
+            <Folder />
+            <span className="truncate">{url.project}</span>
+          </button>
+        </Badge>
+      )}
       {url.tags.map((tag) => (
         <TagChip key={tag} tag={tag} onClick={() => onTag(tag)} />
       ))}
@@ -152,6 +223,7 @@ function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
     Number(Boolean(query) && alias.toLowerCase().includes(query as string))
   const aliases = url.aliases.toSorted((a, b) => matches(b) - matches(a))
   const hidden = aliases.length - VISIBLE_ALIASES
+  const { host, path } = splitCode(url.short_code)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-1">
@@ -162,8 +234,8 @@ function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
           title={makeShortUrl(domain, url)}
           className="truncate font-mono text-blue-400 hover:underline"
         >
-          <span className="opacity-60">{domain}/</span>
-          {url.short_code}
+          <span className="opacity-60">{host ?? domain}/</span>
+          {path}
         </a>
         <IconButton
           label="Copy short link"
@@ -184,10 +256,7 @@ function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
             {aliases.length === 1 ? "Alias" : "Aliases"}
           </span>
           <span className="truncate font-mono text-foreground/80">
-            {aliases
-              .slice(0, VISIBLE_ALIASES)
-              .map((alias) => `/${alias}`)
-              .join(", ")}
+            {aliases.slice(0, VISIBLE_ALIASES).map(displayCode).join(", ")}
           </span>
           {hidden > 0 && <span className="shrink-0">+{hidden} more</span>}
         </button>
@@ -229,6 +298,8 @@ function Actions({
   onQrCode,
   onEdit,
   onDelete,
+  onHistory,
+  onArchive,
 }: UrlRecordRowProps) {
   return (
     <div className="flex items-center justify-end gap-1">
@@ -242,15 +313,36 @@ function Actions({
         <QrCode />
       </IconButton>
       {canWrite && (
-        <>
-          <IconButton label="Edit link and aliases" onClick={() => onEdit(url)}>
-            <Edit />
-          </IconButton>
-          <IconButton label="Delete" onClick={() => onDelete(url)}>
-            <Trash2 className="stroke-destructive" />
-          </IconButton>
-        </>
+        <IconButton label="Edit link and aliases" onClick={() => onEdit(url)}>
+          <Edit />
+        </IconButton>
       )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton label="More">
+            <Ellipsis />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => onHistory(url)}>
+            <History />
+            History
+          </DropdownMenuItem>
+          {canWrite && (
+            <>
+              <DropdownMenuItem onSelect={() => onArchive(url)}>
+                {url.archived_at ? <ArchiveRestore /> : <Archive />}
+                {url.archived_at ? "Restore from the archive" : "Archive"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => onDelete(url)}>
+                <Trash2 className="stroke-destructive" />
+                Delete
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

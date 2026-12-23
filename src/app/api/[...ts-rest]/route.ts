@@ -1,6 +1,7 @@
 import { createNextHandler } from "@ts-rest/serverless/next"
 import { NextRequest } from "next/server"
 import { env } from "@/env"
+import { actor, actorName } from "@/lib/actor"
 import { analyticsService } from "@/lib/analytics-service"
 import { authorizeApi, UNAUTHENTICATED_RESPONSE } from "@/lib/api-auth"
 import {
@@ -16,7 +17,10 @@ import { BioError } from "@/lib/bio-service"
 import { contract } from "@/lib/contract"
 import { toCsv } from "@/lib/csv"
 import { verifiedCaller } from "@/lib/internal-caller"
+import { notifyCreated, notifyDeleted, notifyUpdated } from "@/lib/link-events"
+import { linkFailure } from "@/lib/link-failure"
 import { type ImportRow, linksToCsv, parseLinksCsv } from "@/lib/links-csv"
+import { platformHandlers } from "@/lib/platform-handlers"
 import { tokenService } from "@/lib/token-service"
 import { revalidateUrlCodes } from "@/lib/url-cache"
 import {
@@ -24,18 +28,6 @@ import {
   expectedLinkError,
   urlService,
 } from "@/lib/url-service"
-
-/** 400 for what the caller can correct. Anything else is logged and hidden. */
-function linkFailure(error: unknown) {
-  const expected = expectedLinkError(error)
-  if (expected !== null)
-    return { status: 400 as const, body: { error: expected } }
-  console.error("Failed to change a link:", error)
-  return {
-    status: 500 as const,
-    body: { error: "Something went wrong on the server. Try again later." },
-  }
-}
 
 const handler = createNextHandler(
   contract,
@@ -64,6 +56,7 @@ const handler = createNextHandler(
         )
         revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
         if (body.aliases?.length) revalidateBio()
+        notifyCreated(urlRecord)
         return { status: 201, body: urlRecord }
       } catch (error) {
         if (error instanceof BioLinkMergeForbiddenError)
@@ -86,6 +79,7 @@ const handler = createNextHandler(
       const urlRecord = await urlService.updateUrl(params.shortCode, body.url)
       if (!urlRecord) return { status: 404, body: { error: "URL not found" } }
       revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
+      notifyUpdated(urlRecord)
       return { status: 200, body: urlRecord }
     },
 
@@ -98,6 +92,13 @@ const handler = createNextHandler(
         revalidateUrlCodes([urlRecord.short_code, ...urlRecord.aliases])
         // Cards of the bio disappear while their link is offline.
         revalidateBio()
+        // Notes and stars are for the dashboard only.
+        if (
+          Object.keys(body).some(
+            (key) => key !== "is_starred" && key !== "notes"
+          )
+        )
+          notifyUpdated(urlRecord)
         return { status: 200, body: urlRecord }
       } catch (error) {
         return linkFailure(error)
@@ -114,6 +115,7 @@ const handler = createNextHandler(
         if (!deletedCodes)
           return { status: 404, body: { error: "URL not found" } }
         revalidateUrlCodes(deletedCodes)
+        notifyDeleted([params.shortCode])
         return { status: 204, body: undefined }
       } catch (error) {
         if (error instanceof BioError && error.status === 409)
@@ -149,15 +151,7 @@ const handler = createNextHandler(
       if (!auth.ok) return auth.response
       const urlRecord = await urlService.getUrlByShortCode(params.shortCode)
       if (!urlRecord) return { status: 404, body: { error: "URL not found" } }
-      let tagName: string
-      try {
-        // ts-rest passes path params still percent-encoded.
-        tagName = decodeURIComponent(params.tagName)
-      } catch {
-        // A malformed "%" cannot be the name of any tag.
-        return { status: 404, body: { error: "Tag not found" } }
-      }
-      const deleted = await urlService.removeTag(urlRecord.id, tagName)
+      const deleted = await urlService.removeTag(urlRecord.id, params.tagName)
       if (!deleted) return { status: 404, body: { error: "Tag not found" } }
       return { status: 204, body: undefined }
     },
@@ -352,6 +346,7 @@ const handler = createNextHandler(
       return { status: 204, body: undefined }
     },
 
+    platform: platformHandlers,
     bio: bioHandlers,
   },
   { handlerType: "app-router", basePath: "/api" }
@@ -416,7 +411,10 @@ async function guardedHandler(request: NextRequest): Promise<Response> {
       { status: 403 }
     )
   }
-  return handleWrite(request)
+  // The history records who made the change.
+  return actor.run(actor.getStore() ?? actorName(ctx), () =>
+    handleWrite(request)
+  )
 }
 
 /** Accept an API token instead of the session. A bad token never falls back. */
@@ -426,13 +424,15 @@ function withToken(next: (request: NextRequest) => Promise<Response>) {
       .get("authorization")
       ?.match(/^Bearer\s+(\S+)$/i)?.[1]
     if (!token) return next(request)
-    const scopes = await tokenService.authenticate(token)
-    if (!scopes)
+    const caller = await tokenService.authenticate(token)
+    if (!caller)
       return Response.json(
         { error: "Invalid or expired API token" },
         { status: 401, headers: { "WWW-Authenticate": "Bearer" } }
       )
-    return verifiedCaller.run(scopes, () => next(request))
+    return actor.run(`Token: ${caller.name}`, () =>
+      verifiedCaller.run(caller.scopes, () => next(request))
+    )
   }
 }
 

@@ -2,16 +2,37 @@ import { z } from "zod"
 import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
-import type { Device } from "./click-dimensions"
+import { type Device, SYSTEMS } from "./click-dimensions"
+import { splitCode } from "./codes"
+import { QR_DOTS, qrStyleSchema } from "./qr-config"
+
+/** Longest code that fits the database, with its domain and its path. */
+export const MAX_CODE_LENGTH = 160
+const SEGMENT = "[a-zA-Z0-9_-]{1,25}"
+const CODE_RE = new RegExp(`^${SEGMENT}(?:/${SEGMENT}){0,3}$`)
+const HOST_RE =
+  /^(?=.{4,60}$)(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z][a-z\d-]*[a-z\d]$/
 
 export const shortCodeValidator = z
   .string()
   .min(2, "Short code must be at least 2 characters")
-  .max(25, "Short code must be at most 25 characters")
-  .regex(
-    /^[a-zA-Z0-9_-]+$/,
-    "Short code can only contain letters, numbers, hyphens and underscores"
-  )
+  .max(MAX_CODE_LENGTH, "This short code is too long")
+  .refine((code) => {
+    const { host } = splitCode(code)
+    return host === null || HOST_RE.test(host)
+  }, "This is not a domain name")
+  .superRefine((code, ctx) => {
+    const { path } = splitCode(code)
+    if (CODE_RE.test(path)) return
+    ctx.addIssue({
+      code: "custom",
+      message: path.split("/").some((part) => part.length > 25)
+        ? "Short code must be at most 25 characters"
+        : path.includes("/")
+          ? "Use up to 4 parts of letters, numbers, hyphens and underscores, like events/2027"
+          : "Short code can only contain letters, numbers, hyphens and underscores",
+    })
+  })
 
 /**
  * Codes that collide with static app routes. Static Next routes take
@@ -31,13 +52,25 @@ export const RESERVED_SHORT_CODES: ReadonlySet<string> = new Set([
   "session",
 ])
 
-/** Validator for codes being newly assigned (create, alias, rename). */
-export const newShortCodeValidator = shortCodeValidator.refine(
-  (code) => !RESERVED_SHORT_CODES.has(code),
-  "This short code is reserved"
-)
+/** Folders of the app: a code can have these names, but not live inside them. */
+const RESERVED_FOLDERS: ReadonlySet<string> = new Set([
+  "badge",
+  "bio-assets",
+  "bio-clicks",
+  "bio-events",
+  "files",
+  "report",
+])
 
-const LOOKUPABLE_SHORT_CODE_RE = /^[a-zA-Z0-9_-]{1,25}$/
+/** Validator for codes being newly assigned (create, alias, rename). */
+export const newShortCodeValidator = shortCodeValidator.refine((code) => {
+  const { path } = splitCode(code)
+  const [first] = path.split("/")
+  return (
+    !RESERVED_SHORT_CODES.has(first) &&
+    (first === path || !RESERVED_FOLDERS.has(first))
+  )
+}, "This short code is reserved")
 
 /**
  * Fast syntactic pre-check for redirect lookups: rejects scanner/asset paths
@@ -45,7 +78,7 @@ const LOOKUPABLE_SHORT_CODE_RE = /^[a-zA-Z0-9_-]{1,25}$/
  * hit the cache or wake up Postgres. Allows 1-char legacy codes just in case.
  */
 export function isLookupableShortCode(code: string): boolean {
-  return LOOKUPABLE_SHORT_CODE_RE.test(code)
+  return CODE_RE.test(code)
 }
 
 /**
@@ -123,34 +156,167 @@ export const TARGET_DEVICES = [
   "Desktop",
 ] as const satisfies readonly Device[]
 
+const clock = z
+  .string()
+  .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Use hours like 09:30")
+export function isTimeZone(name: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const linkTargetFields = z.object({
+  countries: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z]{2}$/, "Use two-letter country codes, like IT")
+    )
+    .max(250)
+    .default([]),
+  devices: z.array(z.enum(TARGET_DEVICES)).default([]),
+  systems: z.array(z.enum(SYSTEMS)).optional(),
+  /** Languages of the browser, without the region. */
+  languages: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z]{2,3}$/, "Use language codes, like en")
+    )
+    .max(50)
+    .optional(),
+  /** `?src=`, `utm_source`, the key of a QR code, or the referring host. */
+  sources: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(
+          /^[a-z\d][\w.-]{0,79}$/,
+          "Use a source like newsletter, or a host like instagram.com"
+        )
+    )
+    .max(50)
+    .optional(),
+  /** Days of the week, 0 is Sunday. */
+  days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  /** `to` is not included; hours that end before they start pass midnight. */
+  hours: z.object({ from: clock, to: clock }).optional(),
+  /** Of `days` and `hours`; UTC without it. */
+  time_zone: z
+    .string()
+    .max(60)
+    .refine(isTimeZone, "This is not a time zone")
+    .optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  until: z.string().datetime({ offset: true }).optional(),
+  url: destinationSchema,
+})
+
 /** Another destination for some visitors. All given conditions must match. */
-export const linkTargetSchema = z
-  .object({
-    countries: z
-      .array(
-        z
-          .string()
-          .trim()
-          .toUpperCase()
-          .regex(/^[A-Z]{2}$/, "Use two-letter country codes, like IT")
-      )
-      .max(250)
-      .default([]),
-    devices: z.array(z.enum(TARGET_DEVICES)).default([]),
-    url: destinationSchema,
-  })
+export const linkTargetSchema = linkTargetFields
   .strict()
   .refine(
-    ({ countries, devices }) => countries.length > 0 || devices.length > 0,
-    "Choose at least one country or device"
+    (target) =>
+      Boolean(
+        target.countries.length ||
+          target.devices.length ||
+          target.systems?.length ||
+          target.languages?.length ||
+          target.sources?.length ||
+          target.days?.length ||
+          target.hours ||
+          target.from ||
+          target.until
+      ),
+    "Choose at least one condition, such as a country or a device"
+  )
+  .refine(
+    ({ hours }) => !hours || hours.from !== hours.to,
+    "The hours of a rule must start and end at different times"
+  )
+  .refine(
+    ({ from, until }) => !from || !until || new Date(from) < new Date(until),
+    "A rule must end after it starts"
   )
 export type LinkTarget = z.infer<typeof linkTargetSchema>
+/** Records leave out the conditions of a newer release instead of failing. */
+export const storedLinkTargetSchema = linkTargetFields.strip()
+
+/** One of the destinations that share the clicks of a link. */
+export const linkVariantSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give every variant a name")
+    .max(40)
+    .regex(
+      /^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u,
+      "Names of variants can only have letters, numbers and spaces"
+    ),
+  url: destinationSchema,
+  weight: z.number().int().min(1).max(100),
+})
+export type LinkVariant = z.infer<typeof linkVariantSchema>
+
+/** The page shown before the redirect. Its look also dresses the password page. */
+export const linkNoticeSchema = z.object({
+  title: z.string().trim().max(80).default(""),
+  text: z.string().trim().max(600).default(""),
+  /** Words of the button; "Continue" without them. */
+  button: z.string().trim().max(30).default(""),
+  color: z
+    .string()
+    .regex(/^#[\da-f]{6}$/i, "Use a #rrggbb color")
+    .nullable()
+    .default(null),
+  image: z
+    .string()
+    .refine(isAllowedImageUrl, "Upload the picture first")
+    .nullable()
+    .default(null),
+  /** False only gives the password page this look, without another step. */
+  confirm: z.boolean().default(true),
+})
+export type LinkNotice = z.infer<typeof linkNoticeSchema>
+
+export const projectName = z.string().trim().min(1).max(50)
 
 export const linkSettingsSchema = linkAccessSchema
   .merge(linkPreviewSchema)
   .extend({
     /** Checked in order; the first match wins, else the normal destination. */
     targets: z.array(linkTargetSchema).max(20).optional(),
+    /** Share the clicks that no rule takes. The normal destination is unused. */
+    variants: z
+      .array(linkVariantSchema)
+      .max(10)
+      .refine((all) => all.length !== 1, "Add at least two variants")
+      .refine(
+        (all) =>
+          new Set(all.map((v) => v.name.toLowerCase())).size === all.length,
+        "Every variant needs its own name"
+      )
+      .optional(),
+    notice: linkNoticeSchema.nullable().optional(),
+    /** Opened while the daily check finds the destination broken. */
+    backup_url: destinationSchema.nullable().optional(),
+    /** Groups the links, and bio pages, of a campaign, client or event. */
+    project: projectName.nullable().optional(),
+    /** Only people who manage links read them. */
+    notes: z.string().trim().max(2000).nullable().optional(),
+    /** Archived links keep working, but the list leaves them out. */
+    archived: z.boolean().optional(),
+    /** Adds `?vgb=` to the destination, to report conversions back. */
+    track_conversions: z.boolean().optional(),
   })
 export type LinkSettingsInput = z.infer<typeof linkSettingsSchema>
 
@@ -159,6 +325,7 @@ export const API_SCOPES = [
   "urls:write",
   "bio:read",
   "bio:write",
+  "conversions:write",
 ] as const
 export type ApiScope = (typeof API_SCOPES)[number]
 
@@ -211,6 +378,86 @@ export const editUrlSchema = z.object({
 
 export type EditUrlInput = z.infer<typeof editUrlSchema>
 
+/** One change to many links at once, chosen by their primary codes. */
+export const bulkEditSchema = z
+  .object({
+    codes: z.array(shortCodeValidator).min(1).max(500),
+    addTags: newTags.optional(),
+    removeTags: z.array(z.string()).max(MAX_LINK_ITEMS).optional(),
+    project: projectName.nullable().optional(),
+    archived: z.boolean().optional(),
+    /** Changes a piece of every address, such as the domain of a moved site. */
+    replace: z
+      .object({
+        from: z.string().trim().min(4, "Write a longer piece").max(2000),
+        to: z.string().trim().max(2000),
+      })
+      .strict()
+      .optional(),
+    /** Deletes the links; the history can bring them back. */
+    remove: z.boolean().optional(),
+  })
+  .strict()
+export type BulkEditInput = z.infer<typeof bulkEditSchema>
+
+export const WEBHOOK_EVENTS = [
+  "link.created",
+  "link.updated",
+  "link.deleted",
+  "link.broken",
+  "link.recovered",
+  "link.expiring",
+  "link.milestone",
+  "bio.published",
+  "report.weekly",
+] as const
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+
+export const createWebhookSchema = z
+  .object({
+    url: destinationSchema.refine(
+      (url) => /^https:/i.test(url),
+      "Use an HTTPS address"
+    ),
+    events: z.array(z.enum(WEBHOOK_EVENTS)).min(1, "Choose at least one event"),
+  })
+  .strict()
+export type CreateWebhookInput = z.infer<typeof createWebhookSchema>
+
+export const qrCodeSchema = z
+  .object({
+    label: z.string().trim().min(1, "Say where this code goes").max(80),
+    /** Look of the code, see `QrStyle`. */
+    style: qrStyleSchema.nullable().optional(),
+  })
+  .strict()
+
+export const createReportSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give the report a name").max(80),
+    /** Only the links of this project; without it, all of them. */
+    project: projectName.nullable().default(null),
+    expires_in_days: z.number().int().min(1).max(3650).optional(),
+  })
+  .strict()
+export type CreateReportInput = z.input<typeof createReportSchema>
+
+/** Campaign fields saved with a name. */
+export const utmPresetSchema = z
+  .object({
+    source: z.string().trim().max(100).default(""),
+    medium: z.string().trim().max(100).default(""),
+    campaign: z.string().trim().max(100).default(""),
+    term: z.string().trim().max(100).default(""),
+    content: z.string().trim().max(100).default(""),
+  })
+  .strict()
+export type UtmPreset = z.infer<typeof utmPresetSchema>
+
+export const PRESET_KINDS = ["utm", "qr", "look"] as const
+export type PresetKind = (typeof PRESET_KINDS)[number]
+export const presetName = z.string().trim().min(1, "Give it a name").max(60)
+
 export const aliasSchema = z.object({
   aliasCode: newShortCodeValidator,
 })
@@ -233,7 +480,7 @@ export function isSafeHref(raw: string) {
   if (/^https?:\/\/[^/]/i.test(raw)) return isSafeHttpUrl(raw)
   return (
     /^mailto:[^@/?#]+@[^@/?#]+(?:\?.*)?$/i.test(raw) ||
-    /^tel:\+?\d[\d().-]*$/i.test(raw)
+    /^(?:tel|sms):\+?\d[\d().-]*(?:\?body=[^&#]*)?$/i.test(raw)
   )
 }
 
@@ -394,8 +641,27 @@ export const bioStyleSchema = z.object({
   spacing: z.enum(["roomy", "compact"]).default("roomy"),
   /** Public "Share" button with a QR code of the page. */
   share: z.boolean().default(false),
+  /** Pressing the photo opens the same QR code. */
+  share_photo: z.boolean().default(true),
+  /** Shape of the dots of that QR code; "auto" follows the corners. */
+  qr: z.enum(["auto", ...QR_DOTS]).default("auto"),
+  /** Search field above the cards. */
+  search: z.boolean().default(false),
+  /** Name of the page in the menu that joins the pages; empty is not in it. */
+  menu: z.string().max(24).default(""),
 })
 export type BioStyle = z.infer<typeof bioStyleSchema>
+
+/** A look saved with a name, to use on other pages. */
+export const bioLookSchema = z
+  .object({
+    theme_preset: z.enum(BIO_THEMES),
+    accent_color: hexColor,
+    layout_mode: z.enum(["bento", "list"]),
+    style: bioStyleSchema,
+  })
+  .strict()
+export type BioSavedLook = z.infer<typeof bioLookSchema>
 
 /** Contact card offered at /contact.vcf. Everything in it is public. */
 export const bioVcardSchema = z
@@ -489,6 +755,74 @@ export const bioPageQuerySchema = z.object({
 })
 
 export const bioIdSchema = z.number().int().positive().max(2147483647)
+
+export const BIO_MAX_ITEMS = 40
+/** A question, a picture or a row: what fills a block made of many things. */
+const bioItemSchema = z
+  .object({
+    title: z.string().max(140).default(""),
+    text: z.string().max(1000).default(""),
+    /** The short word at the end of a row, such as a price. */
+    detail: z.string().max(40).default(""),
+    image_url: imageUrl.nullable().default(null),
+    url: z
+      .string()
+      .refine(isSafeHref, "Invalid bio destination")
+      .nullable()
+      .default(null),
+  })
+  .strict()
+export type BioItem = z.infer<typeof bioItemSchema>
+
+/** Name of a version of the page: `?via=cv` shows what is made for "cv". */
+export const bioContextSchema = z
+  .string()
+  .regex(/^[a-z\d][\w-]{0,29}$/, "Use small letters, digits and dashes")
+
+const bioExtraFields = z.object({
+  /** Seen only when the address asks for one of these. */
+  contexts: z.array(bioContextSchema).max(10).optional(),
+  /** Seen only in this language of the page. */
+  lang: languageTag.optional(),
+  /** Words that find the card in the search of the page. */
+  keywords: z.string().max(200).optional(),
+  /** Another size, place or presence on narrow screens. */
+  phone_size: z.enum(BIO_BENTO_SIZES).optional(),
+  phone_order: z.enum(["first", "last"]).optional(),
+  hide_on: z.enum(["phone", "desktop"]).optional(),
+  /** Headings: the cards below stay closed until they are asked for. */
+  collapse: z.boolean().optional(),
+  /** Links: a button that stays at the bottom of the screen. */
+  sticky: z.boolean().optional(),
+  /** Feeds: how many entries. */
+  count: z.number().int().min(1).max(6).optional(),
+  /** Events. */
+  ends_at: timestamp.nullable().optional(),
+  location: z.string().max(140).optional(),
+  /** Where the hours of the event are read, such as "Europe/Rome". */
+  time_zone: z
+    .string()
+    .max(60)
+    .refine(isTimeZone, "Unknown time zone")
+    .optional(),
+  /** Questions, pictures or rows. */
+  items: z.array(bioItemSchema).max(BIO_MAX_ITEMS).optional(),
+})
+/** What only some blocks have, or few of them use. */
+export const bioBlockExtraSchema = bioExtraFields.strict()
+export type BioBlockExtra = z.infer<typeof bioBlockExtraSchema>
+const storedExtra = bioExtraFields
+  .extend({
+    items: z.array(bioItemSchema.strip()).optional(),
+    lang: z.string().optional(),
+  })
+  .strip()
+  .nullable()
+  .default(null)
+
+/** Blocks made of `extra.items`. */
+export const BIO_ITEM_BLOCKS = ["faq", "gallery", "list"] as const
+
 const storedBioBlockFields = z
   .object({
     block_type: z.enum([
@@ -502,6 +836,8 @@ const storedBioBlockFields = z
       "countdown",
       "feed",
       "experience",
+      "event",
+      ...BIO_ITEM_BLOCKS,
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
     is_active: z.boolean().default(true),
@@ -527,11 +863,12 @@ const storedBioBlockFields = z
     image_alt: z.string().max(140).nullable().default(null),
     color: hexColor,
     look: bioBlockLookSchema.nullable().default(null),
-    /** The moment a countdown runs to. */
+    /** The moment a countdown runs to, or an event starts. */
     event_at: timestamp.nullable().default(null),
     /** When an experience took place, in free words: "2024 – now". */
     period: z.string().max(60).nullable().default(null),
     translation: bioBlockTranslationSchema.nullable().default(null),
+    extra: bioBlockExtraSchema.nullable().default(null),
   })
   .strict()
 const iconKey = z.enum(BIO_ICON_KEYS).nullable().default(null)
@@ -543,6 +880,7 @@ export const bioBlockRecordFields = storedBioBlockFields
   .extend({
     look: bioBlockLookSchema.strip().nullable().default(null),
     translation: bioBlockTranslationSchema.strip().nullable().default(null),
+    extra: storedExtra,
   })
   // The type of a strict object, so both can build the union below.
   .strip() as unknown as typeof storedBioBlockFields
@@ -586,13 +924,21 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         event_at: timestamp,
         period: unused,
       }),
+      all.extend({
+        block_type: z.literal("event"),
+        event_at: timestamp,
+        period: unused,
+      }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
+      prose.extend({ block_type: z.literal("faq") }),
+      prose.extend({ block_type: z.literal("gallery") }),
+      prose.extend({ block_type: z.literal("list") }),
       pictured.extend({
         block_type: z.literal("embed"),
         url_id: unused,
         direct_url: z
           .string()
-          .refine(parseEmbed, "Use a YouTube, Spotify or Cal.com link"),
+          .refine(parseEmbed, "Use a link that can open inside the page"),
       }),
       clickable.extend({
         block_type: z.literal("feed"),
@@ -632,4 +978,28 @@ export const bioDocumentBlocksSchema = z
       .strict()
   )
   .max(BIO_MAX_BLOCKS, BIO_TOO_MANY_BLOCKS)
+/** Who can open a page and when; the page itself is in the document. */
+export const bioSettingsPatchSchema = z
+  .object({
+    visibility: z
+      .enum(["public", "unlisted"])
+      .describe("unlisted pages open, but search engines do not list them"),
+    /** Null removes it. */
+    password: z.string().min(MIN_PASSWORD_LENGTH).max(128).nullable(),
+    /** Where the page leads instead, until a date or until it is removed. */
+    takeover: z
+      .object({
+        url: z
+          .string()
+          .max(2048)
+          .refine(isSafeHttpUrl, "Use the web address of the launch"),
+        until: timestamp.nullable().default(null),
+      })
+      .strict()
+      .nullable(),
+    project: projectName.nullable(),
+  })
+  .partial()
+  .strict()
+export type BioSettingsPatch = z.infer<typeof bioSettingsPatchSchema>
 export const bioOrderSchema = z.object({ ids: z.array(bioIdSchema) }).strict()

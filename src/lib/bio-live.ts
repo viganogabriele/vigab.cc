@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache"
 import { env } from "@/env"
-import { type FeedItem, fetchLatestItem } from "./feed"
+import { type FeedItem, fetchFeed } from "./feed"
 import { githubRepository } from "./repository"
 import { safeFetch } from "./safe-fetch"
 import type { BioBlock } from "./schemas"
@@ -9,7 +9,7 @@ export type RepositoryFacts = { stars: number; language: string | null }
 /** What other sites say about a block, by block id. */
 export type BioLiveData = Record<
   number,
-  { item?: FeedItem; repository?: RepositoryFacts }
+  { items?: FeedItem[]; repository?: RepositoryFacts }
 >
 
 const HOUR = 3600
@@ -42,9 +42,11 @@ async function fetchRepository(path: string): Promise<RepositoryFacts> {
 const cachedRepository = unstable_cache(fetchRepository, ["bio-repository"], {
   revalidate: 6 * HOUR,
 })
-const cachedItem = unstable_cache(
-  (url: string) => fetchLatestItem(url),
-  ["bio-feed"],
+/** Entries read from every feed: as many as a card can show. */
+const MAX_ENTRIES = 6
+const cachedItems = unstable_cache(
+  (url: string) => fetchFeed(url, MAX_ENTRIES),
+  ["bio-feed-v2"],
   { revalidate: HOUR }
 )
 
@@ -66,15 +68,18 @@ async function quietly<T>(key: string, load: () => Promise<T>) {
 
 /** Load what the blocks need. `done` settles when everything is cached. */
 export function loadBioLiveData(
-  blocks: readonly Pick<BioBlock, "id" | "block_type" | "direct_url">[]
+  blocks: readonly Pick<
+    BioBlock,
+    "id" | "block_type" | "direct_url" | "extra"
+  >[]
 ): { data: Promise<BioLiveData>; done: Promise<unknown> } {
   const data: BioLiveData = {}
   const done = Promise.all(
-    blocks.map(async ({ id, block_type, direct_url }) => {
+    blocks.map(async ({ id, block_type, direct_url, extra }) => {
       if (!direct_url) return
       if (block_type === "feed") {
-        const item = await quietly(direct_url, () => cachedItem(direct_url))
-        if (item) data[id] = { item }
+        const items = await quietly(direct_url, () => cachedItems(direct_url))
+        if (items) data[id] = { items: items.slice(0, extra?.count ?? 1) }
       }
       const path = block_type === "link" && githubRepository(direct_url)
       if (path) {

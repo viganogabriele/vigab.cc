@@ -6,9 +6,10 @@ import {
   accessProblem,
   undoChanges,
 } from "./link-access-draft"
+import { PASSWORD_ATTEMPTS } from "./password-gate"
 import type { UrlRecord } from "./schemas"
 import { resetDatabase } from "./test-postgres"
-import { PASSWORD_ATTEMPTS, UrlService } from "./url-service"
+import { UrlService } from "./url-service"
 
 const now = new Date("2026-05-10T12:00:00Z")
 const later = (minutes: number) => new Date(+now + minutes * 60_000)

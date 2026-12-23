@@ -1,21 +1,29 @@
 "use client"
 
 import { SiGithub as Github } from "@icons-pack/react-simple-icons"
-import { type QueryClient, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   Download,
   Ellipsis,
   FileCodeCorner,
+  FileText,
+  History,
   KeyRound,
+  ListChecks,
   LogOut,
   Menu,
   Plus,
+  Puzzle,
+  QrCode,
   Search,
+  SearchX,
+  Settings,
   SlidersHorizontal,
   Star,
   Tag,
   Unlink,
   Upload,
+  Webhook,
   X,
 } from "lucide-react"
 import dynamic from "next/dynamic"
@@ -35,6 +43,7 @@ import {
 } from "@/components/ui/card"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -61,26 +70,37 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { refreshLinks } from "@/hooks/platform"
 import { useAllTags, useUrls } from "@/hooks/urls"
+import { failure } from "@/hooks/use-action"
 import type { Role } from "@/lib/auth"
+import { type NewLink, takeNewLink } from "@/lib/new-link"
 import type { UrlRecord, UrlsQueryParams } from "@/lib/schemas"
 import { cn, getTagColor } from "@/lib/utils"
+import { IGNORE_COOKIE } from "@/lib/visits"
 import { AnalyticsDialog } from "./analytics-dialog"
 import { ApiTokensDialog } from "./api-tokens-dialog"
 import type { BioTarget } from "./bio/editor"
+import { request } from "./bio/editor/api"
 import { bioQuery } from "./bio/editor/query"
 import { BioEditorSkeleton } from "./bio/editor/skeleton"
+import { BulkBar } from "./bulk-bar"
 import { CreateUrlDialog } from "./create-url-dialog"
 import { DeleteUrlDialog } from "./delete-url-dialog"
 import { useDomain } from "./domain-provider"
 import { EditUrlDialog } from "./edit-url-dialog"
+import { HistoryDialog } from "./history-dialog"
 import { IconButton } from "./icon-button"
 import { ImportLinksDialog } from "./import-links-dialog"
-import { LINK_QUERIES } from "./link-status"
+import { Insights, ProjectFilter } from "./insights"
+import { FilesDialog, MissingCodesDialog } from "./library-dialogs"
 import { PaginationControls } from "./pagination"
+import { ToolsDialog } from "./tools-dialog"
 import { Badge } from "./ui/badge"
+import { Checkbox } from "./ui/checkbox"
 import { Toggle } from "./ui/toggle"
 import { MobileRow, UrlRecordRow } from "./url-record-row"
+import { WebhooksDialog } from "./webhooks-dialog"
 
 // A tab left open during a deploy asks for files that no longer exist.
 function ReloadNotice() {
@@ -111,6 +131,15 @@ const QrCodeDialog = dynamic(
   { ssr: false }
 )
 
+const DirectQrDialog = dynamic(
+  () =>
+    import("./direct-qr-dialog").then(
+      (dialog) => dialog.DirectQrDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+
 export interface DashboardProps {
   user?: { name: string; email: string }
   userRole?: Role
@@ -122,27 +151,38 @@ export interface DashboardProps {
   authEnabled?: boolean
 }
 
+type Section = "links" | "bio" | "insights"
+
 export function Dashboard(props: DashboardProps) {
-  const [bio, setBio] = useState(!props.readUrls)
-  const [bioOpened, setBioOpened] = useState(!props.readUrls)
+  const first: Section = props.readUrls ? "links" : "bio"
+  const [section, setSection] = useState<Section>(first)
+  const [opened, setOpened] = useState<Section[]>([first])
   const [bioTarget, setBioTarget] = useState<BioTarget>()
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<NewLink & { open: boolean }>({
+    open: false,
+  })
+  const create = (link: NewLink = {}) => setCreating({ ...link, open: true })
   const client = useQueryClient()
   useEffect(() => {
     if (props.readBio) void client.prefetchQuery(bioQuery(props.readUrls))
   }, [client, props.readBio, props.readUrls])
-  const show = (next: boolean) => {
-    if (next) setBioOpened(true)
+  const { writeUrls } = props
+  useEffect(() => {
+    const link = writeUrls && takeNewLink()
+    if (link) setCreating({ ...link, open: true })
+  }, [writeUrls])
+  const show = (next: Section) => {
+    if (!opened.includes(next)) setOpened([...opened, next])
     // The links stay mounted, so nothing else refreshes old data.
-    else if (bio)
-      for (const key of ["urls", "tags"])
+    if (next === "links" && section !== "links")
+      for (const key of ["urls", "tags", "projects"])
         void client.refetchQueries(
           { queryKey: [key], type: "active", stale: true },
           { cancelRefetch: false }
         )
-    setBio(next)
+    setSection(next)
   }
-  // Both sections stay mounted, so filters and drafts survive the switch.
+  // The sections stay mounted, so filters and drafts survive the switch.
   return (
     <div
       data-dashboard
@@ -150,27 +190,33 @@ export function Dashboard(props: DashboardProps) {
     >
       <DashboardHeader
         {...props}
-        bio={bio}
+        section={section}
         show={show}
-        create={() => setCreating(true)}
+        create={() => create()}
       />
       {props.readUrls && (
-        <div hidden={bio}>
+        <div hidden={section !== "links"}>
           <ShortLinks
             {...props}
+            create={create}
             openBio={
               props.readBio
                 ? (url) => {
                     setBioTarget({ urlId: url.id, page: url.bio[0].page })
-                    show(true)
+                    show("bio")
                   }
                 : undefined
             }
           />
         </div>
       )}
-      {props.readBio && bioOpened && (
-        <div hidden={!bio}>
+      {opened.includes("insights") && (
+        <div hidden={section !== "insights"}>
+          <Insights canWrite={props.writeUrls} />
+        </div>
+      )}
+      {props.readBio && opened.includes("bio") && (
+        <div hidden={section !== "bio"}>
           <BioEditor
             {...props}
             target={bioTarget}
@@ -179,22 +225,21 @@ export function Dashboard(props: DashboardProps) {
         </div>
       )}
       <CreateUrlDialog
-        open={creating}
-        onOpenChange={setCreating}
+        open={creating.open}
+        start={creating}
+        onOpenChange={(open) =>
+          // The fields stay until the dialog has closed.
+          setCreating((prev) => ({ ...prev, open }))
+        }
         onSuccess={() => refreshLinks(client)}
       />
     </div>
   )
 }
 
-function refreshLinks(client: QueryClient) {
-  for (const key of LINK_QUERIES)
-    void client.invalidateQueries({ queryKey: [key] })
-}
-
 /** The same in every section, so nothing at the top moves between them. */
 function DashboardHeader({
-  bio,
+  section,
   show,
   create,
   readUrls,
@@ -206,16 +251,58 @@ function DashboardHeader({
   manageTokens,
   authEnabled = true,
 }: DashboardProps & {
-  bio: boolean
-  show: (bio: boolean) => void
+  section: Section
+  show: (section: Section) => void
   create: () => void
 }) {
   const domain = useDomain()
-  const [tokensOpen, setTokensOpen] = useState(false)
-  const sections = [
-    ...(readUrls ? [{ value: "links", label: "Short Links" }] : []),
-    ...(readBio ? [{ value: "bio", label: "Bio" }] : []),
+  const [dialog, setDialog] = useState<"tokens" | "webhooks" | "tools">()
+  const [ignored, setIgnored] = useState(false)
+  useEffect(
+    () => setIgnored(document.cookie.includes(`${IGNORE_COOKIE}=1`)),
+    []
+  )
+  const ignoreMe = (ignore: boolean) => {
+    // biome-ignore lint/suspicious/noDocumentCookie: Safari has no Cookie Store
+    document.cookie = `${IGNORE_COOKIE}=1; path=/; samesite=lax; max-age=${ignore ? 31_536_000 : 0}`
+    setIgnored(ignore)
+    toast.success(
+      ignore
+        ? "Your visits from this browser are not counted any more."
+        : "Your visits from this browser count again."
+    )
+  }
+  const sections: { value: Section; label: string }[] = [
+    ...(readUrls ? [{ value: "links" as const, label: "Links" }] : []),
+    ...(readBio ? [{ value: "bio" as const, label: "Bio" }] : []),
+    ...(readUrls ? [{ value: "insights" as const, label: "Insights" }] : []),
   ]
+  const settings = (
+    <>
+      {manageTokens && (
+        <>
+          <DropdownMenuItem onSelect={() => setDialog("tokens")}>
+            <KeyRound />
+            API tokens
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("webhooks")}>
+            <Webhook />
+            Messages and webhooks
+          </DropdownMenuItem>
+        </>
+      )}
+      <DropdownMenuItem onSelect={() => setDialog("tools")}>
+        <Puzzle />
+        Shorten from anywhere
+      </DropdownMenuItem>
+      <DropdownMenuCheckboxItem
+        checked={ignored}
+        onCheckedChange={(checked) => ignoreMe(checked === true)}
+      >
+        Do not count my visits
+      </DropdownMenuCheckboxItem>
+    </>
+  )
   const readOnly = !writeUrls && !writeBio
   const account = user && `${user.email || user.name} · ${userRole}`
   // Icons side by side on large screens, one menu on small ones.
@@ -241,7 +328,7 @@ function DashboardHeader({
       <span aria-hidden="true" className="h-5 w-px bg-border max-sm:hidden" />
       <nav aria-label="Dashboard" className="flex items-center gap-1">
         {sections.map(({ value, label }) => {
-          const current = (value === "bio") === bio
+          const current = value === section
           return (
             <Button
               key={value}
@@ -253,7 +340,7 @@ function DashboardHeader({
                   ? "bg-accent dark:hover:bg-accent"
                   : "text-muted-foreground"
               }
-              onClick={() => show(value === "bio")}
+              onClick={() => show(value)}
               {...(value === "bio" && {
                 onPointerEnter: loadBioEditor,
                 onFocus: loadBioEditor,
@@ -281,15 +368,14 @@ function DashboardHeader({
               </a>
             </IconButton>
           ))}
-          {manageTokens && (
-            <IconButton
-              size="icon"
-              label="API tokens"
-              onClick={() => setTokensOpen(true)}
-            >
-              <KeyRound />
-            </IconButton>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton size="icon" label="Settings and tools">
+                <Settings />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{settings}</DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {writeUrls && (
           <Button
@@ -329,12 +415,8 @@ function DashboardHeader({
                 <DropdownMenuSeparator />
               </>
             )}
-            {manageTokens && (
-              <DropdownMenuItem onSelect={() => setTokensOpen(true)}>
-                <KeyRound />
-                API tokens
-              </DropdownMenuItem>
-            )}
+            {settings}
+            <DropdownMenuSeparator />
             {links.map(({ label, href, icon }) => (
               <DropdownMenuItem key={href} asChild>
                 <a href={href} target="_blank" rel="noopener noreferrer">
@@ -357,7 +439,18 @@ function DashboardHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <ApiTokensDialog open={tokensOpen} onOpenChange={setTokensOpen} />
+      <ApiTokensDialog
+        open={dialog === "tokens"}
+        onOpenChange={() => setDialog(undefined)}
+      />
+      <WebhooksDialog
+        open={dialog === "webhooks"}
+        onOpenChange={() => setDialog(undefined)}
+      />
+      <ToolsDialog
+        open={dialog === "tools"}
+        onOpenChange={() => setDialog(undefined)}
+      />
     </header>
   )
 }
@@ -365,7 +458,11 @@ function DashboardHeader({
 function ShortLinks({
   writeUrls: canWrite,
   openBio,
-}: DashboardProps & { openBio?: (url: UrlRecord) => void }) {
+  create,
+}: DashboardProps & {
+  openBio?: (url: UrlRecord) => void
+  create: (link?: NewLink) => void
+}) {
   const [desktop, setDesktop] = useState(false)
   useEffect(() => {
     const media = window.matchMedia("(min-width: 64rem)")
@@ -409,7 +506,13 @@ function ShortLinks({
     )
   }, [pagination, updating, lastPage])
 
-  const [importOpen, setImportOpen] = useState(false)
+  const [dialog, setDialog] = useState<
+    "import" | "missing" | "files" | "direct-qr"
+  >()
+  const closeDialog = () => setDialog(undefined)
+  const [history, setHistory] = useState<{ shortCode?: string }>()
+  /** The links chosen for one change, also from other pages of the list. */
+  const [chosen, setChosen] = useState<Map<number, string>>()
   const [editing, setEditing] = useState<UrlRecord>()
   const [deleting, setDeleting] = useState<UrlRecord>()
   const [analyticsDialog, setAnalyticsDialog] = useState<{
@@ -460,15 +563,29 @@ function ShortLinks({
 
   const handleToggleStar = async (url: UrlRecord) => {
     try {
-      const response = await fetch(`/api/urls/${url.short_code}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_starred: !url.is_starred }),
+      await request(`urls/${encodeURIComponent(url.short_code)}`, "PATCH", {
+        is_starred: !url.is_starred,
       })
-      if (!response.ok) throw new Error("Request failed")
       refresh()
     } catch {
       toast.error("Failed to update star")
+    }
+  }
+
+  const archive = async (url: UrlRecord, archived = !url.archived_at) => {
+    try {
+      await request(`urls/${encodeURIComponent(url.short_code)}`, "PATCH", {
+        archived,
+      })
+      refresh()
+      toast.success(
+        archived
+          ? "Archived. The link keeps working."
+          : "Back in the list of links",
+        { action: { label: "Undo", onClick: () => archive(url, !archived) } }
+      )
+    } catch (error) {
+      failure(error)
     }
   }
 
@@ -479,6 +596,8 @@ function ShortLinks({
       customOnly: false,
       brokenOnly: false,
       bio: undefined,
+      project: undefined,
+      archived: undefined,
       page: 1,
     }))
   }
@@ -490,12 +609,26 @@ function ShortLinks({
     qp.customOnly,
     qp.brokenOnly,
     qp.bio,
+    qp.project,
+    qp.archived,
   ].filter(Boolean).length
   const filtered = Boolean(search || activeFilters)
   const rowProps = {
     canWrite,
     search,
+    chosen: chosen && {
+      has: (id: number) => chosen.has(id),
+      toggle: (url: UrlRecord) => {
+        const next = new Map(chosen)
+        if (!next.delete(url.id)) next.set(url.id, url.short_code)
+        setChosen(next)
+      },
+    },
     onDelete: setDeleting,
+    onHistory: (url: UrlRecord) => setHistory({ shortCode: url.short_code }),
+    onArchive: archive,
+    onProject: (project: string) =>
+      setQueryParams((prev) => ({ ...prev, project, page: 1 })),
     onEdit: setEditing,
     onQrCode: (url: UrlRecord) => setQrDialog({ open: true, url }),
     onToggleStar: handleToggleStar,
@@ -504,9 +637,9 @@ function ShortLinks({
     onTag: handleTagFilter,
   }
 
-  // In a row on large screens, behind a button on the others. Every control has
+  // In a row on large screens, in the panel on the others. Every control has
   // room for its longest option, so choosing one never moves the others.
-  const filters = (
+  const mainFilters = (
     <>
       <Select value={currentSort} onValueChange={handleSortChange}>
         <SelectTrigger
@@ -525,30 +658,13 @@ function ShortLinks({
           <SelectItem value="short_code-desc">Short Code Z-A</SelectItem>
         </SelectContent>
       </Select>
-      <Select
-        value={qp.bio ?? "all"}
-        onValueChange={(value) =>
-          setQueryParams((prev) => ({
-            ...prev,
-            page: 1,
-            bio:
-              value === "all" ? undefined : (value as UrlsQueryParams["bio"]),
-          }))
+      <ProjectFilter
+        value={qp.project}
+        onChange={(project) =>
+          setQueryParams((prev) => ({ ...prev, project, page: 1 }))
         }
-      >
-        <SelectTrigger
-          aria-label="Filter by Bio usage"
-          className="w-full xl:w-38"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All links</SelectItem>
-          <SelectItem value="visible">On your bio</SelectItem>
-          <SelectItem value="hidden">Hidden in bio</SelectItem>
-          <SelectItem value="excluded">Not in bio</SelectItem>
-        </SelectContent>
-      </Select>
+        className="min-w-0 xl:w-40"
+      />
       <div className="relative min-w-0 xl:w-44">
         <Select
           value={activeTag ?? "__all__"}
@@ -590,6 +706,53 @@ function ShortLinks({
           </button>
         )}
       </div>
+    </>
+  )
+  const moreFilters = (
+    <>
+      <Select
+        value={qp.bio ?? "all"}
+        onValueChange={(value) =>
+          setQueryParams((prev) => ({
+            ...prev,
+            page: 1,
+            bio:
+              value === "all" ? undefined : (value as UrlsQueryParams["bio"]),
+          }))
+        }
+      >
+        <SelectTrigger aria-label="Filter by Bio usage" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All links</SelectItem>
+          <SelectItem value="visible">On your bio</SelectItem>
+          <SelectItem value="hidden">Hidden in bio</SelectItem>
+          <SelectItem value="excluded">Not in bio</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        value={qp.archived ?? "active"}
+        onValueChange={(value) =>
+          setQueryParams((prev) => ({
+            ...prev,
+            page: 1,
+            archived:
+              value === "active"
+                ? undefined
+                : (value as UrlsQueryParams["archived"]),
+          }))
+        }
+      >
+        <SelectTrigger aria-label="Archived links" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="active">Not archived</SelectItem>
+          <SelectItem value="only">Archived only</SelectItem>
+          <SelectItem value="included">With archived</SelectItem>
+        </SelectContent>
+      </Select>
       <Toggle
         pressed={qp.customOnly ?? false}
         onPressedChange={handleStarredToggle}
@@ -627,20 +790,43 @@ function ShortLinks({
                 <IconButton
                   size="icon"
                   className="text-muted-foreground"
-                  label="Import and export"
+                  label="More about your links"
                 >
                   <Ellipsis />
                 </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 {canWrite && (
-                  <>
-                    <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                      <Upload />
-                      Import links from CSV
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
+                  <DropdownMenuItem
+                    onSelect={() => setChosen(chosen ?? new Map())}
+                  >
+                    <ListChecks />
+                    Choose several links
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => setHistory({})}>
+                  <History />
+                  History and deleted links
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog("missing")}>
+                  <SearchX />
+                  Addresses that lead nowhere
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setDialog("direct-qr")}>
+                  <QrCode />
+                  QR code without a link
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog("files")}>
+                  <FileText />
+                  PDF files
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {canWrite && (
+                  <DropdownMenuItem onSelect={() => setDialog("import")}>
+                    <Upload />
+                    Import links from CSV
+                  </DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild>
                   <a href="/api/export/links" download>
@@ -675,7 +861,7 @@ function ShortLinks({
                 className="pl-9"
               />
             </div>
-            <div className="flex gap-2 max-xl:hidden">{filters}</div>
+            <div className="flex gap-2 max-xl:hidden">{mainFilters}</div>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
@@ -685,7 +871,7 @@ function ShortLinks({
                       ? `Sort and filter (${activeFilters} active)`
                       : "Sort and filter"
                   }
-                  className="relative max-sm:size-9 max-sm:p-0 xl:hidden"
+                  className="relative max-sm:size-9 max-sm:p-0"
                 >
                   <SlidersHorizontal />
                   <span className="max-sm:hidden">Filters</span>
@@ -699,9 +885,10 @@ function ShortLinks({
               <PopoverContent
                 align="end"
                 aria-label="Sort and filter"
-                className="grid w-88 max-w-[calc(100vw-1.5rem)] grid-cols-2 gap-2 xl:hidden"
+                className="grid w-88 max-w-[calc(100vw-1.5rem)] grid-cols-2 gap-2"
               >
-                {filters}
+                <div className="contents xl:hidden">{mainFilters}</div>
+                {moreFilters}
                 <Button
                   variant="ghost"
                   className="col-span-2 text-muted-foreground"
@@ -768,7 +955,24 @@ function ShortLinks({
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-12">
-                          <span className="sr-only">Starred</span>
+                          {chosen ? (
+                            <span className="grid size-8 place-items-center">
+                              <Checkbox
+                                aria-label="Choose every link on this page"
+                                checked={urls.every(({ id }) => chosen.has(id))}
+                                onCheckedChange={(checked) => {
+                                  const next = new Map(chosen)
+                                  for (const { id, short_code } of urls)
+                                    if (checked === true)
+                                      next.set(id, short_code)
+                                    else next.delete(id)
+                                  setChosen(next)
+                                }}
+                              />
+                            </span>
+                          ) : (
+                            <span className="sr-only">Starred</span>
+                          )}
                         </TableHead>
                         <TableHead className="w-[28%]">Short link</TableHead>
                         <TableHead className="w-[13%]">Tags</TableHead>
@@ -800,13 +1004,47 @@ function ShortLinks({
               )}
             </>
           )}
+          {chosen && (
+            <BulkBar
+              codes={[...chosen.values()]}
+              archived={qp.archived === "only"}
+              onDone={() => setChosen(undefined)}
+            />
+          )}
         </CardContent>
       </Card>
 
       <ImportLinksDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
+        open={dialog === "import"}
+        onOpenChange={closeDialog}
         onImported={refresh}
+      />
+      <MissingCodesDialog
+        open={dialog === "missing"}
+        canWrite={canWrite}
+        onOpenChange={closeDialog}
+        onCreate={(link) => {
+          closeDialog()
+          create(link)
+        }}
+      />
+      <FilesDialog
+        open={dialog === "files"}
+        canWrite={canWrite}
+        onOpenChange={closeDialog}
+        onCreate={(link) => {
+          closeDialog()
+          create(link)
+        }}
+      />
+      {dialog === "direct-qr" && (
+        <DirectQrDialog open onOpenChange={closeDialog} />
+      )}
+      <HistoryDialog
+        open={!!history}
+        shortCode={history?.shortCode}
+        canWrite={canWrite}
+        onClose={() => setHistory(undefined)}
       />
 
       <EditUrlDialog
@@ -850,6 +1088,7 @@ function ShortLinks({
           open={qrDialog.open}
           url={qrDialog.url}
           aliasCode={qrDialog.aliasCode}
+          canWrite={canWrite}
           onOpenChange={(open) =>
             setQrDialog((prev) => ({
               ...prev,

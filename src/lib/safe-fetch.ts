@@ -52,7 +52,9 @@ export function isPublicAddress(address: string): boolean {
 }
 
 export interface SafeFetchOptions {
-  method?: "GET" | "HEAD"
+  method?: "GET" | "HEAD" | "POST"
+  /** Sent with `POST`. */
+  body?: string
   headers?: Record<string, string>
   /** For the whole request, redirects and body included. */
   timeoutMs?: number
@@ -112,6 +114,7 @@ function requestOnce(
   {
     method = "GET",
     headers,
+    body,
     maxBytes = 0,
     blockedHosts,
     allow,
@@ -175,6 +178,6 @@ function requestOnce(
     })
     // Whatever else ends the request; does nothing once it has settled.
     req.on("close", () => reject(new Error("Connection closed")))
-    req.end()
+    req.end(body)
   })
 }

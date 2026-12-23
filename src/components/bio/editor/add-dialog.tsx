@@ -2,11 +2,18 @@ import {
   ArrowLeft,
   Briefcase,
   CalendarClock,
+  CalendarDays,
   CirclePlay,
   Copy,
+  FileText,
   Heading,
   ImageIcon,
+  Images,
   Link2,
+  ListOrdered,
+  Loader2,
+  MapPin,
+  MessageCircleQuestion,
   Rss,
   Search,
   Timer,
@@ -14,6 +21,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { useDebounce } from "use-debounce"
+import { useDomain } from "@/components/domain-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -24,12 +32,15 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useUrls } from "@/hooks/urls"
+import { useAction } from "@/hooks/use-action"
 import { parseEmbed } from "@/lib/bio-embeds"
 import { isSafeHref } from "@/lib/validations"
+import { MAX_FILE_MB, uploadFile } from "./api"
 import { BlockGlyph, Choice, Field } from "./fields"
 import {
   type Block,
   describeLink,
+  emptyItem,
   looksLikeLink,
   newBlock,
   normalizeDestination,
@@ -46,10 +57,20 @@ const otherBlocks = [
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
-  ["embed", "Video or music", "YouTube or Spotify player", CirclePlay],
-  ["embed", "Booking", "Cal.com calendar", CalendarClock],
-  ["feed", "Latest post", "From YouTube, GitHub or a blog", Rss],
+  ["gallery", "Gallery", "Pictures to swipe through", Images],
+  ["faq", "Questions", "Answers that open when pressed", MessageCircleQuestion],
+  ["list", "List", "Prices, a menu or a program", ListOrdered],
+  ["event", "Event", "With date, place and “Add to calendar”", CalendarDays],
   ["countdown", "Countdown", "To a launch or an event", Timer],
+  [
+    "embed",
+    "Video or music",
+    "YouTube, Vimeo, Spotify, SoundCloud…",
+    CirclePlay,
+  ],
+  ["embed", "Map", "Google Maps or OpenStreetMap", MapPin],
+  ["embed", "Booking", "Cal.com or Calendly", CalendarClock],
+  ["feed", "Latest posts", "From YouTube, GitHub or a blog", Rss],
 ] as const
 
 const tile =
@@ -83,6 +104,22 @@ function AddContent({ placement, readUrls, add }: Props) {
   const [service, setService] = useState<Service | null>(null)
   const [showAll, setShowAll] = useState(false)
   const iconsOnly = placement === "social"
+  const domain = useDomain()
+  const [uploading, run] = useAction()
+  const addFile = (file: File | undefined) =>
+    file &&
+    run(async () => {
+      const { url } = await uploadFile(file)
+      add(
+        newBlock({
+          direct_url: new URL(url, `https://${domain}`).href,
+          title: file.name.replace(/\.pdf$/i, "").slice(0, 80),
+          subtitle: "PDF",
+          icon_key: "download",
+        }),
+        true
+      )
+    })
 
   if (service)
     return (
@@ -120,10 +157,14 @@ function AddContent({ placement, readUrls, add }: Props) {
         bento_size:
           block_type === "image"
             ? "2x2"
-            : block_type === "experience"
+            : ["experience", "faq", "gallery", "list"].includes(block_type)
               ? "4x1"
               : "2x1",
         icon_key: block_type === "experience" ? "briefcase" : null,
+        extra:
+          block_type === "faq" || block_type === "list"
+            ? { items: [{ ...emptyItem }] }
+            : null,
       }),
       true
     )
@@ -206,6 +247,35 @@ function AddContent({ placement, readUrls, add }: Props) {
                   </button>
                 ))}
               </div>
+            )}
+            {!iconsOnly && matches("PDF file", "document, menu, flyer") && (
+              <label
+                className={`${tile} focus-within:ring-[3px] focus-within:ring-ring/50`}
+              >
+                <span className={glyph}>
+                  {uploading ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <FileText className="size-4" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium">PDF file</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    A menu, a flyer or a CV, up to {MAX_FILE_MB} MB
+                  </span>
+                </span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    void addFile(e.target.files?.[0])
+                    e.target.value = ""
+                  }}
+                />
+              </label>
             )}
             {foundServices.length > 0 && (
               <section className="space-y-2">
@@ -347,7 +417,7 @@ function ServiceForm({
   const [typed, setTyped] = useState("")
   const [placement, setPlacement] = useState(initial)
   const href = serviceHref(service, typed)
-  const prefix = service.base.replace(/^https:\/\/|^(mailto|tel):/, "")
+  const prefix = service.base.replace(/^https:\/\/|^(mailto|tel|sms):/, "")
   return (
     <form
       className="space-y-4"

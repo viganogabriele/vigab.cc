@@ -1,18 +1,23 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
+import { bioDocumentSchema } from "./bio-contract"
 import { GetUrlsQueryParams } from "./schemas"
 import {
   bioBlockPatchSchema,
   bioIdSchema,
   bioPagePatchSchema,
   bioPageQuerySchema,
+  bioSettingsPatchSchema,
   bioSlugSchema,
+  bulkEditSchema,
   createUrlSchema,
   destinationSchema,
   linkAccessSchema,
   linkPreviewSchema,
   linkSettingsSchema,
   newShortCodeValidator,
+  projectName,
+  qrCodeSchema,
   shortCodeValidator,
   tagSchema,
 } from "./validations"
@@ -41,6 +46,19 @@ const page = z
 /** Query string that picks a bio page. */
 const on = (slug?: string) => (slug ? `?page=${encodeURIComponent(slug)}` : "")
 const blockId = bioIdSchema.describe("Block id, from get_bio")
+
+const changeId = z.number().int().positive()
+
+/** Path with its query; empty values are left out. */
+function withQuery(
+  path: string,
+  query: Record<string, string | number | boolean | undefined>
+) {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(query))
+    if (value !== undefined) params.set(name, String(value))
+  return params.size ? `${path}?${params}` : path
+}
 
 const link = (shortCode: string) => `/urls/${encodeURIComponent(shortCode)}`
 
@@ -137,7 +155,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "set_link_targets",
-    "Replace the rules that send some visitors to another destination by country (ISO two-letter codes) and device. The first match wins; everyone else gets the normal destination. An empty list removes them.",
+    "Replace the rules that send some visitors to another destination, by country (ISO two-letter codes), device, system, language, source, weekday, hours or dates. The first match wins; everyone else gets the normal destination. An empty list removes them.",
     WRITE,
     {
       shortCode: primaryCode,
@@ -146,8 +164,40 @@ export function createMcpServer(api: ApiCall, domain: string) {
     ({ shortCode, targets }) => api("PATCH", link(shortCode), { targets })
   )
   tool(
+    "set_link_options",
+    "Change how a link is organized and what happens on the way: project, private notes, archive, a backup destination for when the normal one is broken, a page shown before the redirect (notice), destinations that share the clicks by weight (variants, at least two, [] removes them) and conversion tracking. Only the given fields change; null removes one.",
+    WRITE,
+    {
+      shortCode: primaryCode,
+      ...linkSettingsSchema.pick({
+        project: true,
+        notes: true,
+        archived: true,
+        backup_url: true,
+        notice: true,
+        variants: true,
+        track_conversions: true,
+      }).shape,
+    },
+    ({ shortCode, ...options }) => api("PATCH", link(shortCode), options)
+  )
+  tool(
+    "edit_links",
+    "Change many links at once: add or remove tags, set the project, archive, replace a piece of their destinations, or delete them.",
+    DESTRUCTIVE,
+    bulkEditSchema.shape,
+    (input) => api("POST", "/bulk", input)
+  )
+  tool(
+    "find_duplicate_links",
+    "Find links that already lead to an address, before creating another.",
+    READ,
+    { url: destinationSchema },
+    ({ url }) => api("GET", withQuery("/duplicates", { url }))
+  )
+  tool(
     "delete_link",
-    "Permanently delete a short link with its aliases, tags and analytics.",
+    "Delete a short link with its aliases, tags and analytics. undo_change brings back the link, not its analytics.",
     DESTRUCTIVE,
     { shortCode: primaryCode },
     (i) => api("DELETE", link(i.shortCode))
@@ -204,6 +254,60 @@ export function createMcpServer(api: ApiCall, domain: string) {
     (i) => api("GET", `${link(i.shortCode)}/analytics`)
   )
 
+  tool(
+    "get_overview",
+    "Get clicks, scans, conversions and top links of all links or one project, next to the period before.",
+    READ,
+    {
+      days: z.number().int().min(1).max(365).default(30),
+      project: projectName.optional(),
+    },
+    (input) => api("GET", withQuery("/overview", input))
+  )
+  tool(
+    "list_changes",
+    "List changes and deletions of links, newest first: what changed, when and who did it.",
+    READ,
+    { shortCode: code.optional(), before: changeId.optional() },
+    (input) => api("GET", withQuery("/history", input))
+  )
+  tool(
+    "undo_change",
+    "Take back a change of a link, or bring back a deleted one. The id is from list_changes.",
+    DESTRUCTIVE,
+    { id: changeId },
+    ({ id }) => api("POST", `/history/${id}/undo`, {})
+  )
+  tool(
+    "list_missing_codes",
+    "List addresses people asked for that lead nowhere, such as a misprinted code.",
+    READ,
+    {},
+    () => api("GET", "/missing-codes")
+  )
+  tool(
+    "list_projects",
+    "List projects with how many links and bio pages they hold.",
+    READ,
+    {},
+    () => api("GET", "/projects")
+  )
+  tool(
+    "list_qr_codes",
+    "List the QR codes of a link, one for each place where it is printed, with their scans.",
+    READ,
+    { shortCode: code },
+    (i) => api("GET", `${link(i.shortCode)}/qr-codes`)
+  )
+  tool(
+    "add_qr_code",
+    "Add a QR code of a link for one place, such as a poster, counted on its own.",
+    WRITE,
+    { shortCode: code, ...qrCodeSchema.shape },
+    ({ shortCode, ...input }) =>
+      api("POST", `${link(shortCode)}/qr-codes`, input)
+  )
+
   // ── Bio page ─────────────────────────────────────────────────────────────
 
   tool(
@@ -215,9 +319,13 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "create_bio_page",
-    "Create an empty draft bio page at /p/<slug>, with the profile and look of the main one.",
+    "Create a draft bio page at /p/<slug>: empty with the profile and look of the main one, a copy of another page (from: its slug, null for the main one), or from a whole document.",
     WRITE,
-    { slug: bioSlugSchema },
+    {
+      slug: bioSlugSchema,
+      from: z.string().max(25).nullable().optional(),
+      document: bioDocumentSchema.optional(),
+    },
     (input) => api("POST", "/bio/pages", input)
   )
   tool(
@@ -278,8 +386,54 @@ export function createMcpServer(api: ApiCall, domain: string) {
     ({ page, ...input }) => api("PATCH", `/bio/page${on(page)}`, input)
   )
   tool(
+    "get_bio_settings",
+    "Get who can open a bio page, where it leads for a while, its project and its waiting draft.",
+    READ,
+    { page },
+    (i) => api("GET", `/bio/settings${on(i.page)}`)
+  )
+  tool(
+    "update_bio_settings",
+    "Hide a bio page from search engines, protect it with a password, send its visitors elsewhere until a date (takeover), or put it in a project. Only the given fields change; null removes one.",
+    DESTRUCTIVE,
+    { ...bioSettingsPatchSchema.shape, page },
+    ({ page, ...input }) => api("PATCH", `/bio/settings${on(page)}`, input)
+  )
+  tool(
+    "keep_bio_draft",
+    "Keep a new version of a bio page apart from the one visitors see. publish_at puts it online by itself at that moment; null waits. Replaces a draft that is already waiting. Start from get_bio, and keep the block ids that stay.",
+    DESTRUCTIVE,
+    {
+      ...bioDocumentSchema.shape,
+      publish_at: z.string().datetime({ offset: true }).nullable(),
+      page_slug: page,
+    },
+    ({ page_slug, ...input }) => api("PUT", `/bio/draft${on(page_slug)}`, input)
+  )
+  tool(
+    "discard_bio_draft",
+    "Discard the waiting draft of a bio page and its schedule.",
+    DESTRUCTIVE,
+    { page },
+    (i) => api("DELETE", `/bio/draft${on(i.page)}`)
+  )
+  tool(
+    "list_bio_versions",
+    "List earlier versions of a bio page, newest first.",
+    READ,
+    { page },
+    (i) => api("GET", `/bio/versions${on(i.page)}`)
+  )
+  tool(
+    "get_bio_version",
+    "Get an earlier version of a bio page. keep_bio_draft can bring it back.",
+    READ,
+    { id: bioIdSchema },
+    ({ id }) => api("GET", `/bio/versions/${id}`)
+  )
+  tool(
     "add_bio_block",
-    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a YouTube, Spotify or Cal.com link; feed needs direct_url with an RSS or Atom feed; countdown needs event_at; experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D.',
+    'Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a player, calendar, map or board that opens inside the page (YouTube, Vimeo, Twitch, Spotify, SoundCloud, Apple Music, Cal.com, Calendly, Google Maps, OpenStreetMap, CodePen, Figma, Google Slides); feed needs direct_url with an RSS or Atom feed; countdown and event need event_at, and an event can have extra.ends_at, extra.location and extra.time_zone; faq, gallery and list need extra.items (question and answer, picture, or row with its price in detail); experience has title (role), subtitle (organization), period like "2024 – now" and content. link and embed can show an image_url, and look.object puts it on something in 3D. extra also says who sees a block (contexts: only with ?via=<name>, lang, hide_on).',
     WRITE,
     {
       ...bioBlockPatchSchema.shape,

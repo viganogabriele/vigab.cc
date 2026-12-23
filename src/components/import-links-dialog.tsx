@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog"
+import { Disclosure } from "./ui/disclosure"
 
 export function ImportLinksDialog({
   open,
@@ -72,20 +73,26 @@ export function ImportLinksDialog({
         <DialogHeader>
           <DialogTitle>Import links from CSV</DialogTitle>
           <DialogDescription>
-            The first row names the columns. Only <code>url</code> is required;{" "}
-            <code>short_code</code>, <code>aliases</code>, <code>tags</code>,{" "}
-            <code>active_from</code>, <code>expires_at</code>,{" "}
-            <code>fallback_url</code>, <code>max_clicks</code>,{" "}
-            <code>password</code>, <code>og_title</code>,{" "}
-            <code>og_description</code>, <code>og_image</code> and{" "}
-            <code>targets</code> are optional. Separate several aliases or tags
-            with <code>|</code>. Up to 500 links. Exports do not contain
-            passwords: links that had one need the <code>password</code> column,
-            and links with no clicks left are skipped. An apostrophe before{" "}
-            <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> at
-            the start of a cell is removed.
+            An export of this site, Bitly, Short.io, Dub, Rebrandly or YOURLS,
+            or any table with a <code>url</code> column. Up to 500 links.
           </DialogDescription>
         </DialogHeader>
+        <Disclosure title="Columns" className="text-sm text-muted-foreground">
+          <p>
+            Only <code>url</code> is required. Also read:{" "}
+            <code className="wrap-anywhere">
+              short_code, aliases, tags, project, notes, active_from,
+              expires_at, fallback_url, backup_url, max_clicks, password,
+              og_title, og_description, og_image, targets, variants, notice,
+              archived, track_conversions
+            </code>
+            . Separate several aliases or tags with <code>|</code>.
+          </p>
+          <p className="mt-2">
+            Exports do not contain passwords: links that had one need the{" "}
+            <code>password</code> column. Links with no clicks left are skipped.
+          </p>
+        </Disclosure>
 
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">CSV file</span>

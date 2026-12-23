@@ -1,6 +1,6 @@
-import Image from "next/image"
+import Image, { getImageProps } from "next/image"
 import { type CSSProperties, useId } from "react"
-import { parseEmbed } from "@/lib/bio-embeds"
+import { type BioEmbed, parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import { BIO_ICONS } from "@/lib/bio-icons"
 import type { BioLiveData } from "@/lib/bio-live"
@@ -16,14 +16,24 @@ import {
   splitBioSections,
 } from "./bio-presentation"
 import { EmbedArt, RepositoryArt } from "./card-art"
+import {
+  DateLeaf,
+  Entries,
+  EventDetails,
+  Gallery,
+  Questions,
+  Rows,
+} from "./card-items"
 import { CardObject } from "./card-object"
 // The client components get their class names from here: importing the
 // stylesheet would send the whole list of names to the browser as a script.
 import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
+import { accentOf, pageQrStyle } from "./page-qr"
+import { PageSearch } from "./page-search"
 import { Scene } from "./scene"
-import { ShareButton } from "./share-button"
+import { type ShareApp, ShareSheet, ShareTrigger } from "./share-sheet"
 
 type Profile = Pick<
   BioPage,
@@ -64,11 +74,14 @@ type Block = Pick<
   | "look"
   | "event_at"
   | "period"
+  | "extra"
 >
 
 export type BioPageViewProps = {
   page: Profile
   blocks: readonly Block[]
+  /** The pages that a menu joins, when there are at least two. */
+  menu?: readonly { label: string; href: string; current: boolean }[]
   /** Data from other sites. Missing in the editor, which shows samples. */
   live?: BioLiveData
   /** Shows one side of a page that follows the device. */
@@ -112,7 +125,31 @@ const embedIcons = {
   YouTube: "youtube",
   Spotify: "spotify",
   "Cal.com": "calendar",
-} as const satisfies Record<string, BioIconKey>
+  Calendly: "calendar",
+  Vimeo: "vimeo",
+  Twitch: "twitch",
+  SoundCloud: "soundcloud",
+  "Apple Music": "apple-music",
+  "Apple Podcasts": "apple-podcasts",
+  "Google Maps": "map",
+  OpenStreetMap: "map",
+  CodePen: "codepen",
+  Figma: "figma",
+  "Google Slides": "file-text",
+} as const satisfies Record<BioEmbed["provider"], BioIconKey>
+
+/** Where people send a page. These only open; nothing is loaded from them. */
+const shareApps: [name: string, icon: BioIconKey, href: string][] = [
+  ["WhatsApp", "whatsapp", "https://wa.me/?text={url}"],
+  ["Telegram", "telegram", "https://t.me/share/url?url={url}&text={text}"],
+  [
+    "LinkedIn",
+    "linkedin",
+    "https://www.linkedin.com/sharing/share-offsite/?url={url}",
+  ],
+  ["X", "x", "https://x.com/intent/post?url={url}&text={text}"],
+  ["Email", "mail", "mailto:?subject={text}&body={url}"],
+]
 
 function SocialLinks({
   blocks,
@@ -176,10 +213,19 @@ function feedCard(
   lang: string,
   italian: boolean
 ): Block | null {
-  const item = live?.[block.id]?.item
+  const item = live?.[block.id]?.items?.[0]
   if (live && !item) return null
-  const label = block.title || (italian ? "Ultimo contenuto" : "Latest post")
-  if (!item) return { ...block, title: label }
+  const many = (block.extra?.count ?? 1) > 1
+  const label =
+    block.title ||
+    (italian
+      ? many
+        ? "Ultimi contenuti"
+        : "Ultimo contenuto"
+      : many
+        ? "Latest posts"
+        : "Latest post")
+  if (!item || many) return { ...block, title: label }
   const date = item.published && shortDate(item.published, lang, italian)
   return {
     ...block,
@@ -189,9 +235,69 @@ function feedCard(
   }
 }
 
+/** What a block made of many things shows under its title. */
+function CardBody({
+  block,
+  live,
+  lang,
+  italian,
+}: {
+  block: Block
+  live?: BioLiveData[number]
+  lang: string
+  italian: boolean
+}) {
+  const items = block.extra?.items ?? []
+  switch (block.block_type) {
+    case "faq":
+      return <Questions id={block.id} items={items} />
+    case "gallery":
+      return <Gallery id={block.id} items={items} />
+    case "list":
+      return <Rows id={block.id} items={items} />
+    case "event":
+      return (
+        <EventDetails
+          block={block}
+          lang={lang}
+          italian={italian}
+          href={getBioHref(block)}
+        />
+      )
+    case "feed": {
+      const count = block.extra?.count ?? 1
+      const entries =
+        live?.items ??
+        Array.from({ length: count }, (_, index) => ({
+          title: `${italian ? "Contenuto" : "Post"} ${index + 1}`,
+          url: `https://example.invalid/${index}`,
+          published: null,
+        }))
+      return (
+        <Entries
+          id={block.id}
+          items={entries.map(({ title, url, published }) => ({
+            title,
+            url,
+            date: published && shortDate(published, lang, italian),
+          }))}
+        />
+      )
+    }
+    default:
+      return null
+  }
+}
+
+/** Cards that hold links of their own, so they cannot be one. */
+const isPanel = (block: Block) =>
+  ["faq", "gallery", "list", "event"].includes(block.block_type) ||
+  (block.block_type === "feed" && (block.extra?.count ?? 1) > 1)
+
 function BioCard({
   live,
   block,
+  lang,
   italian,
   index,
   layout,
@@ -199,6 +305,7 @@ function BioCard({
 }: {
   live?: BioLiveData[number]
   block: Block
+  lang: string
   italian: boolean
   index: number
   layout: BioPage["layout_mode"]
@@ -207,11 +314,14 @@ function BioCard({
 }) {
   const embed =
     block.block_type === "embed" ? parseEmbed(block.direct_url) : null
-  const href = ["link", "image", "countdown", "feed", "experience"].includes(
-    block.block_type
-  )
-    ? getBioHref(block)
-    : null
+  const panel = isPanel(block)
+  const href = panel
+    ? null
+    : ["link", "image", "countdown", "feed", "experience"].includes(
+          block.block_type
+        )
+      ? getBioHref(block)
+      : null
   if (block.block_type === "link" && !href) return null
 
   const repo = block.block_type === "link" && href && repositoryPath(href)
@@ -273,7 +383,8 @@ function BioCard({
           ? embed.shape === "list"
             ? "audio"
             : embed.shape
-          : ["experience", "countdown", "copy", "text"].includes(
+          : panel ||
+              ["experience", "countdown", "copy", "text"].includes(
                 block.block_type
               )
             ? block.block_type
@@ -288,17 +399,22 @@ function BioCard({
     "data-corners": corners,
     "data-object": object ?? undefined,
     "data-cover": (isImage && !!picture) || undefined,
+    "data-keywords": block.extra?.keywords,
+    "data-phone-size": block.extra?.phone_size,
+    "data-phone-order": block.extra?.phone_order,
+    "data-hide-on": block.extra?.hide_on,
   }
   const isCountdown = block.block_type === "countdown"
   const title =
     block.title ||
     embed?.provider ||
-    (block.block_type !== "image" && !isCountdown && !block.subtitle
+    (block.block_type !== "image" && !isCountdown && !panel && !block.subtitle
       ? href || block.content
       : null)
   const repository = live?.repository
   const isCopy = block.block_type === "copy"
-  const isLink = block.block_type === "link" || block.block_type === "feed"
+  const isLink =
+    block.block_type === "link" || (block.block_type === "feed" && !panel)
   const body = (
     <>
       {isImage && (picture ?? block.image_url) && (
@@ -323,6 +439,7 @@ function BioCard({
       ) : (
         isLink && block.bento_size !== "1x1" && <Watermark name={icon} />
       )}
+      {block.block_type === "event" && <DateLeaf block={block} lang={lang} />}
       {(icon || block.is_featured || thumbnail) && (
         <div className={styles.meta}>
           {thumbnail ? (
@@ -384,6 +501,9 @@ function BioCard({
           )}
         </div>
       )}
+      {panel && (
+        <CardBody block={block} live={live} lang={lang} italian={italian} />
+      )}
       {block.period && <span className={styles.period}>{block.period}</span>}
       {isCountdown && block.event_at && (
         <Countdown
@@ -441,7 +561,15 @@ function isCard(block: Block) {
     case "feed":
       return getBioHref(block) !== null
     case "countdown":
+    case "event":
       return !!block.event_at
+    case "faq":
+    case "list":
+      return !!block.extra?.items?.some(({ title }) => title)
+    case "gallery":
+      return !!block.extra?.items?.some(
+        ({ image_url }) => image_url && isAllowedImageUrl(image_url)
+      )
     case "embed":
       return !!parseEmbed(block.direct_url)
     case "copy":
@@ -472,9 +600,14 @@ const backdrops = new Set<string>([
   "blueprint",
 ])
 
+/** The same picture as the page, small and from this site, for a canvas. */
+const smallPhoto = (src: string) =>
+  getImageProps({ src, alt: "", width: 256, height: 256 }).props.src
+
 export function BioPageView({
   page,
   blocks,
+  menu,
   live,
   side,
   still,
@@ -501,7 +634,17 @@ export function BioPageView({
     1,
     ...(page.display_name.match(/[^\s-]+-?/g) ?? []).map((word) => word.length)
   )
-  const ordered = [...blocks].sort((a, b) => a.position - b.position)
+  const all = [...blocks].sort((a, b) => a.position - b.position)
+  // One button can stay in sight; it leaves its place among the cards.
+  const sticky = still
+    ? undefined
+    : all.find(
+        (block) =>
+          block.block_type === "link" &&
+          block.extra?.sticky &&
+          getBioHref(block)
+      )
+  const ordered = all.filter((block) => block !== sticky)
   const socials = ordered.filter((block) => block.block_type === "social")
   const cards = ordered
     .map((block) =>
@@ -514,6 +657,18 @@ export function BioPageView({
   const pageCards = look.attributes["data-cards"]
   const order = new Map(cards.map((block, index) => [block.id, index]))
   const sections = splitBioSections(cards)
+  const sharePhoto = !!photo && page.style.share_photo && !still
+  const contact = page.vcard
+    ? `/contact.vcf${page.slug ? `?page=${page.slug}` : ""}`
+    : null
+  const shareLabel = italian
+    ? "Mostra il QR code e condividi"
+    : "Show the QR code and share"
+  const photoButton = sharePhoto && (
+    <ShareTrigger className={styles.photoButton} label={shareLabel}>
+      <span aria-hidden="true" />
+    </ShareTrigger>
+  )
 
   return (
     <main
@@ -562,6 +717,22 @@ export function BioPageView({
         data-layout={page.layout_mode}
         data-profile={page.style.profile}
       >
+        {menu && menu.length > 1 && (
+          <nav
+            className={styles.menu}
+            aria-label={italian ? "Pagine" : "Pages"}
+          >
+            {menu.map(({ label, href, current }) => (
+              <a
+                key={href}
+                href={href}
+                aria-current={current ? "page" : undefined}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
         <header
           className={styles.profile}
           data-block-id="profile"
@@ -577,16 +748,20 @@ export function BioPageView({
                   fill
                   sizes="(min-width: 640px) 480px, 100vw"
                 />
+                {photoButton}
               </div>
             ) : (
-              <Image
-                className={styles.avatar}
-                src={photo}
-                alt={page.avatar_alt}
-                priority
-                width={136}
-                height={136}
-              />
+              <div className={styles.photo}>
+                <Image
+                  className={styles.avatar}
+                  src={photo}
+                  alt={page.avatar_alt}
+                  priority
+                  width={136}
+                  height={136}
+                />
+                {photoButton}
+              </div>
             ))}
           {page.badge_text && <p className={styles.badge}>{page.badge_text}</p>}
           <h1 className={styles.name}>
@@ -605,25 +780,15 @@ export function BioPageView({
           />
           {(page.vcard || page.style.share || page.other_lang) && (
             <div className={styles.actions}>
-              {page.vcard && (
-                <a
-                  className={styles.socialLink}
-                  href={`/contact.vcf${page.slug ? `?page=${page.slug}` : ""}`}
-                >
+              {contact && (
+                <a className={styles.socialLink} href={contact}>
                   {italian ? "Salva contatto" : "Save contact"}
                 </a>
               )}
               {page.style.share && (
-                <ShareButton
-                  title={page.display_name}
-                  italian={italian}
-                  classes={{
-                    button: styles.socialLink,
-                    dialog: styles.shareDialog,
-                    qr: styles.qr,
-                    actions: styles.actions,
-                  }}
-                />
+                <ShareTrigger className={styles.socialLink}>
+                  {italian ? "Condividi" : "Share"}
+                </ShareTrigger>
               )}
               {page.other_lang && (
                 <a
@@ -640,39 +805,121 @@ export function BioPageView({
         </header>
         {sections.length > 0 && (
           <div className={styles.sections}>
-            {sections.map(({ heading, cards }) => (
-              <div key={heading?.id ?? "intro"} className={styles.section}>
-                {heading && (heading.title || heading.subtitle) && (
-                  <div
+            {page.style.search && (
+              <PageSearch
+                italian={italian}
+                classes={{ field: styles.search, empty: styles.searchEmpty }}
+              />
+            )}
+            {sections.map(({ heading, cards }) => {
+              const words = heading?.title || heading?.subtitle
+              const header = heading && words && (
+                <>
+                  <h2>{words}</h2>
+                  {heading.title && heading.subtitle && (
+                    <p>{heading.subtitle}</p>
+                  )}
+                </>
+              )
+              const grid = cards.length > 0 && (
+                <div className={styles.cards}>
+                  {cards.map((block) => (
+                    <BioCard
+                      italian={italian}
+                      key={block.id}
+                      lang={page.lang}
+                      live={live?.[block.id]}
+                      block={block}
+                      index={order.get(block.id) ?? 0}
+                      layout={page.layout_mode}
+                      pageCards={pageCards}
+                    />
+                  ))}
+                </div>
+              )
+              return heading?.extra?.collapse && header && grid ? (
+                <details
+                  key={heading.id}
+                  className={styles.group}
+                  data-section={words}
+                  // The editor shows what is inside.
+                  open={!live}
+                >
+                  <summary
                     className={styles.sectionHeader}
                     data-block-id={heading.id}
                   >
-                    <h2>{heading.title || heading.subtitle}</h2>
-                    {heading.title && heading.subtitle && (
-                      <p>{heading.subtitle}</p>
-                    )}
-                  </div>
-                )}
-                {cards.length > 0 && (
-                  <div className={styles.cards}>
-                    {cards.map((block) => (
-                      <BioCard
-                        italian={italian}
-                        key={block.id}
-                        live={live?.[block.id]}
-                        block={block}
-                        index={order.get(block.id) ?? 0}
-                        layout={page.layout_mode}
-                        pageCards={pageCards}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
+                    {header}
+                  </summary>
+                  <div className={styles.section}>{grid}</div>
+                </details>
+              ) : (
+                <div
+                  key={heading?.id ?? "intro"}
+                  className={styles.section}
+                  data-section={words ?? ""}
+                >
+                  {header && (
+                    <div
+                      className={styles.sectionHeader}
+                      data-block-id={heading.id}
+                    >
+                      {header}
+                    </div>
+                  )}
+                  {grid}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
+      {sticky && (
+        <a
+          className={styles.sticky}
+          data-block-id={sticky.id}
+          href={getBioHref(sticky) ?? undefined}
+        >
+          <BlockIcon name={sticky.icon_key} />
+          <span>{sticky.title || sticky.subtitle}</span>
+          <span aria-hidden="true" className={styles.arrow} />
+        </a>
+      )}
+      {!still && (page.style.share || sharePhoto) && (
+        <ShareSheet
+          title={page.display_name}
+          // Shorter than /p/<slug>, so the squares of the code are larger.
+          path={`/${page.slug ?? ""}`}
+          photo={photo && smallPhoto(photo)}
+          qr={pageQrStyle({
+            accent: accentOf(look.vars),
+            corners: look.attributes["data-corners"],
+            dots: page.style.qr,
+            name: page.display_name,
+          })}
+          contact={contact}
+          apps={shareApps.map(([name, icon, href]): ShareApp => {
+            const Icon = BIO_ICONS[icon]
+            return {
+              name,
+              href,
+              icon: <Icon aria-hidden="true" size={20} color="currentColor" />,
+            }
+          })}
+          italian={italian}
+          classes={{
+            dialog: styles.shareDialog,
+            code: styles.shareCode,
+            title: styles.shareTitle,
+            address: styles.shareAddress,
+            actions: styles.shareActions,
+            main: styles.shareMain,
+            button: styles.shareButton,
+            apps: styles.shareApps,
+            close: styles.shareClose,
+          }}
+        />
+      )}
     </main>
   )
 }

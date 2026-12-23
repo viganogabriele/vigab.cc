@@ -40,7 +40,7 @@ There is no dedicated unit/integration test script or test directory. CI runs
 
 ```
 src/app/                         Next routes and root layout
-  [shortCode]/route.ts            cached lookup, 307 redirect, click count after response
+  [shortCode]/route.ts            short links; all the logic is in lib/open-link.ts
   admin/page.tsx                  session-gated dashboard page
   api/[...ts-rest]/route.ts       authenticated REST implementation, base path /api
   auth/login/route.ts             OIDC PKCE S256 login redirect
@@ -150,10 +150,10 @@ In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
 - `/<shortCode>` starts `incrementClickCount(shortCode)` without awaiting it,
   then redirects with `RedirectType.push`. Failed increments only log errors;
   every successful resolution (primary or alias) increments the same URL row.
-- QR generation is client-side in `src/components/qr-code.tsx` using canvas and
-  `qr-code-styling`. `src/lib/qr-config.ts` is the option source of truth:
-  plain/styled and white/transparent. Styled codes embed `src/assets/logo.png`
-  and use error correction `Q`; plain uses `M`.
+- QR codes are drawn as SVG by our own renderer, `src/lib/qr-render.ts`, on the
+  server and in the browser. `src/lib/qr-config.ts` is the option source of
+  truth (schema and ready looks); `qr-files.ts` and `pdf.ts` make PNG and PDF
+  only in the browser. `src/lib/qr.test.ts` keeps the looks scannable.
 
 ## Availability and bio pages
 

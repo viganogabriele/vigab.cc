@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Shorten this page</title>
+  <style>
+    body {
+      font: 14px system-ui, sans-serif;
+      padding: 16px;
+      min-width: 320px;
+    }
+    input {
+      box-sizing: border-box;
+      font: inherit;
+      margin-block: 6px 12px;
+      padding: 8px;
+      width: 100%;
+    }
+  </style>
+  <form>
+    <label for="site">Address of your short links</label>
+    <input id="site" type="url" required placeholder="https://links.example.com" />
+    <button>Save</button>
+    <output></output>
+  </form>
+  <script src="options.js"></script>
+</html>

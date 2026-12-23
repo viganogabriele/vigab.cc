@@ -124,7 +124,7 @@ interface CountryRow {
 
 interface DimensionRow {
   alias_id: number
-  dimension: "referrer" | "device"
+  dimension: "referrer" | "device" | "variant" | "place"
   value: string
   clicks: number
 }
@@ -142,6 +142,10 @@ export interface RecordClickInput {
   /** Country code or "Unknown". */
   country: string
   source?: ClickSource | null
+  /** Name of the variant that was opened. */
+  variant?: string | null
+  /** Key of the QR code; counted only when the link has such a code. */
+  place?: string | null
   /** Injectable clock for tests. */
   at?: Date
 }
@@ -200,6 +204,22 @@ export class AnalyticsService {
       ip,
       userAgent: "",
     })
+  }
+
+  /**
+   * A number from 0 to 1 that stays the same for a visitor of a link, so a
+   * reload opens the same variant. It is computed again each time and never
+   * stored.
+   */
+  drawVariant(urlId: number, ip: string, userAgent: string): number {
+    try {
+      const digest = createHmac("sha256", this.getSecret())
+        .update(`variant:${urlId}|${ip}|${userAgent}`)
+        .digest()
+      return digest.readUIntBE(0, 6) / 2 ** 48
+    } catch {
+      return Math.random()
+    }
   }
 
   /**
@@ -277,6 +297,12 @@ export class AnalyticsService {
            WHERE url_id = $1 AND alias_id = s.alias_id AND bucket_date = $4
              AND dimension = 'referrer'
          ) seen
+         UNION ALL
+         SELECT $1, alias_id, $4, 'variant', $14::text, 1 FROM scopes
+         WHERE $14::text IS NOT NULL
+         UNION ALL
+         SELECT $1, s.alias_id, $4, 'place', q.key, 1
+         FROM scopes s JOIN qr_codes q ON q.url_id = $1 AND q.key = $15::text
          ON CONFLICT (url_id, alias_id, bucket_date, dimension, value)
          DO UPDATE SET clicks_count = click_dimension_analytics.clicks_count + 1
        )
@@ -300,6 +326,8 @@ export class AnalyticsService {
         ...buckets.flat(),
         deviceFromUserAgent(input.userAgent),
         referrerHost(input.referrer ?? null),
+        input.variant ?? null,
+        input.place ?? null,
       ]
     )
   }
@@ -657,31 +685,37 @@ export class AnalyticsService {
     const hourFloor = now.getTime() - 48 * 3_600_000
     const dayFloor = now.getTime() - 90 * 86_400_000
 
-    const [aliasRes, bucketRes, countryRes, dimensionRes] = await Promise.all([
-      this.pool.query(
-        "SELECT id, alias_code, click_count FROM url_aliases WHERE url_id = $1 ORDER BY created_at",
-        [urlId]
-      ),
-      this.pool.query(
-        `SELECT alias_id, bucket_type, bucket_start, clicks_count, unique_estimated_count
+    const [aliasRes, bucketRes, countryRes, dimensionRes, conversionRes] =
+      await Promise.all([
+        this.pool.query(
+          "SELECT id, alias_code, click_count FROM url_aliases WHERE url_id = $1 ORDER BY created_at",
+          [urlId]
+        ),
+        this.pool.query(
+          `SELECT alias_id, bucket_type, bucket_start, clicks_count, unique_estimated_count
          FROM click_analytics_buckets
          WHERE url_id = $1
            AND (bucket_type <> 'hour' OR bucket_start >= $2)`,
-        [urlId, new Date(hourFloor)]
-      ),
-      this.pool.query(
-        `SELECT alias_id, country_code, SUM(clicks_count)::int AS clicks
+          [urlId, new Date(hourFloor)]
+        ),
+        this.pool.query(
+          `SELECT alias_id, country_code, SUM(clicks_count)::int AS clicks
          FROM click_country_analytics WHERE url_id = $1
          GROUP BY alias_id, country_code`,
-        [urlId]
-      ),
-      this.pool.query(
-        `SELECT alias_id, dimension, value, SUM(clicks_count)::int AS clicks
+          [urlId]
+        ),
+        this.pool.query(
+          `SELECT alias_id, dimension, value, SUM(clicks_count)::int AS clicks
          FROM click_dimension_analytics WHERE url_id = $1
          GROUP BY alias_id, dimension, value ORDER BY clicks DESC, value`,
-        [urlId]
-      ),
-    ])
+          [urlId]
+        ),
+        this.pool.query(
+          `SELECT event, variant, SUM(total)::int AS total FROM link_conversions
+         WHERE url_id = $1 GROUP BY event, variant ORDER BY total DESC, event, variant`,
+          [urlId]
+        ),
+      ])
 
     const buckets = bucketRes.rows as BucketRow[]
     const countries = countryRes.rows as CountryRow[]
@@ -766,10 +800,17 @@ export class AnalyticsService {
           .sort((a, b) => b.clicks - a.clicks),
         referrers: breakdown("referrer"),
         devices: breakdown("device"),
+        variants: breakdown("variant"),
+        places: breakdown("place"),
       }
     })
 
-    return AnalyticsResult.parse({ shortCode, generatedAt: now, scopes })
+    return AnalyticsResult.parse({
+      shortCode,
+      generatedAt: now,
+      scopes,
+      conversions: conversionRes.rows,
+    })
   }
 }
 

@@ -53,22 +53,24 @@ export class TokenService {
     return (rowCount ?? 0) > 0
   }
 
-  /** Scopes of a valid token, or null. The last use is kept to the hour. */
-  async authenticate(token: string): Promise<ApiScope[] | null> {
+  /** Name and scopes of a valid token, or null. The last use is kept to the hour. */
+  async authenticate(
+    token: string
+  ): Promise<{ name: string; scopes: ApiScope[] } | null> {
     if (!token.startsWith(PREFIX)) return null
     const { rows } = await this.pool.query(
       `WITH valid AS (
-         SELECT id, scopes, last_used_at FROM api_tokens
+         SELECT id, name, scopes, last_used_at FROM api_tokens
          WHERE token_hash = $1 AND (expires_at IS NULL OR expires_at > now())
        ), used AS (
          UPDATE api_tokens SET last_used_at = now()
          WHERE id IN (SELECT id FROM valid WHERE last_used_at IS NULL
                       OR last_used_at < now() - interval '1 hour')
        )
-       SELECT scopes FROM valid`,
+       SELECT name, scopes FROM valid`,
       [hash(token)]
     )
-    return rows[0]?.scopes ?? null
+    return rows[0] ?? null
   }
 }
 

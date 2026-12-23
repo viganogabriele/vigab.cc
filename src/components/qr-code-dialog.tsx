@@ -1,239 +1,300 @@
 "use client"
 
-import { Download } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { MapPin, Nfc, Paintbrush, Plus, X } from "lucide-react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import {
-  getDefaultQrOptions,
-  isScannable,
-  QR_OPTIONS,
-  type QrOptionKey,
-  type QrOptions,
-  qrColors,
-} from "@/lib/qr-config"
-import type { UrlRecord } from "@/lib/schemas"
-import { makeAliasUrl, makeShortUrl } from "@/lib/utils"
+import { useQrCodes } from "@/hooks/platform"
+import type { QrCodeRecord, UrlRecord } from "@/lib/schemas"
+import { cn, displayUrl, makeAliasUrl, makeShortUrl } from "@/lib/utils"
+import { request } from "./bio/editor/api"
 import { useDomain } from "./domain-provider"
-import { QrCode, qrSvg } from "./qr-code"
+import { IconButton } from "./icon-button"
+import { QrStudio, useQrStyle } from "./qr-studio"
 import { Button } from "./ui/button"
-import { ColorPicker } from "./ui/color-picker"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog"
-import { Label } from "./ui/label"
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
+import { Input } from "./ui/input"
 
 export interface QrCodeDialogProps {
   open: boolean
   url?: UrlRecord
   aliasCode?: string
+  canWrite?: boolean
   onOpenChange: (open: boolean) => void
+}
+
+/** Chrome on Android can write tags that open the link when touched. */
+function NfcButton({ url }: { url: string }) {
+  const [supported, setSupported] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => setSupported("NDEFReader" in window), [])
+  if (!supported) return null
+  const write = async () => {
+    setWaiting(true)
+    toast("Hold the tag against the back of the phone.")
+    try {
+      const Reader = (
+        window as unknown as {
+          NDEFReader: new () => { write(message: unknown): Promise<void> }
+        }
+      ).NDEFReader
+      await new Reader().write({
+        records: [{ recordType: "url", data: url }],
+      })
+      toast.success("The tag now opens this link")
+    } catch {
+      toast.error("The tag could not be written")
+    } finally {
+      setWaiting(false)
+    }
+  }
+  return (
+    <Button variant="outline" disabled={waiting} onClick={write}>
+      <Nfc />
+      Write to an NFC tag
+    </Button>
+  )
+}
+
+/** One code for each poster or table, to see which one people scan. */
+function Places({
+  codes,
+  shortCode,
+  canWrite,
+  selected,
+  select,
+  keepLook,
+}: {
+  codes: QrCodeRecord[]
+  shortCode: string
+  canWrite: boolean
+  selected?: number
+  select: (code?: QrCodeRecord) => void
+  keepLook: (code: QrCodeRecord) => void
+}) {
+  const client = useQueryClient()
+  const [label, setLabel] = useState("")
+  const [busy, setBusy] = useState(false)
+  const reload = () =>
+    client.invalidateQueries({ queryKey: ["qr-codes", shortCode] })
+  const run = async (task: () => Promise<unknown>) => {
+    setBusy(true)
+    try {
+      await task()
+      await reload()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "It did not work")
+    } finally {
+      setBusy(false)
+    }
+  }
+  const row = (code: QrCodeRecord | undefined, title: string, note: string) => (
+    <li
+      key={code?.id ?? "link"}
+      className={cn(
+        "flex items-center gap-1 rounded-md pr-1",
+        selected === code?.id && "bg-accent"
+      )}
+    >
+      <button
+        type="button"
+        aria-pressed={selected === code?.id}
+        onClick={() => select(code)}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {note}
+        </span>
+      </button>
+      {code && canWrite && (
+        <>
+          <IconButton
+            label={`Keep the look on the left for ${code.label}`}
+            disabled={busy || selected !== code.id}
+            onClick={() => keepLook(code)}
+          >
+            <Paintbrush />
+          </IconButton>
+          <IconButton
+            label={`Stop counting ${code.label} on its own`}
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await request(`qr-codes/${code.id}`, "DELETE")
+                if (selected === code.id) select()
+              })
+            }
+          >
+            <X />
+          </IconButton>
+        </>
+      )}
+    </li>
+  )
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-muted-foreground">
+        Give each poster, table or badge its own code: they open the same link,
+        and the statistics say which one was scanned.
+      </p>
+      <ul className="rounded-md border p-1">
+        {row(undefined, "Shared code", "for anywhere")}
+        {codes.map((code) =>
+          row(
+            code,
+            code.label,
+            `${code.scans} ${code.scans === 1 ? "scan" : "scans"}`
+          )
+        )}
+      </ul>
+      {canWrite && (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const place = label.trim()
+            if (!place) return
+            void run(async () => {
+              const code = await request(
+                `urls/${encodeURIComponent(shortCode)}/qr-codes`,
+                "POST",
+                { label: place }
+              )
+              setLabel("")
+              select(code)
+            })
+          }}
+        >
+          <Input
+            aria-label="New place"
+            placeholder="Poster in the main hall"
+            maxLength={60}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={busy || !label.trim()}
+          >
+            <Plus />
+            Add
+          </Button>
+        </form>
+      )}
+    </div>
+  )
 }
 
 export function QrCodeDialog({
   open,
   url,
   aliasCode,
+  canWrite = false,
   onOpenChange,
 }: QrCodeDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {url && <LinkQr url={url} aliasCode={aliasCode} canWrite={canWrite} />}
+    </Dialog>
+  )
+}
+
+function LinkQr({
+  url,
+  aliasCode,
+  canWrite,
+}: {
+  url: UrlRecord
+  aliasCode?: string
+  canWrite: boolean
+}) {
   const domain = useDomain()
-  const [options, setOptions] = useState<QrOptions>(getDefaultQrOptions())
-  const [imageData, setImageData] = useState<Blob | null>(null)
-
-  const shortCode = url?.short_code
-  // biome-ignore lint/correctness/useExhaustiveDependencies: aliasCode and shortCode are trigger deps — not read in the body but used to clear stale image when the target URL changes
-  useEffect(() => {
-    setImageData(null)
-  }, [aliasCode, shortCode])
-
-  const downloadUrl = useMemo(() => {
-    if (imageData) {
-      return URL.createObjectURL(imageData)
-    }
-    return null
-  }, [imageData])
-
-  const downloadSvg = async (data: string, name: string) => {
-    try {
-      const href = URL.createObjectURL(await qrSvg(data, options))
-      Object.assign(document.createElement("a"), {
-        href,
-        download: name,
-      }).click()
-      setTimeout(() => URL.revokeObjectURL(href), 10_000)
-    } catch {
-      toast.error("Failed to create the SVG")
-    }
-  }
-
-  const handleOptionChange = <K extends QrOptionKey>(
-    key: K,
-    value: QrOptions[K]
-  ) => {
-    setOptions((prev) => ({
-      ...prev,
-      [key]: value,
-    }))
-  }
-
-  if (!url) return null
-  const targetCode = aliasCode ?? url.short_code
+  const client = useQueryClient()
+  const [style, setStyle] = useQrStyle()
+  const { data: codes = [] } = useQrCodes(url.short_code)
+  const [placeId, setPlaceId] = useState<number>()
+  const place = codes.find((code) => code.id === placeId)
   const shortUrl = aliasCode
     ? makeAliasUrl(domain, aliasCode)
     : makeShortUrl(domain, url)
   // Lets the analytics tell scans from clicks; the redirect drops it.
-  const qrUrl = `${shortUrl}?src=qr`
-  const { color, background } = qrColors(options)
+  const address = (code?: QrCodeRecord) =>
+    `${shortUrl}?src=qr${code ? `&q=${code.key}` : ""}`
+  const code = (aliasCode ?? url.short_code).replace(/[^\w.-]+/g, "-")
+
+  const keepLook = async (target: QrCodeRecord) => {
+    try {
+      await request(`qr-codes/${target.id}`, "PATCH", {
+        label: target.label,
+        style,
+      })
+      toast.success(`Look kept for ${target.label}`)
+      await client.invalidateQueries({ queryKey: ["qr-codes", url.short_code] })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "It did not work")
+    }
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-3xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Generate QR Code</DialogTitle>
-          <DialogDescription>
-            Create a QR code for{" "}
-            <span className="font-mono text-foreground whitespace-nowrap">
-              {shortUrl}
+    <DialogContent className="max-h-[92dvh] overflow-y-auto md:max-w-4xl">
+      <DialogHeader>
+        <DialogTitle>QR code</DialogTitle>
+        <DialogDescription className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">
+            Opens{" "}
+            <span className="font-mono text-foreground">
+              {displayUrl(shortUrl)}
             </span>
-            {aliasCode && (
-              <span className="ml-1 text-muted-foreground">(alias)</span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col md:flex-row gap-6 p-4">
-          {/* Options Panel */}
-          <div className="flex flex-col flex-1 space-y-6">
-            <h3 className="font-semibold text-sm text-muted-foreground">
-              Options
-            </h3>
-
-            {Object.entries(QR_OPTIONS).map(([key, config]) => (
-              <div key={key} className="flex flex-col space-y-2">
-                <div className="text-sm font-medium">{config.label}</div>
-                <Tabs
-                  value={options[key as QrOptionKey]}
-                  onValueChange={(value) =>
-                    handleOptionChange(
-                      key as QrOptionKey,
-                      value as QrOptions[QrOptionKey]
-                    )
-                  }
-                >
-                  <TabsList>
-                    {config.options.map((option) => (
-                      <TabsTrigger
-                        key={option}
-                        value={option}
-                        className="capitalize"
-                      >
-                        {option}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-                {config.description?.map((desc, idx) => (
-                  <p
-                    // biome-ignore lint/suspicious/noArrayIndexKey: config description is static
-                    key={idx}
-                    className="text-xs text-muted-foreground leading-snug opacity-70"
-                  >
-                    {desc}
-                  </p>
-                ))}
-              </div>
-            ))}
-
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="qr-color">Code color</Label>
-                  <ColorPicker
-                    id="qr-color"
-                    label="Code color"
-                    value={color}
-                    onChange={(color) =>
-                      setOptions((prev) => ({ ...prev, color }))
-                    }
-                    className="w-20"
-                  />
-                </div>
-                {options.background === "color" && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="qr-background">Background color</Label>
-                    <ColorPicker
-                      id="qr-background"
-                      label="Background color"
-                      value={options.backgroundColor}
-                      onChange={(backgroundColor) =>
-                        setOptions((prev) => ({ ...prev, backgroundColor }))
-                      }
-                      className="w-20"
-                    />
-                  </div>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={!options.color}
-                  onClick={() => setOptions({ ...options, color: null })}
-                >
-                  Reset color
-                </Button>
-              </div>
-              {!isScannable(color, background) && (
-                <p className="text-xs text-destructive" aria-live="polite">
-                  Many phones may not read these colors. Use a dark code on a
-                  light background.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Preview Panel */}
-          <div className="flex flex-col items-center space-y-4">
-            <div className="space-y-2 text-center w-full">
-              <h3 className="font-semibold text-sm text-muted-foreground">
-                Preview
-              </h3>
-              <QrCode
-                url={qrUrl}
-                options={options}
-                size={1024}
-                onImageData={setImageData}
-                className="max-md:w-[150px] max-md:h-[150px] md:w-[300px] md:h-[300px]"
-              />
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => downloadSvg(qrUrl, `polinet-qr-${targetCode}.svg`)}
-          >
-            <Download className="h-4 w-4" />
-            Download SVG
-          </Button>
-          {downloadUrl ? (
-            <Button asChild className="w-full sm:w-auto">
-              <a href={downloadUrl} download={`qr-${targetCode}.png`}>
-                <Download className="h-4 w-4" />
-                Download PNG
-              </a>
-            </Button>
-          ) : (
-            <Button className="w-full sm:w-auto" disabled>
-              <Download className="h-4 w-4" />
-              Download PNG
-            </Button>
+            {aliasCode && " (alias)"}
+          </span>
+          {place && (
+            <span className="flex min-w-0 items-center gap-1">
+              <MapPin className="size-3.5 shrink-0" />
+              <span className="truncate">{place.label}</span>
+            </span>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogDescription>
+      </DialogHeader>
+      <QrStudio
+        data={address(place)}
+        name={place ? `${code}-${place.key}` : code}
+        style={style}
+        onStyle={setStyle}
+        batch={{
+          label: "One for each place",
+          items: codes.map((item) => ({
+            data: address(item),
+            text: item.label,
+            style: item.style,
+          })),
+        }}
+        first={{
+          label: "Places",
+          panel: (
+            <Places
+              codes={codes}
+              shortCode={url.short_code}
+              canWrite={canWrite}
+              selected={place?.id}
+              select={(next) => {
+                setPlaceId(next?.id)
+                if (next?.style) setStyle(next.style)
+              }}
+              keepLook={keepLook}
+            />
+          ),
+        }}
+      >
+        <NfcButton url={shortUrl} />
+      </QrStudio>
+    </DialogContent>
   )
 }

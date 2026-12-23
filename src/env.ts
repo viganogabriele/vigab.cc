@@ -18,6 +18,9 @@ export const env = createEnv({
     // Server only, like everything here: reading it in the browser throws.
     // Client components get it from `useDomain()`.
     DOMAIN: domainSchema,
+    // Optional: other domains that also point here, separated by commas. Every
+    // short link opens on them too, and a link can have a code of its own there.
+    EXTRA_DOMAINS: z.string().optional(),
     DB_HOST: z.string().optional(),
     DB_PORT: z.coerce.number().min(1).max(65535).default(5432),
     DB_USER: z.string().optional(),
@@ -93,6 +96,7 @@ export const env = createEnv({
   runtimeEnv: {
     PORT: process.env.PORT,
     DOMAIN: process.env.DOMAIN,
+    EXTRA_DOMAINS: process.env.EXTRA_DOMAINS,
     DB_HOST: process.env.DB_HOST,
     DB_PORT: process.env.DB_PORT,
     DB_USER: process.env.DB_USER,

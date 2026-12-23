@@ -1,6 +1,7 @@
 "use server"
 
 import { z } from "zod"
+import { actor, actorName } from "./actor"
 import {
   type AuthContext,
   canReadUrls,
@@ -10,6 +11,7 @@ import {
 } from "./auth"
 import { revalidateBio } from "./bio-cache"
 import { BioError } from "./bio-service"
+import { notifyDeleted, notifyUpdated } from "./link-events"
 import { revalidateUrlCodes } from "./url-cache"
 import { expectedLinkError, urlService } from "./url-service"
 import {
@@ -37,15 +39,19 @@ async function assertCanReadUrls(): Promise<void> {
 export async function deleteUrlAction(
   shortCode: string
 ): Promise<{ error: string | null }> {
-  const authError = getWriteAuthError(await getAuthContext())
+  const auth = await getAuthContext()
+  const authError = getWriteAuthError(auth)
   if (authError) return { error: authError }
   const code = shortCodeValidator.safeParse(shortCode)
   if (!code.success) return { error: code.error.issues[0].message }
   try {
-    const deletedCodes = await urlService.deleteUrlWithCodes(code.data)
-    if (!deletedCodes) return { error: "URL not found" }
-    revalidateUrlCodes(deletedCodes)
-    return { error: null }
+    return await actor.run(actorName(auth), async () => {
+      const deletedCodes = await urlService.deleteUrlWithCodes(code.data)
+      if (!deletedCodes) return { error: "URL not found" }
+      revalidateUrlCodes(deletedCodes)
+      notifyDeleted([code.data])
+      return { error: null }
+    })
   } catch (error) {
     if (error instanceof BioError && error.status === 409)
       return { error: error.message }
@@ -67,15 +73,18 @@ export async function editUrlAction(
   const parsed = editUrlSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0].message }
   try {
-    const edited = await urlService.editUrl(
-      z.number().int().positive().parse(urlId),
-      parsed.data,
-      auth.authenticated && canWriteBio(auth.roles)
-    )
-    if (!edited) return { error: "This link no longer exists" }
-    revalidateUrlCodes(edited.affectedCodes)
-    revalidateBio()
-    return { error: null }
+    return await actor.run(actorName(auth), async () => {
+      const edited = await urlService.editUrl(
+        z.number().int().positive().parse(urlId),
+        parsed.data,
+        auth.authenticated && canWriteBio(auth.roles)
+      )
+      if (!edited) return { error: "This link no longer exists" }
+      revalidateUrlCodes(edited.affectedCodes)
+      revalidateBio()
+      notifyUpdated(edited.record)
+      return { error: null }
+    })
   } catch (error) {
     const expected = expectedLinkError(error)
     if (expected !== null) return { error: expected }

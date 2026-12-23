@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { env } from "@/env"
 import { getPool } from "./db"
+import { BROKEN_AFTER } from "./link-access"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
 
 export interface LinkCheck {
@@ -71,6 +72,16 @@ export async function checkLink(
   return head.error || head.status === 405 ? attempt("GET") : head
 }
 
+/** A destination that stopped or started answering. */
+export interface LinkHealthChange {
+  state: "broken" | "recovered"
+  shortCode: string
+  /** Every address of the link. */
+  codes: string[]
+  url: string
+  error: string | null
+}
+
 /**
  * Check the links that were checked least recently, until all are done or the
  * time is over. The next run continues from where this one stopped.
@@ -79,10 +90,12 @@ export async function checkLinks({
   pool = getPool(),
   budgetMs = 40_000,
   check = checkLink,
+  onChange,
 }: {
   pool?: Pool
   budgetMs?: number
   check?: (url: string) => Promise<LinkCheck>
+  onChange?: (change: LinkHealthChange) => Promise<void>
 } = {}) {
   const deadline = Date.now() + budgetMs
   const { rows } = await pool.query<{ id: number; original_url: string }>(
@@ -114,13 +127,33 @@ export async function checkLinks({
       active.set(host, count(host) - 1)
       // Skipped if the destination was changed in the meantime, or if another
       // run stored a result: one day must not count as two failures.
-      await pool.query(
-        `UPDATE urls SET checked_at = now(), check_status = $3, check_error = $4,
+      const { rows: saved } = await pool.query<{
+        was: number
+        now: number
+        codes: string[]
+      }>(
+        `WITH old AS (SELECT id AS old_id, check_failures AS was FROM urls WHERE id = $1)
+         UPDATE urls SET checked_at = now(), check_status = $3, check_error = $4,
            check_failures = CASE WHEN $4::text IS NULL THEN 0 ELSE check_failures + 1 END
-         WHERE id = $1 AND original_url = $2
-           AND (checked_at IS NULL OR checked_at < now() - interval '20 hours')`,
+         FROM old WHERE id = old_id AND original_url = $2
+           AND (checked_at IS NULL OR checked_at < now() - interval '20 hours')
+         RETURNING was, check_failures AS now, ARRAY[short_code::text]
+           || ARRAY(SELECT alias_code::text FROM url_aliases WHERE url_id = urls.id) AS codes`,
         [id, original_url, status, error]
       )
+      const [change] = saved
+      if (
+        change &&
+        onChange &&
+        change.was >= BROKEN_AFTER !== change.now >= BROKEN_AFTER
+      )
+        await onChange({
+          state: change.now >= BROKEN_AFTER ? "broken" : "recovered",
+          shortCode: change.codes[0],
+          codes: change.codes,
+          url: original_url,
+          error,
+        })
       checked++
       if (error) failed++
       if (Date.now() >= deadline) return

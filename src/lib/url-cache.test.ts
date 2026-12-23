@@ -106,7 +106,7 @@ describe("url-cache helpers", () => {
     })
     expect(unstableCacheMock).toHaveBeenCalledWith(
       expect.any(Function),
-      ["url-target-v5", "mycode"],
+      ["url-target-v6", "mycode"],
       {
         tags: [URL_CACHE_TAG_ALL, urlCodeCacheTag("mycode")],
         revalidate: URL_CACHE_REVALIDATE_SECONDS,

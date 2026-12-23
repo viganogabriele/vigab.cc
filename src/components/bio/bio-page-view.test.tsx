@@ -25,6 +25,7 @@ function block(position: number, patch: Partial<Block>): Block {
     look: null,
     event_at: null,
     period: null,
+    extra: null,
     ...patch,
   }
 }
@@ -285,7 +286,9 @@ describe("blocks with content of other sites", () => {
       direct_url: "https://a.it/feed",
     })
     const item = { title: "Post", url: "https://a.it/1", published: null }
-    expect(render([feed], { 1: { item } })).toContain('href="https://a.it/1"')
+    expect(render([feed], { 1: { items: [item] } })).toContain(
+      'href="https://a.it/1"'
+    )
     expect(render([feed], {})).not.toContain("Blog")
     // The editor has no data and shows the label.
     expect(render([feed])).toContain("Blog")
@@ -303,11 +306,13 @@ describe("blocks with content of other sites", () => {
         blocks={[block(0, { block_type: "feed", title: "Blog" })]}
         live={{
           1: {
-            item: {
-              title: "Post",
-              url: "https://a.it/1",
-              published: "2026-01-02T10:00:00.000Z",
-            },
+            items: [
+              {
+                title: "Post",
+                url: "https://a.it/1",
+                published: "2026-01-02T10:00:00.000Z",
+              },
+            ],
           },
         }}
       />

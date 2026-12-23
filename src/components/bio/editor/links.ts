@@ -114,6 +114,8 @@ export function blockStatus(
     }
   }
   if (window.until) return { state: "online", label: own.short }
+  if (b.extra?.contexts?.length)
+    return { state: "online", label: `Only ?via=${b.extra.contexts[0]}` }
   if (link?.expires_at) {
     const ends = describeAvailability(
       { from: link.active_from, until: link.expires_at },

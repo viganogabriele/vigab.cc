@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import {
   ImagePlus,
   LayoutList,
@@ -8,12 +9,24 @@ import {
   SwatchBook,
   Type,
   Wallpaper,
+  X,
 } from "lucide-react"
 import { useEffect, useId, useState } from "react"
+import { IconButton } from "@/components/icon-button"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
+import { usePresets } from "@/hooks/platform"
+import { useAction } from "@/hooks/use-action"
 import type { BioPagePutInput } from "@/lib/bio-contract"
-import { BIO_THEMES, type BioStyle, bioStyleSchema } from "@/lib/validations"
+import { cn } from "@/lib/utils"
+import {
+  BIO_THEMES,
+  type BioSavedLook,
+  type BioStyle,
+  bioLookSchema,
+  bioStyleSchema,
+} from "@/lib/validations"
 import {
   BIO_LOOK_KEYS,
   BIO_THEME_DETAILS,
@@ -23,10 +36,12 @@ import {
   THEME_GROUPS,
   type ThemeGroup,
 } from "../bio-presentation"
+import { request } from "./api"
 import {
   Choice,
   ColorField,
   choiceTile,
+  More,
   SectionTabs,
   SwitchField,
 } from "./fields"
@@ -299,6 +314,23 @@ export function DesignPanel({
                 <RotateCcw /> Reset to theme
               </Button>
             </div>
+            <SavedLooks
+              page={page}
+              blocks={blocks}
+              apply={({ style: saved, ...look }) =>
+                update({
+                  ...look,
+                  // What the page offers is not part of how it looks.
+                  style: {
+                    ...saved,
+                    share: style.share,
+                    share_photo: style.share_photo,
+                    search: style.search,
+                    menu: style.menu,
+                  },
+                })
+              }
+            />
           </>
         )}
         {section === "colors" && (
@@ -474,6 +506,94 @@ export function DesignPanel({
           ))}
       </SectionTabs>
     </fieldset>
+  )
+}
+
+/** Looks kept with a name, to use on every page. */
+function SavedLooks({
+  page,
+  blocks,
+  apply,
+}: {
+  page: BioPagePutInput
+  blocks: Block[]
+  apply: (look: BioSavedLook) => void
+}) {
+  const client = useQueryClient()
+  const { data: presets = [] } = usePresets()
+  const [name, setName] = useState("")
+  const [busy, run] = useAction()
+  const saved = presets.flatMap(({ kind, name, data }) => {
+    const look = kind === "look" && bioLookSchema.safeParse(data)
+    return look && look.success ? [{ name, look: look.data }] : []
+  })
+  const send = (method: "PUT" | "DELETE", name: string, body?: BioSavedLook) =>
+    run(
+      async () => {
+        await request(`presets/look/${encodeURIComponent(name)}`, method, body)
+        await client.invalidateQueries({ queryKey: ["presets"] })
+      },
+      body ? "Look saved" : "Look deleted"
+    )
+  return (
+    <More title="Your looks" summary={saved.length || "None yet"}>
+      {saved.length > 0 && (
+        <div className="grid grid-cols-4 gap-2">
+          {saved.map(({ name, look }) => (
+            <div key={name} className="relative">
+              <button
+                type="button"
+                className={cn(choiceTile, "w-full")}
+                onClick={() => apply(look)}
+              >
+                <MiniPage
+                  page={{ ...page, ...look }}
+                  blocks={blocks}
+                  height={112}
+                />
+                <span className="w-full truncate">{name}</span>
+              </button>
+              <IconButton
+                label={`Delete ${name}`}
+                className="absolute top-0.5 right-0.5 size-6 bg-background/80"
+                disabled={busy}
+                onClick={() => send("DELETE", name)}
+              >
+                <X />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          const { theme_preset, accent_color, layout_mode, style } = page
+          if (
+            name.trim() &&
+            (await send("PUT", name.trim(), {
+              theme_preset,
+              accent_color,
+              layout_mode,
+              style,
+            }))
+          )
+            setName("")
+        }}
+      >
+        <Input
+          aria-label="Name of this look"
+          placeholder="Name of this look"
+          maxLength={50}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+          Save this look
+        </Button>
+      </form>
+    </More>
   )
 }
 

@@ -71,6 +71,25 @@ export default function PrivacyPage() {
               browser or operating system.
             </Item>
             <Item>
+              Daily totals of which <strong>printed QR code</strong> was scanned
+              and, when a link leads to several versions of a page, which
+              version was opened.
+            </Item>
+            <Item>
+              For some links, daily totals of{" "}
+              <strong>what happened next</strong> on a site of the owner, such
+              as a sign-up. The destination then receives the name of the link
+              in its address (<code>vgb=…</code>
+              ). It is the same for everyone who opens that link, and says
+              nothing about you.
+            </Item>
+            <Item>
+              Addresses of this site that <strong>do not exist</strong>, with
+              how many times they were asked for and the last day, to find
+              misprinted links. They are deleted after 90 days at most without a
+              new request.
+            </Item>
+            <Item>
               An <strong>estimated</strong> number of unique clicks per day (see
               below).
             </Item>
@@ -90,7 +109,10 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent>
           <ul className="space-y-2 list-disc pl-5">
-            <Item>We do not use cookies.</Item>
+            <Item>
+              We do not use cookies to count or recognise visitors. The few we
+              can set are described below.
+            </Item>
             <Item>
               We do not use localStorage or sessionStorage for tracking.
             </Item>
@@ -144,13 +166,53 @@ export default function PrivacyPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Password-protected links</CardTitle>
+          <CardTitle>Links that lead to several versions</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
           <p>
-            When you submit a password for a protected link, we count the
-            attempts to stop people from guessing it. The counter is tied to a
-            one-way daily hash of your IP address, scoped to that link, and is
+            Some links send part of their visitors to one version of a page and
+            the rest to another. The choice is computed, in memory, from your IP
+            address and User-Agent with a secret key, so that you find the same
+            version when you come back. Nothing of that is stored: only the
+            totals of each version are kept.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cookies</CardTitle>
+          <CardDescription>
+            None of them is needed to open an ordinary link or page.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-2 list-disc pl-5">
+            <Item>
+              A bio page with a password sets one after you type it, so that it
+              stays open until you close the browser.
+            </Item>
+            <Item>
+              The people who manage this site can leave their own visits out of
+              the statistics. Their browser then keeps a cookie that says only
+              that.
+            </Item>
+            <Item>
+              Signing in to the dashboard sets an encrypted session cookie.
+            </Item>
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Password-protected links and pages</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          <p>
+            When you submit a password for a protected link or page, we count
+            the attempts to stop people from guessing it. The counter is tied to
+            a one-way daily hash of your IP address, scoped to it, and is
             deleted within roughly 24–48 hours. The password you type is never
             stored.
           </p>
@@ -174,7 +236,12 @@ export default function PrivacyPage() {
             unique visitors, the same short-lived, daily-rotating hash is used
             as for clicks. As for clicks, we also keep daily totals by country,
             kind of device and where the visit came from: the name of the site,
-            or a word the owner put in the link. No cookies are set.
+            or a word the owner put in the link. No cookies are set, except
+            after the password of a protected page.
+          </p>
+          <p>
+            Searching the page and showing its QR code happen in your browser:
+            nothing you type there reaches us.
           </p>
           <p>
             If offered, the contact card contains only details the owner chose
@@ -295,9 +362,11 @@ export default function PrivacyPage() {
           </p>
           <p>
             <strong>Retention:</strong> aggregate counts (by time bucket,
-            country, referring site and kind of device) are kept for as long as
-            the link exists; the daily deduplication hashes are deleted
-            automatically within roughly 24–48 hours.
+            country, referring site, kind of device, printed code and version)
+            are kept for as long as the link exists; the daily deduplication
+            hashes are deleted automatically within roughly 24–48 hours. Changes
+            that the owners make to their links, with the name of who made them,
+            are kept for one year.
           </p>
         </CardContent>
       </Card>
@@ -308,8 +377,8 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
-            We store no cookies, no direct identifiers and no raw IP or
-            User-Agent; the only per-visitor value we keep is the short-lived
+            We store no identifying cookies, no direct identifiers and no raw IP
+            or User-Agent; the only per-visitor value we keep is the short-lived
             daily hash above, which we cannot reverse to identify a person.
             Where applicable law grants you rights of access, rectification,
             erasure, restriction or objection to processing, you can exercise

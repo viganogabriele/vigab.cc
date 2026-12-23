@@ -6,8 +6,9 @@ import {
   PRIMARY_SCOPE,
 } from "@/lib/analytics-service"
 import { hashPassword } from "@/lib/password"
+import { PASSWORD_ATTEMPTS } from "@/lib/password-gate"
 import { resetDatabase, storedClicks } from "@/lib/test-postgres"
-import { PASSWORD_ATTEMPTS, UrlService } from "@/lib/url-service"
+import { UrlService } from "@/lib/url-service"
 import { GET, HEAD, POST } from "./route"
 
 const {

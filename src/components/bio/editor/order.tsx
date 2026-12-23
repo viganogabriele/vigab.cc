@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/sortable"
 import {
   Briefcase,
+  CalendarDays,
   CirclePlay,
   Copy,
   Eye,
@@ -21,7 +22,10 @@ import {
   GripVertical,
   Heading,
   ImageIcon,
+  Images,
   Link2,
+  ListOrdered,
+  MessageCircleQuestion,
   Rss,
   Star,
   Timer,
@@ -58,6 +62,10 @@ const typeIcons = {
   countdown: Timer,
   feed: Rss,
   experience: Briefcase,
+  event: CalendarDays,
+  faq: MessageCircleQuestion,
+  gallery: Images,
+  list: ListOrdered,
 }
 
 /** Where a block leads, short enough for one line. */

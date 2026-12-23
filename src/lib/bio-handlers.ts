@@ -3,10 +3,11 @@ import { analyticsService } from "./analytics-service"
 import { authorizeApi, FORBIDDEN_RESPONSE } from "./api-auth"
 import { canReadBio, canReadUrls, canWriteBio, canWriteUrls } from "./auth"
 import { revalidateBio } from "./bio-cache"
-import type { BioBlockApiResponse } from "./bio-contract"
+import type { BioBlockApiResponse, StoredBioDocument } from "./bio-contract"
+import { notifyPublished } from "./bio-events"
 import { BioError, type BioService, bioService } from "./bio-service"
 import { contract } from "./contract"
-import { FeedError, fetchLatestItem } from "./feed"
+import { FeedError, fetchFeed } from "./feed"
 import { CoverError, fetchCover } from "./link-cover"
 import type { BioBlock } from "./schemas"
 import { revalidateUrlCodes } from "./url-cache"
@@ -42,15 +43,33 @@ export function serializeBioBlock(
   return {
     ...rest,
     direct_url: null,
-    // Only these two have words of their own here.
-    content: ["countdown", "experience"].includes(block.block_type)
+    // Only these have words of their own here.
+    content: ["countdown", "experience", "event"].includes(block.block_type)
       ? block.content
       : null,
     hasShortLink: true,
   }
 }
 
+/** Drafts and versions without the short links this caller cannot see. */
+const withoutLinks = (document: StoredBioDocument): StoredBioDocument => ({
+  ...document,
+  blocks: document.blocks.map(({ id, fields: { url_id, ...fields } }) => ({
+    id,
+    fields: { ...fields, ...(url_id === null && { url_id }) },
+  })),
+})
+const usesLinks = (blocks: readonly { fields: { url_id?: number | null } }[]) =>
+  blocks.some(({ fields }) => fields.url_id != null)
+
 export function createBioHandlers(service: BioService = bioService) {
+  /** Editors must see a scheduled change whose moment has passed as saved. */
+  const settleSchedule = async () => {
+    const slugs = await service.publishDue()
+    if (!slugs.length) return
+    revalidateBio()
+    for (const slug of slugs) notifyPublished(slug)
+  }
   return tsr.router(contract.bio, {
     stats: async () => {
       const auth = await authorizeApi(canReadBio)
@@ -98,12 +117,25 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
-        const page = await service.createPage(body.slug)
+        const { slug, from, document } = body
+        if (
+          !canReadUrls(auth.caller.roles) &&
+          usesLinks(
+            document?.blocks ??
+              (from === undefined
+                ? []
+                : ((await service.getBioPage(from))?.blocks ?? []).map(
+                    (fields) => ({ fields })
+                  ))
+          )
+        )
+          return FORBIDDEN_RESPONSE
+        const page = await service.createPage(slug, { from, document })
         revalidateUrlCodes([body.slug])
         revalidateBio()
         return { status: 201, body: page }
       } catch (error) {
-        return mapBioError(error, [400, 409])
+        return mapBioError(error, [400, 404, 409])
       }
     },
 
@@ -137,7 +169,8 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
-        return { status: 200, body: await fetchLatestItem(query.url) }
+        const [newest] = await fetchFeed(query.url)
+        return { status: 200, body: newest }
       } catch (error) {
         return {
           status: 400,
@@ -154,6 +187,7 @@ export function createBioHandlers(service: BioService = bioService) {
     getPage: async ({ query }) => {
       const auth = await authorizeApi(canReadBio)
       if (!auth.ok) return auth.response
+      await settleSchedule()
       const root = await service.getBioPage(query.page)
       if (!root) {
         return { status: 404, body: { error: "Bio page not found" } }
@@ -186,8 +220,10 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
+        const wasOnline = await service.isOnline(query.page)
         const page = await service.patchBioPage(body, query.page)
         revalidateBio()
+        if (page.is_published && !wasOnline) notifyPublished(page.slug)
         return { status: 200, body: page }
       } catch (error) {
         return mapBioError(error, [400, 404])
@@ -205,8 +241,11 @@ export function createBioHandlers(service: BioService = bioService) {
         return FORBIDDEN_RESPONSE
       }
       try {
+        const wasOnline = await service.isOnline(query.page)
         const root = await service.saveDocument(body, query.page)
         revalidateBio()
+        if (root.page.is_published && !wasOnline)
+          notifyPublished(root.page.slug)
         return {
           status: 200,
           body: {
@@ -218,6 +257,88 @@ export function createBioHandlers(service: BioService = bioService) {
         }
       } catch (error) {
         return mapBioError(error, [400, 404, 409])
+      }
+    },
+
+    getSettings: async ({ query }) => {
+      const auth = await authorizeApi(canReadBio)
+      if (!auth.ok) return auth.response
+      await settleSchedule()
+      const settings = await service.getSettings(query.page)
+      return settings
+        ? { status: 200, body: settings }
+        : { status: 404, body: { error: "Bio page not found" } }
+    },
+
+    patchSettings: async ({ body, query }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        const settings = await service.patchSettings(body, query.page)
+        revalidateBio()
+        return { status: 200, body: settings }
+      } catch (error) {
+        return mapBioError(error, [400, 404])
+      }
+    },
+
+    getDraft: async ({ query }) => {
+      const auth = await authorizeApi(canReadBio)
+      if (!auth.ok) return auth.response
+      const draft = await service.getDraft(query.page)
+      if (!draft)
+        return { status: 404, body: { error: "This page has no draft" } }
+      return {
+        status: 200,
+        body: canReadUrls(auth.caller.roles) ? draft : withoutLinks(draft),
+      }
+    },
+
+    putDraft: async ({ body, query }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      if (usesLinks(body.blocks) && !canReadUrls(auth.caller.roles))
+        return FORBIDDEN_RESPONSE
+      try {
+        const { publish_at, ...document } = body
+        const settings = await service.putDraft(
+          document,
+          publish_at,
+          query.page
+        )
+        revalidateBio()
+        return { status: 200, body: settings }
+      } catch (error) {
+        return mapBioError(error, [400, 404])
+      }
+    },
+
+    deleteDraft: async ({ query }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        await service.deleteDraft(query.page)
+        revalidateBio()
+        return { status: 204, body: undefined }
+      } catch (error) {
+        return mapBioError(error, [404])
+      }
+    },
+
+    listVersions: async ({ query }) => {
+      const auth = await authorizeApi(canReadBio)
+      if (!auth.ok) return auth.response
+      return { status: 200, body: await service.listVersions(query.page) }
+    },
+
+    getVersion: async ({ params }) => {
+      const auth = await authorizeApi(canReadBio)
+      if (!auth.ok) return auth.response
+      const version = await service.getVersion(params.id)
+      if (!version) return { status: 404, body: { error: "Version not found" } }
+      return {
+        status: 200,
+        body: canReadUrls(auth.caller.roles) ? version : withoutLinks(version),
       }
     },
 

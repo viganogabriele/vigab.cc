@@ -42,11 +42,26 @@ export const ANALYTICS_SCHEMA_SQL = `
     alias_id INTEGER NOT NULL DEFAULT 0,
     bucket_date DATE NOT NULL,
     dimension VARCHAR(8) NOT NULL
-      CONSTRAINT click_dimension_chk CHECK (dimension IN ('referrer', 'device')),
+      CONSTRAINT click_dimension_chk
+        CHECK (dimension IN ('referrer', 'device', 'variant', 'place')),
     value VARCHAR(100) NOT NULL,
     clicks_count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (url_id, alias_id, bucket_date, dimension, value)
   );
+
+  -- 'variant' is the side of a split test, 'place' the printed QR code. Adding a
+  -- check reads the whole table, so only databases with the old one do it.
+  DO $do$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'click_dimension_chk'
+        AND conrelid = 'click_dimension_analytics'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%variant%'
+    ) THEN
+      ALTER TABLE click_dimension_analytics DROP CONSTRAINT IF EXISTS click_dimension_chk;
+      ALTER TABLE click_dimension_analytics ADD CONSTRAINT click_dimension_chk
+        CHECK (dimension IN ('referrer', 'device', 'variant', 'place'));
+    END IF;
+  END $do$;
 
   -- Short-lived dedup table: the ONLY place a (hashed) visitor identifier lives.
   -- daily_visitor_hash = HMAC-SHA256(secret, scope + UTC-date + IP + UA); it
