@@ -3,6 +3,7 @@ import { Loader2, Upload } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useDomain } from "@/components/domain-provider"
+import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -12,19 +13,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { bioContract, type StoredBioDocument } from "@/lib/bio-contract"
 import { bioSlugSchema } from "@/lib/validations"
 import { request } from "./api"
 import { Choice, Field } from "./fields"
 import type { Doc } from "./model"
 import { KeepForm, SettingsForm, Versions } from "./page-dialogs"
+import { PagePicker } from "./page-picker"
 import {
   fromTemplate,
   readDocument,
@@ -32,7 +27,6 @@ import {
   type TemplateName,
 } from "./templates"
 
-const MAIN = "/"
 const pagesKey = ["bio-pages"]
 type FormStep = "create" | "rename" | "delete"
 export type PageStep = FormStep | "settings" | "versions" | "keep"
@@ -41,6 +35,7 @@ export type PageStep = FormStep | "settings" | "versions" | "keep"
 export function Pages({
   slug,
   dirty,
+  writeBio,
   step,
   setStep,
   go,
@@ -52,6 +47,7 @@ export function Pages({
   slug: string | null
   /** Leaving now would lose changes. */
   dirty: boolean
+  writeBio: boolean
   step: PageStep | null
   setStep: (step: PageStep | null) => void
   go: (slug: string | null) => void
@@ -68,37 +64,19 @@ export function Pages({
     queryFn: async () =>
       bioContract.listPages.responses[200].parse(await request("bio/pages")),
   })
-  const others = pages?.filter((page) => page.slug !== null) ?? []
 
   return (
     <div
       className="min-w-0 max-sm:flex-1"
       title={dirty ? "Save or undo your changes first" : undefined}
     >
-      <Select
+      <PagePicker
+        slug={slug}
+        pages={pages ?? []}
         disabled={dirty}
-        value={slug ?? MAIN}
-        onValueChange={(value) => go(value === MAIN ? null : value)}
-      >
-        <SelectTrigger aria-label="Page to edit" className="w-44 max-sm:w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={MAIN}>Main page</SelectItem>
-          {others.map((page) => (
-            <SelectItem key={page.id} value={page.slug ?? ""}>
-              /{page.slug}
-              <span className="ml-2 text-xs text-muted-foreground">
-                {!page.is_published
-                  ? "Draft"
-                  : page.has_password
-                    ? "Password"
-                    : `${page.views} views`}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        canMove={writeBio}
+        go={go}
+      />
       <Dialog open={step !== null} onOpenChange={close}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           {step === "settings" && <SettingsForm slug={slug} close={close} />}
@@ -118,6 +96,7 @@ export function Pages({
             <PageForm
               step={step}
               slug={slug}
+              folder={pages?.find((page) => page.slug === slug)?.project ?? ""}
               doc={doc}
               done={(next) => {
                 setStep(null)
@@ -159,11 +138,14 @@ type Start = "look" | "copy" | "file" | TemplateName
 function PageForm({
   step,
   slug,
+  folder,
   doc,
   done,
 }: {
   step: FormStep
   slug: string | null
+  /** Project of the open page, where a new one starts too. */
+  folder: string
   doc: Doc
   done: (slug: string | null) => void
 }) {
@@ -171,6 +153,7 @@ function PageForm({
   const domain = useDomain()
   const [typed, setTyped] = useState(step === "rename" ? (slug ?? "") : "")
   const [start, setStart] = useState<Start>("look")
+  const [project, setProject] = useState(folder)
   const [file, setFile] = useState<File>()
   const checked = bioSlugSchema.safeParse(typed)
   const ready =
@@ -184,6 +167,7 @@ function PageForm({
       if (step === "create")
         await request("bio/pages", "POST", {
           slug: typed,
+          project: project.trim() || null,
           ...(start === "copy"
             ? { from: slug }
             : start === "file"
@@ -199,6 +183,7 @@ function PageForm({
       // Deleting a page can remove links from the "In Bio" filter.
       if (step === "delete")
         void client.invalidateQueries({ queryKey: ["urls"] })
+      void client.invalidateQueries({ queryKey: ["projects"] })
       await client.invalidateQueries({ queryKey: pagesKey })
       done(step === "delete" ? null : typed)
     },
@@ -243,6 +228,11 @@ function PageForm({
       )}
       {step === "create" && (
         <>
+          <Field label="Project">
+            {(id) => (
+              <ProjectSelect id={id} value={project} onChange={setProject} />
+            )}
+          </Field>
           <Choice<Start>
             label="Start from"
             columns={4}

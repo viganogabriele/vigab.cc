@@ -10,6 +10,7 @@ import {
   bioDocumentBlocksSchema,
   bioFeedUrlSchema,
   bioIdSchema,
+  bioMoveSchema,
   bioOrderSchema,
   bioPagePatchSchema,
   bioPageQuerySchema,
@@ -17,6 +18,7 @@ import {
   bioSettingsPatchSchema,
   bioSlugSchema,
   isSafeHttpUrl,
+  projectName,
   storedBioBlockLookSchema,
   storedBioBlockPatchSchema,
   storedBioPageSchema,
@@ -261,6 +263,7 @@ export const bioContract = c.router({
         from: z.string().max(25).nullable().optional(),
         /** What to start from, such as an exported page. */
         document: bioDocumentSchema.optional(),
+        project: projectName.nullable().optional(),
       })
       .strict(),
     responses: {
@@ -271,6 +274,13 @@ export const bioContract = c.router({
     },
     summary:
       "Create a draft page at /p/<slug>: with the profile and look of the main one, as a copy, or from a document",
+  },
+  movePages: {
+    method: "PATCH",
+    path: "/bio/pages",
+    body: bioMoveSchema,
+    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    summary: "Put bio pages in a project, or take them out of theirs with null",
   },
   renamePage: {
     method: "PATCH",
