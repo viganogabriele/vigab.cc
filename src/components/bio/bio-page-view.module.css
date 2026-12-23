@@ -1202,7 +1202,7 @@
 .page:is([data-still="true"], [data-pace]) .card[data-cards] {
   --glass: 66%;
 
-  :is(.card, .socialLink, .socials) {
+  :is(.card, .socialLink, .socials, .profile, .sectionHeader) {
     backdrop-filter: none;
   }
 }

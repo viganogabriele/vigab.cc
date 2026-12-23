@@ -207,7 +207,9 @@ function capture(move: Move, look: PageLook) {
   const still =
     matchMedia("(prefers-reduced-motion: reduce)").matches ||
     !look.motion ||
-    !shownLook?.motion
+    !shownLook?.motion ||
+    // Turned off by `pace.ts`, because the device is too slow.
+    bioMain()?.dataset.motion === "false"
   root.dataset.bioMove = moveKind({
     still,
     chosen: chosen(move, look),

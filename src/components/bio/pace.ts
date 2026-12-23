@@ -61,7 +61,6 @@ export function watchPace(page: HTMLElement, onStill: () => void) {
           onStill()
           return
         }
-        slow = good = 0
         wait()
       } else if (good < GOOD_WINDOWS) measure()
       else stop()
@@ -74,6 +73,8 @@ export function watchPace(page: HTMLElement, onStill: () => void) {
   }
   const wait = () => {
     pause()
+    // What was measured before a break says nothing about after it.
+    slow = good = 0
     // A hidden page draws no frames, which says nothing about the device.
     if (
       document.visibilityState === "visible" &&

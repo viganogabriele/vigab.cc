@@ -97,3 +97,16 @@ it("does not measure while the page is hidden", async () => {
   vi.advanceTimersByTime(4000)
   expect(page.dataset.pace).toBe("light")
 })
+
+it("does not add up slow seconds from before and after a break", async () => {
+  frameMs = 60
+  const { watchPace } = await load()
+  watchPace(page, vi.fn())
+  vi.advanceTimersByTime(2600)
+  visible = "hidden"
+  doc.dispatchEvent(new Event("visibilitychange"))
+  visible = "visible"
+  doc.dispatchEvent(new Event("visibilitychange"))
+  vi.advanceTimersByTime(2600)
+  expect(page.dataset.pace).toBeUndefined()
+})
