@@ -550,6 +550,7 @@ function Editor({
           go={go}
           doc={draft}
           saved={saved.doc}
+          links={links}
           load={load}
           reset={() => dispatch({ type: "reset", doc: saved.doc })}
         />

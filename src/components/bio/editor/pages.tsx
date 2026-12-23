@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, Upload } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { bioFontVariables } from "@/app/bio-fonts"
 import { useDomain } from "@/components/domain-provider"
 import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
@@ -14,11 +15,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { bioContract, type StoredBioDocument } from "@/lib/bio-contract"
+import { cn } from "@/lib/utils"
 import { bioSlugSchema } from "@/lib/validations"
 import { request } from "./api"
 import { Choice, Field } from "./fields"
+import type { BioLinks } from "./links"
 import type { Doc } from "./model"
-import { KeepForm, SettingsForm, Versions } from "./page-dialogs"
+import { KeepForm, SettingsForm } from "./page-dialogs"
 import { PagePicker } from "./page-picker"
 import {
   fromTemplate,
@@ -27,6 +30,7 @@ import {
   type TemplateName,
 } from "./templates"
 import { foldersKey, pagesKey } from "./use-page-order"
+import { Versions } from "./versions"
 
 type FormStep = "create" | "rename" | "delete"
 export type PageStep = FormStep | "settings" | "versions" | "keep"
@@ -42,6 +46,7 @@ export function Pages({
   go,
   doc,
   saved,
+  links,
   load,
   reset,
 }: {
@@ -55,6 +60,7 @@ export function Pages({
   go: (slug: string | null) => void
   doc: Doc
   saved: Doc
+  links: BioLinks
   /** Puts a document in the editor, as a change that can be undone. */
   load: (document: StoredBioDocument) => void
   /** Back to what is saved. */
@@ -84,15 +90,41 @@ export function Pages({
         pages={pages ?? []}
         disabled={dirty}
         folders={folders ?? []}
-        canMove={writeBio}
+        // Saving an order without the folders would remove those not loaded.
+        canMove={writeBio && !!pages && !!folders}
         canRename={writeBio && writeUrls}
         go={go}
       />
       <Dialog open={step !== null} onOpenChange={close}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogContent
+          onOpenAutoFocus={(event) => {
+            // The version that is shown, not the first of the list.
+            const shown =
+              step === "versions" &&
+              (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+                "input:checked"
+              )
+            if (!shown) return
+            event.preventDefault()
+            shown.focus()
+          }}
+          className={cn(
+            "max-h-[90dvh] overflow-y-auto sm:max-w-md",
+            // Outside the editor, so it needs the fonts of the page again.
+            step === "versions" &&
+              `flex h-[90dvh] flex-col sm:max-w-6xl ${bioFontVariables}`
+          )}
+        >
           {step === "settings" && <SettingsForm slug={slug} close={close} />}
           {step === "versions" && (
-            <Versions slug={slug} load={load} close={close} />
+            <Versions
+              slug={slug}
+              doc={doc}
+              saved={saved}
+              links={links}
+              load={load}
+              close={close}
+            />
           )}
           {step === "keep" && (
             <KeepForm

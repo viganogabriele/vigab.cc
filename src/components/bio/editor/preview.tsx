@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -178,8 +179,8 @@ export function Preview({
   links?: BioLinks
   /** A block key, or "profile". */
   selected: string | null
-  /** Null when the profile was clicked. */
-  select: (key: string | null) => void
+  /** Null when the profile was clicked; missing when only to look at. */
+  select?: (key: string | null) => void
   device: BioScreen
   setDevice: (device: BioScreen) => void
   /** Changes the order or the size of the blocks; missing when read-only. */
@@ -187,6 +188,8 @@ export function Preview({
   setScheme?: (scheme: BioStyle["scheme"]) => void
 }) {
   const domain = useDomain()
+  // Two previews can be open at once, with the same ids inside.
+  const previewId = useId()
   const device = devices.find((d) => d.value === shownOn) ?? devices[0]
   const isDesktop = device.value === "desktop"
   const [canvas, setCanvas] = useState({ width: 390, height: 700 })
@@ -317,8 +320,9 @@ export function Preview({
     via: contexts.includes(via) ? via : null,
     lang: translation && translated ? translation.lang : lang,
   })
+  const scope = `[data-bio-preview="${previewId}"]`
   const outline = (id: string, color: string) =>
-    `[data-bio-preview] [data-block-id="${id}"]{outline:3px solid ${color};outline-offset:3px}`
+    `${scope} [data-block-id="${id}"]{outline:3px solid ${color};outline-offset:3px}`
   const blockOf = (id: string | null) =>
     doc.blocks.find((block) => idOf(block.key) === id)
 
@@ -448,9 +452,10 @@ export function Preview({
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: shortcut for the block list, which has the same buttons */}
           <div
             ref={frameRef}
-            data-bio-preview
+            data-bio-preview={previewId}
             className={cn(
-              "relative cursor-pointer overflow-x-hidden overflow-y-auto select-none [-webkit-touch-callout:none]",
+              "relative overflow-x-hidden overflow-y-auto select-none [-webkit-touch-callout:none]",
+              select && "cursor-pointer",
               moving && "cursor-grabbing",
               !isDesktop && "[scrollbar-width:none]",
               device.value === "phone" && "rounded-[2.3rem]",
@@ -463,7 +468,7 @@ export function Preview({
             }}
             onPointerMove={(e) => {
               arranging.frame.onPointerMove(e)
-              if (!moving && e.pointerType === "mouse")
+              if (select && !moving && e.pointerType === "mouse")
                 setHovered(blockAt(e.clientX, e.clientY))
             }}
             onPointerUp={(e) => {
@@ -475,7 +480,7 @@ export function Preview({
             // Holding a card with a finger would open the menu of the browser.
             onContextMenu={(e) => moving && e.preventDefault()}
             onClick={(e) => {
-              if (arranging.wasDragged()) return
+              if (!select || arranging.wasDragged()) return
               const id = blockAt(e.clientX, e.clientY)
               const block = blockOf(id)
               if (block) select(block.key)
@@ -487,8 +492,8 @@ export function Preview({
               {selectedId && !moving && outline(selectedId, "#7aa2ff")}
               {moving &&
                 `${outline(idOf(moving), "#7aa2ff")}
-                [data-bio-preview] [data-block-id="${idOf(moving)}"]{z-index:3;filter:drop-shadow(0 18px 24px rgb(0 0 0/.35))}
-                [data-bio-preview] :is([data-section],li):has([data-block-id="${idOf(moving)}"]){position:relative;z-index:3}`}
+                ${scope} [data-block-id="${idOf(moving)}"]{z-index:3;filter:drop-shadow(0 18px 24px rgb(0 0 0/.35))}
+                ${scope} :is([data-section],li):has([data-block-id="${idOf(moving)}"]){position:relative;z-index:3}`}
             </style>
             <div
               inert
@@ -568,7 +573,7 @@ export function Preview({
               </button>
             )}
           </>
-        ) : !arrange ? (
+        ) : !select ? null : !arrange ? (
           "Click anything on the page to look at it"
         ) : (
           <>
