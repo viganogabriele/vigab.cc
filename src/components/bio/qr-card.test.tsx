@@ -51,6 +51,39 @@ const qrBlock = (patch: Partial<Block> = {}): Block => ({
   extra: null,
   ...patch,
 })
+describe("the share button", () => {
+  const share = (style: object, blocks: Block[] = []) =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, style: bioStyleSchema.parse(style) }}
+        domain="vigab.test"
+        blocks={blocks}
+      />
+    )
+
+  it("is a word, or a QR code icon even without social links", () => {
+    const word = share({ share: true, share_photo: false })
+    expect(word).toContain(">Share</button>")
+    expect(word).not.toContain('data-icon-only="true"')
+
+    const icon = share({
+      share: true,
+      share_button: "icon",
+      share_photo: false,
+    })
+    expect(icon).not.toMatch(/data-icon-only[^>]*>Share</)
+    expect(icon).toContain('aria-label="Show the QR code and share"')
+    expect(icon).toContain('data-icon-only="true"')
+    expect(icon).toContain("<dialog")
+  })
+
+  it("stays away when sharing is off", () => {
+    expect(
+      share({ share: false, share_button: "icon", share_photo: false })
+    ).not.toContain("Show the QR code")
+  })
+})
+
 const draw = (patch?: Partial<Block>, props: Partial<BioPageViewProps> = {}) =>
   renderToStaticMarkup(
     <BioPageView

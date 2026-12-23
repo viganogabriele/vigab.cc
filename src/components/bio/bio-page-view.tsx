@@ -1,5 +1,6 @@
+import { QrCode } from "lucide-react"
 import Image, { getImageProps } from "next/image"
-import { type CSSProperties, useId } from "react"
+import { type CSSProperties, type ReactNode, useId } from "react"
 import { type BioEmbed, parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import { BIO_ICONS } from "@/lib/bio-icons"
@@ -163,9 +164,12 @@ const embedIcons = {
 function SocialLinks({
   blocks,
   iconsOnly,
+  share,
 }: {
   blocks: readonly Block[]
   iconsOnly: boolean
+  /** The QR code icon, when the page has it here. */
+  share: ReactNode
 }) {
   const links = blocks.flatMap((block) => {
     const href = getBioHref(block)
@@ -193,7 +197,12 @@ function SocialLinks({
     )
   })
 
-  return links.length > 0 ? <ul className={styles.socials}>{links}</ul> : null
+  return links.length > 0 || share ? (
+    <ul className={styles.socials}>
+      {links}
+      {share && <li>{share}</li>}
+    </ul>
+  ) : null
 }
 
 function languageName(lang: string) {
@@ -938,6 +947,8 @@ export function BioPageView({
   const shareLabel = italian
     ? "Mostra il QR code e condividi"
     : "Show the QR code and share"
+  const shareIcon = page.style.share && page.style.share_button === "icon"
+  const shareWord = page.style.share && !shareIcon
   const photoButton = sharePhoto && (
     <ShareTrigger className={styles.photoButton} label={shareLabel}>
       <span aria-hidden="true" />
@@ -1081,15 +1092,28 @@ export function BioPageView({
           <SocialLinks
             blocks={socials}
             iconsOnly={page.style.socials === "icons"}
+            share={
+              shareIcon && (
+                <ShareTrigger
+                  className={styles.socialLink}
+                  label={shareLabel}
+                  iconOnly
+                >
+                  <span className={styles.icon}>
+                    <QrCode aria-hidden="true" />
+                  </span>
+                </ShareTrigger>
+              )
+            }
           />
-          {(page.vcard || page.style.share || otherLang) && (
+          {(page.vcard || shareWord || otherLang) && (
             <div className={styles.actions}>
               {contact && (
                 <a className={styles.socialLink} href={contact}>
                   {italian ? "Salva contatto" : "Save contact"}
                 </a>
               )}
-              {page.style.share && (
+              {shareWord && (
                 <ShareTrigger className={styles.socialLink}>
                   {italian ? "Condividi" : "Share"}
                 </ShareTrigger>

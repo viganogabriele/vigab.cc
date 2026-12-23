@@ -9,6 +9,8 @@ const OPEN = "bio-share"
 export function ShareTrigger(props: {
   className?: string
   label?: string
+  /** Only an icon, drawn like the social ones. */
+  iconOnly?: boolean
   children: ReactNode
 }) {
   return (
@@ -16,6 +18,8 @@ export function ShareTrigger(props: {
       type="button"
       className={props.className}
       aria-label={props.label}
+      title={props.iconOnly ? props.label : undefined}
+      data-icon-only={props.iconOnly}
       aria-haspopup="dialog"
       onClick={(event) =>
         event.currentTarget
