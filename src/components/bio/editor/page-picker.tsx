@@ -52,7 +52,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useProjects } from "@/hooks/platform"
-import { useAction } from "@/hooks/use-action"
 import type { BioPageSummary } from "@/lib/bio-contract"
 import { cn } from "@/lib/utils"
 import { request } from "./api"
@@ -305,9 +304,9 @@ function PageList({
   go: (slug: string | null) => void
 }) {
   const client = useQueryClient()
-  const [busy, run] = useAction()
+  const [busy, setBusy] = useState(false)
   const arrange = usePageOrder()
-  const { data: projects = [] } = useProjects()
+  const { data: projects } = useProjects()
   const [search, setSearch] = useState("")
   const [opened, setOpened] = useState(
     () => new Set([pages.find((page) => page.slug === slug)?.project])
@@ -385,23 +384,20 @@ function PageList({
       for (const each of slugs) on ? next.add(each) : next.delete(each)
       return next
     })
-  const move = () =>
-    run(async () => {
-      const name = project.trim()
-      await request("bio/pages", "PATCH", {
-        slugs: [...(picked ?? [])],
-        project: name || null,
-      })
-      for (const key of ["projects", "bio-settings", "overview"])
-        void client.invalidateQueries({ queryKey: [key] })
-      await Promise.all([
-        client.invalidateQueries({ queryKey: pagesKey }),
-        client.invalidateQueries({ queryKey: foldersKey }),
-      ])
-      if (name) setFolder(name, true)
-      setPicked(null)
-      setProject("")
-    }, "Pages moved")
+  const move = async () => {
+    const name = project.trim()
+    setBusy(true)
+    // In line with what was dragged just before, or that could win.
+    const moved = await arrange({}, () =>
+      patchPages([...(picked ?? [])], name || null)
+    )
+    setBusy(false)
+    if (!moved) return
+    toast.success("Pages moved")
+    if (name) setFolder(name, true)
+    setPicked(null)
+    setProject("")
+  }
 
   const saveFolders = (names: string[]) =>
     request("bio/folders", "PUT", { names })
@@ -439,7 +435,7 @@ function PageList({
     !!naming &&
     typed !== naming.from &&
     (names.includes(typed) ||
-      (!!naming.from && projects.some(({ name }) => name === typed)))
+      (!!naming.from && !!projects?.some(({ name }) => name === typed)))
   const saveName = () => {
     if (!naming || !typed || taken) return
     const { from, slug } = naming
@@ -480,12 +476,11 @@ function PageList({
   const sort = ({ name, pages: inside }: PageFolder) =>
     arrange(
       {
-        pages: (pages) =>
-          pages.toSorted((a, b) =>
-            a.project === name && b.project === name && a.slug && b.slug
-              ? a.slug.localeCompare(b.slug)
-              : 0
-          ),
+        // Only the order inside each folder is shown, so these can go last.
+        pages: (pages) => [
+          ...pages.filter((page) => !page.slug || page.project !== name),
+          ...inside.toSorted((a, b) => a.slug.localeCompare(b.slug)),
+        ],
       },
       () =>
         patchPages(
@@ -495,10 +490,14 @@ function PageList({
     )
   const removeFolder = ({ name, pages: inside }: PageFolder) => {
     const slugs = inside.map((page) => page.slug)
-    const put = (project: string | null) => (pages: BioPageSummary[]) =>
-      slugs.reduce((pages, slug) => movePage(pages, slug, project, null), pages)
+    const put =
+      (slugs: string[], project: string | null) => (pages: BioPageSummary[]) =>
+        slugs.reduce(
+          (pages, slug) => movePage(pages, slug, project, null),
+          pages
+        )
     const left = names.filter((other) => other !== name)
-    void arrange({ pages: put(null), folders: left }, async () => {
+    void arrange({ pages: put(slugs, null), folders: left }, async () => {
       await patchPages(slugs, null, null)
       await saveFolders(left)
     })
@@ -508,11 +507,22 @@ function PageList({
         : undefined,
       action: {
         label: "Undo",
-        onClick: () =>
-          void arrange({ pages: put(name), folders: names }, async () => {
-            await saveFolders(names)
-            await patchPages(slugs, name, null)
-          }),
+        onClick: () => {
+          // Folders and pages can have changed since: keep what is there now.
+          const now = client.getQueryData<string[]>(foldersKey) ?? left
+          const next = now.includes(name)
+            ? now
+            : now.toSpliced(names.indexOf(name), 0, name)
+          const loose = client
+            .getQueryData<BioPageSummary[]>(pagesKey)
+            ?.filter((page) => !page.project)
+            .map((page) => page.slug)
+          const back = slugs.filter((slug) => loose?.includes(slug))
+          void arrange({ pages: put(back, name), folders: next }, async () => {
+            await saveFolders(next)
+            await patchPages(back, name, null)
+          })
+        },
       },
     })
   }
@@ -628,6 +638,8 @@ function PageList({
                   >
                     {canRename && (
                       <DropdownMenuItem
+                        // Without the projects, a name in use goes unnoticed.
+                        disabled={!projects}
                         onSelect={() => setNaming({ from: name, name })}
                       >
                         <Pencil /> Rename

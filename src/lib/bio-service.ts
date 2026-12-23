@@ -290,6 +290,20 @@ const picturesOf = (value: unknown) => [JSON.stringify(value)]
 
 const NO_DRAFT = { draft: null, publish_at: null, draft_token: null }
 
+/** A folder stays when its last page leaves, until it is removed. */
+const keepFolders = (
+  client: PoolClient,
+  slugs: string[],
+  project: string | null = null
+) =>
+  client.query(
+    `INSERT INTO bio_folders (name)
+     SELECT project FROM bio_pages WHERE slug = ANY($1::text[]) AND project IS NOT NULL
+     UNION SELECT $2::text WHERE $2::text IS NOT NULL
+     ON CONFLICT DO NOTHING`,
+    [slugs, project]
+  )
+
 /** Versions kept for each page. */
 const MAX_VERSIONS = 200
 
@@ -550,13 +564,16 @@ export class BioService {
   private async updateSettings(slug: Slug, values: Record<string, unknown>) {
     const c = columns(values)
     // Not a change of the page itself, so an open editor stays valid.
-    const { rows } = await this.pool.query<SettingsRow>(
-      `UPDATE bio_pages SET (${c.names}) = ROW(${c.params})
-       WHERE ${BY_SLUG} $${c.values.length + 1} RETURNING ${SETTINGS}`,
-      [...c.values, slug ?? null]
-    )
-    if (!rows[0]) throw notFound()
-    return toSettings(rows[0])
+    return this.transaction(async (client) => {
+      if (slug && "project" in values) await keepFolders(client, [slug])
+      const { rows } = await client.query<SettingsRow>(
+        `UPDATE bio_pages SET (${c.names}) = ROW(${c.params})
+         WHERE ${BY_SLUG} $${c.values.length + 1} RETURNING ${SETTINGS}`,
+        [...c.values, slug ?? null]
+      )
+      if (!rows[0]) throw notFound()
+      return toSettings(rows[0])
+    })
   }
 
   async patchSettings({ password, ...patch }: BioSettingsPatch, slug?: Slug) {
@@ -761,19 +778,16 @@ export class BioService {
     const moved = [...new Set(slugs)]
     // Not a change of the pages themselves, so an open editor stays valid.
     return this.transaction(async (client) => {
+      // One move at a time: each gives a number to all pages of a project.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtext('bio_pages.position'))"
+      )
       const found = await client.query(
         "SELECT 1 FROM bio_pages WHERE slug = ANY($1::text[]) ORDER BY id FOR UPDATE",
         [moved]
       )
       if (found.rows.length !== moved.length) throw notFound()
-      // A folder stays when its last page leaves, until it is removed.
-      await client.query(
-        `INSERT INTO bio_folders (name)
-         SELECT project FROM bio_pages WHERE slug = ANY($1::text[]) AND project IS NOT NULL
-         UNION SELECT $2::text WHERE $2::text IS NOT NULL
-         ON CONFLICT DO NOTHING`,
-        [moved, project]
-      )
+      await keepFolders(client, moved, project)
       await client.query(
         "UPDATE bio_pages SET project = $2, position = 0 WHERE slug = ANY($1::text[])",
         [moved, project]
@@ -790,8 +804,9 @@ export class BioService {
       if (index < 0) throw notFound()
       await client.query(
         `UPDATE bio_pages p SET position = o.place
-         FROM unnest($1::text[]) WITH ORDINALITY o(slug, place) WHERE p.slug = o.slug`,
-        [others.toSpliced(index, 0, ...moved)]
+         FROM unnest($1::text[]) WITH ORDINALITY o(slug, place)
+         WHERE p.slug = o.slug AND p.project IS NOT DISTINCT FROM $2`,
+        [others.toSpliced(index, 0, ...moved), project]
       )
     })
   }
@@ -837,12 +852,15 @@ export class BioService {
     }
   }
 
-  async deletePage(slug: string) {
-    const { rowCount } = await this.pool.query(
-      "DELETE FROM bio_pages WHERE slug=$1",
-      [slug]
-    )
-    if (!rowCount) throw notFound()
+  deletePage(slug: string) {
+    return this.transaction(async (client) => {
+      await keepFolders(client, [slug])
+      const { rowCount } = await client.query(
+        "DELETE FROM bio_pages WHERE slug=$1",
+        [slug]
+      )
+      if (!rowCount) throw notFound()
+    })
   }
 
   /** One update, so overlapping patches keep each other's fields. */

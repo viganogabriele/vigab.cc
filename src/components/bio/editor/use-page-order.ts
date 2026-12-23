@@ -9,10 +9,11 @@ const mutationKey = ["page-order"]
 /**
  * Changes the order and the folders of the pages at once, and saves it after.
  * The requests go one at a time, and the list is read again after the last.
+ * Answers whether it was saved; a failure has already been shown.
  */
 export function usePageOrder() {
   const client = useQueryClient()
-  const { mutate } = useMutation({
+  const { mutateAsync } = useMutation({
     mutationKey,
     scope: { id: "page-order" },
     mutationFn: (send: () => Promise<unknown>) => send(),
@@ -44,6 +45,9 @@ export function usePageOrder() {
         (before) => before && pages(before)
       )
     if (show.folders) client.setQueryData(foldersKey, show.folders)
-    mutate(send)
+    return mutateAsync(send).then(
+      () => true,
+      () => false
+    )
   }
 }

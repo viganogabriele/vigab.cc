@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
-import { toast } from "sonner"
 import { ConfirmButton } from "@/components/confirm-button"
 import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"

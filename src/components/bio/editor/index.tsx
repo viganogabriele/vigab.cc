@@ -122,8 +122,11 @@ export function BioEditor(
     query.error instanceof RequestError &&
     query.error.status === 404
   useEffect(() => {
-    if (missing) setSlug(null)
-  }, [missing])
+    if (!missing) return
+    // Or the link that led here would open it again.
+    if (target?.page === slug) targetDone()
+    setSlug(null)
+  }, [missing, target, targetDone, slug])
   if (query.data === undefined) {
     if (!query.error || missing) return <BioEditorSkeleton />
     return (

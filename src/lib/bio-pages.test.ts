@@ -96,6 +96,14 @@ describe("bio pages", () => {
     expect(await bio.listFolders()).toEqual(["Work"])
   })
 
+  it("keeps a folder when its last page is deleted or moved", async () => {
+    await bio.createPage("cv", { project: "Work" })
+    await bio.createPage("anna", { project: "People" })
+    await bio.deletePage("cv")
+    await bio.patchSettings({ project: null }, "anna")
+    expect(await bio.listFolders()).toEqual(["People", "Work"])
+  })
+
   it("keeps each page to itself", async () => {
     const cv = await bio.createPage("cv")
     expect(cv).toMatchObject({
