@@ -51,7 +51,7 @@ import {
 
 export class BioError extends Error {
   constructor(
-    public readonly status: 400 | 404 | 409,
+    public readonly status: 400 | 403 | 404 | 409,
     message: string
   ) {
     super(message)
@@ -196,12 +196,32 @@ async function upsertPage(
   return BioPageRecord.parse(rows[0])
 }
 
+/** What the person who saves is allowed to do. */
+type Rights = { publishClicks: boolean }
+const allRights: Rights = { publishClicks: true }
+
+/**
+ * Showing the clicks of all links to everyone needs the right to see them. A
+ * block that does already can still be saved without it, so `row` must be the
+ * block as the locked page has it: someone may have just turned it off.
+ */
+function checkPublishing(
+  { look }: { look?: { publish_clicks?: boolean } | null },
+  { publishClicks }: Rights,
+  row?: Pick<BlockRow, "look">
+) {
+  if (look?.publish_clicks && !publishClicks && !row?.look?.publish_clicks)
+    throw new BioError(403, "Insufficient permissions for this operation")
+}
+
 async function insertBlock(
   db: Db,
   pageId: number,
   fields: ReturnType<typeof storedBioBlockSchema.parse>,
-  position: number
+  position: number,
+  rights: Rights
 ) {
+  checkPublishing(fields, rights)
   const c = columns({
     ...fields,
     page_id: pageId,
@@ -214,16 +234,23 @@ async function insertBlock(
   return BioBlockRecord.parse(rows[0])
 }
 
-type BlockRow = { id: number; page_id: number; position: number }
+type BlockRow = {
+  id: number
+  page_id: number
+  position: number
+  look: { publish_clicks?: boolean } | null
+}
 
 /** `row` is the block as the locked page has it now, if it has it. */
 async function patchBlock(
   db: Db,
   row: BlockRow | undefined,
   patch: StoredBioDocument["blocks"][number]["fields"],
+  rights: Rights,
   position?: number
 ) {
   if (!row) throw new BioError(404, "Bio block not found")
+  checkPublishing(patch, rights, row)
   const current = storedBioBlockPatchSchema.parse(row)
   const c = columns({
     ...storedBioBlockSchema.parse({ ...current, ...patch }),
@@ -300,7 +327,8 @@ async function keepVersion(db: Db, pageId: number, always: boolean) {
 async function writeBlocks(
   db: Db,
   pageId: number,
-  blocks: StoredBioDocument["blocks"]
+  blocks: StoredBioDocument["blocks"],
+  rights = allRights
 ) {
   const keep = blocks.flatMap(({ id }) => (id ? [id] : []))
   if (new Set(keep).size !== keep.length)
@@ -315,13 +343,14 @@ async function writeBlocks(
   )
   const byId = new Map(stored.rows.map((row) => [row.id, row]))
   for (const [position, { id, fields }] of blocks.entries()) {
-    if (id) await patchBlock(db, byId.get(id), fields, position)
+    if (id) await patchBlock(db, byId.get(id), fields, rights, position)
     else
       await insertBlock(
         db,
         pageId,
         storedBioBlockSchema.parse(fields),
-        position
+        position,
+        rights
       )
   }
 }
@@ -553,11 +582,18 @@ export class BioService {
   async putDraft(
     document: BioDocument,
     publishAt: string | null,
-    slug?: Slug
+    slug?: Slug,
+    rights = allRights
   ): Promise<BioPageSettings> {
     assertTwoLanguages(document.page)
     if (publishAt && +new Date(publishAt) <= Date.now())
       throw new BioError(400, "Choose a moment in the future")
+    if (!rights.publishClicks) {
+      const now = await readPage(this.pool, slug, false)
+      const looks = new Map(now?.blocks.map((block) => [block.id, block]))
+      for (const { id, fields } of document.blocks)
+        checkPublishing(fields, rights, looks.get(id ?? 0))
+    }
     await keepAssets(this.pool, picturesOf(document))
     const { draft_token } = (await this.getSettings(slug)) ?? {}
     return this.updateSettings(slug, {
@@ -672,7 +708,8 @@ export class BioService {
    */
   createPage(
     slug: string,
-    { from, document }: { from?: string | null; document?: BioDocument } = {}
+    { from, document }: { from?: string | null; document?: BioDocument } = {},
+    rights = allRights
   ): Promise<BioPage> {
     return this.transaction(async (client) => {
       await assertFreeSlug(client, slug)
@@ -698,7 +735,8 @@ export class BioService {
         await writeBlocks(
           client,
           created.id,
-          blocks.map(({ fields }) => ({ id: null, fields }))
+          blocks.map(({ fields }) => ({ id: null, fields })),
+          rights
         )
       }
       return created
@@ -787,7 +825,7 @@ export class BioService {
     })
   }
 
-  createBlock(input: BioBlockInput, slug?: Slug) {
+  createBlock(input: BioBlockInput, slug?: Slug, rights = allRights) {
     return this.mutate({ slug }, async (client, pageId) => {
       const { rows } = await client.query(
         "SELECT COALESCE(MAX(position),-1)+1 AS next, COUNT(*)::int AS total FROM bio_blocks WHERE page_id=$1",
@@ -800,24 +838,34 @@ export class BioService {
         client,
         pageId,
         bioBlockSchema.parse(input),
-        rows[0].next
+        rows[0].next,
+        rights
       )
     })
   }
 
-  updateBlock(id: number, patch: BioBlockPatch) {
+  updateBlock(id: number, patch: BioBlockPatch, rights = allRights) {
     return this.mutate({ blockId: id }, async (client, pageId) => {
       await keepAssets(client, picturesOf(patch))
       const { rows } = await client.query<BlockRow>(
         "SELECT * FROM bio_blocks WHERE page_id=$1 AND id=$2",
         [pageId, bioIdSchema.parse(id)]
       )
-      return patchBlock(client, rows[0], bioBlockPatchSchema.parse(patch))
+      return patchBlock(
+        client,
+        rows[0],
+        bioBlockPatchSchema.parse(patch),
+        rights
+      )
     })
   }
 
   /** Replace the page and its whole block list, or change nothing at all. */
-  saveDocument(input: BioDocumentPutInput, slug?: Slug): Promise<RootBioPage> {
+  saveDocument(
+    input: BioDocumentPutInput,
+    slug?: Slug,
+    rights = allRights
+  ): Promise<RootBioPage> {
     return this.transaction(async (client) => {
       const { rows } = await client.query(
         `SELECT id, updated_at FROM bio_pages WHERE ${BY_SLUG} $1 FOR UPDATE`,
@@ -839,7 +887,8 @@ export class BioService {
           fields: id
             ? bioBlockPatchSchema.parse(fields)
             : bioBlockSchema.parse(fields),
-        }))
+        })),
+        rights
       )
       // What was put aside is either in here or no longer wanted.
       const c = columns(NO_DRAFT)
@@ -900,14 +949,6 @@ export class BioService {
         if (!result.rowCount) throw new BioError(404, "Bio block not found")
       }
     )
-  }
-
-  /** Blocks that already show the clicks of all links to everyone. */
-  async listClickPublishers(): Promise<Set<number>> {
-    const { rows } = await this.pool.query<{ id: number }>(
-      "SELECT id FROM bio_blocks WHERE look->>'publish_clicks' = 'true'"
-    )
-    return new Set(rows.map(({ id }) => id))
   }
 
   reorderBlocks(input: { ids: number[] }, slug?: Slug) {

@@ -237,6 +237,8 @@ export function BlockPanel({
       : null
   const [settledFeed] = useDebounce(feedUrl, 700)
   const problem = blockProblem(block)
+  // A copy would start to publish clicks, which needs the right to see them.
+  const locked = !readUrls && !!block.look?.publish_clicks
   const isExperience = type === "experience"
   const isItems = type === "faq" || type === "gallery" || type === "list"
   const set = (change: BioBlockExtra, tag?: string) =>
@@ -262,8 +264,12 @@ export function BlockPanel({
           variant="ghost"
           size="icon-sm"
           aria-label="Duplicate block"
-          title="Duplicate"
-          disabled={block.opaque}
+          title={
+            locked
+              ? "Only people who can see the links can copy a card that publishes clicks"
+              : "Duplicate"
+          }
+          disabled={block.opaque || locked}
           onClick={duplicate}
         >
           <CopyPlus />

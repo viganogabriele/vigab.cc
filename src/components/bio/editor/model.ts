@@ -267,6 +267,12 @@ export function blockProblem(b: Block): string | null {
     return "Add a repository, like owner/repository."
   if (b.block_type === "terminal" && !validTerminal(text))
     return "Add lines like projects=My projects. The commands are help, projects, cv and contact."
+  if (
+    b.block_type === "terminal" &&
+    b.translation?.content &&
+    !validTerminal(b.translation.content)
+  )
+    return "Translate only the answers: the commands stay help, projects, cv and contact."
   if (["countdown", "event"].includes(b.block_type) && !b.event_at)
     return "Choose a date."
   if (

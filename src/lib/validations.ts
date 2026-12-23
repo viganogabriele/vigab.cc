@@ -1049,6 +1049,10 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       prose.extend({
         block_type: z.literal("terminal"),
         content: z.string().max(1000).refine(validTerminal),
+        translation: base.shape.translation.refine(
+          (words) => !words?.content || validTerminal(words.content),
+          "Translate only the answers of a terminal, not its commands"
+        ),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       prose.extend({ block_type: z.literal("faq") }),

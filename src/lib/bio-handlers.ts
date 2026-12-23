@@ -12,7 +12,7 @@ import { CoverError, fetchCover } from "./link-cover"
 import type { BioBlock } from "./schemas"
 import { revalidateUrlCodes } from "./url-cache"
 
-function mapBioError<S extends 400 | 404 | 409>(
+function mapBioError<S extends 400 | 403 | 404 | 409>(
   error: unknown,
   allowedStatuses: readonly S[]
 ): { status: S; body: { error: string } } {
@@ -70,18 +70,6 @@ export function createBioHandlers(service: BioService = bioService) {
     revalidateBio()
     for (const slug of slugs) notifyPublished(slug)
   }
-  /**
-   * Whether this change starts to publish clicks. A block that does already
-   * can still be saved by someone who cannot see them.
-   */
-  async function publishesClicks(
-    blocks: { id: number | null; look?: { publish_clicks?: boolean } | null }[]
-  ) {
-    const wanted = blocks.filter(({ look }) => look?.publish_clicks)
-    if (!wanted.length) return false
-    const already = await service.listClickPublishers()
-    return wanted.some(({ id }) => id === null || !already.has(id))
-  }
 
   return tsr.router(contract.bio, {
     stats: async () => {
@@ -131,26 +119,29 @@ export function createBioHandlers(service: BioService = bioService) {
       if (!auth.ok) return auth.response
       try {
         const { slug, from, document } = body
-        if (!canReadUrls(auth.caller.roles)) {
-          const copied =
-            document || from === undefined
-              ? []
-              : ((await service.getBioPage(from))?.blocks ?? [])
-          const blocks =
-            document?.blocks ?? copied.map((fields) => ({ fields }))
-          if (
-            usesLinks(blocks) ||
-            // Every block of a new page is new, also when it is a copy.
-            blocks.some(({ fields }) => fields.look?.publish_clicks)
+        const publishClicks = canReadUrls(auth.caller.roles)
+        if (
+          !publishClicks &&
+          usesLinks(
+            document?.blocks ??
+              (from === undefined
+                ? []
+                : ((await service.getBioPage(from))?.blocks ?? []).map(
+                    (fields) => ({ fields })
+                  ))
           )
-            return FORBIDDEN_RESPONSE
-        }
-        const page = await service.createPage(slug, { from, document })
+        )
+          return FORBIDDEN_RESPONSE
+        const page = await service.createPage(
+          slug,
+          { from, document },
+          { publishClicks }
+        )
         revalidateUrlCodes([body.slug])
         revalidateBio()
         return { status: 201, body: page }
       } catch (error) {
-        return mapBioError(error, [400, 404, 409])
+        return mapBioError(error, [400, 403, 404, 409])
       }
     },
 
@@ -251,16 +242,15 @@ export function createBioHandlers(service: BioService = bioService) {
       const allowUrlDetails = canReadUrls(auth.caller.roles)
       if (
         !allowUrlDetails &&
-        (body.blocks.some((block) => block.fields.url_id != null) ||
-          (await publishesClicks(
-            body.blocks.map(({ id, fields }) => ({ id, look: fields.look }))
-          )))
+        body.blocks.some((block) => block.fields.url_id != null)
       ) {
         return FORBIDDEN_RESPONSE
       }
       try {
         const wasOnline = await service.isOnline(query.page)
-        const root = await service.saveDocument(body, query.page)
+        const root = await service.saveDocument(body, query.page, {
+          publishClicks: allowUrlDetails,
+        })
         revalidateBio()
         if (root.page.is_published && !wasOnline)
           notifyPublished(root.page.slug)
@@ -274,7 +264,7 @@ export function createBioHandlers(service: BioService = bioService) {
           },
         }
       } catch (error) {
-        return mapBioError(error, [400, 404, 409])
+        return mapBioError(error, [400, 403, 404, 409])
       }
     },
 
@@ -315,25 +305,20 @@ export function createBioHandlers(service: BioService = bioService) {
     putDraft: async ({ body, query }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (
-        !canReadUrls(auth.caller.roles) &&
-        (usesLinks(body.blocks) ||
-          (await publishesClicks(
-            body.blocks.map(({ id, fields }) => ({ id, look: fields.look }))
-          )))
-      )
-        return FORBIDDEN_RESPONSE
+      const publishClicks = canReadUrls(auth.caller.roles)
+      if (!publishClicks && usesLinks(body.blocks)) return FORBIDDEN_RESPONSE
       try {
         const { publish_at, ...document } = body
         const settings = await service.putDraft(
           document,
           publish_at,
-          query.page
+          query.page,
+          { publishClicks }
         )
         revalidateBio()
         return { status: 200, body: settings }
       } catch (error) {
-        return mapBioError(error, [400, 404])
+        return mapBioError(error, [400, 403, 404])
       }
     },
 
@@ -396,40 +381,39 @@ export function createBioHandlers(service: BioService = bioService) {
     createBlock: async ({ body, query }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (
-        (body.url_id != null || body.look?.publish_clicks) &&
-        !canReadUrls(auth.caller.roles)
-      ) {
+      const publishClicks = canReadUrls(auth.caller.roles)
+      if (body.url_id != null && !publishClicks) {
         return FORBIDDEN_RESPONSE
       }
       try {
-        const block = await service.createBlock(body, query.page)
+        const block = await service.createBlock(body, query.page, {
+          publishClicks,
+        })
         revalidateBio()
         return { status: 201, body: block }
       } catch (error) {
-        return mapBioError(error, [400, 404])
+        return mapBioError(error, [400, 403, 404])
       }
     },
 
     updateBlock: async ({ params, body }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
-      if (
-        !canReadUrls(auth.caller.roles) &&
-        (body.url_id != null ||
-          (await publishesClicks([{ id: params.id, look: body.look }])))
-      ) {
+      const allowUrlDetails = canReadUrls(auth.caller.roles)
+      if (body.url_id != null && !allowUrlDetails) {
         return FORBIDDEN_RESPONSE
       }
       try {
-        const block = await service.updateBlock(params.id, body)
+        const block = await service.updateBlock(params.id, body, {
+          publishClicks: allowUrlDetails,
+        })
         revalidateBio()
         return {
           status: 200,
-          body: serializeBioBlock(block, canReadUrls(auth.caller.roles)),
+          body: serializeBioBlock(block, allowUrlDetails),
         }
       } catch (error) {
-        return mapBioError(error, [400, 404])
+        return mapBioError(error, [400, 403, 404])
       }
     },
 
