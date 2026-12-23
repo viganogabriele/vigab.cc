@@ -7,6 +7,7 @@ import {
   BIO_QR_MAX_BYTES,
   BIO_QR_SIZES,
   bioBlockPatchSchema,
+  bioFoldersSchema,
   bioIdSchema,
   bioMoveSchema,
   bioPagePatchSchema,
@@ -353,6 +354,20 @@ export function createMcpServer(api: ApiCall, domain: string) {
     DESTRUCTIVE,
     bioMoveSchema.shape,
     (input) => api("PATCH", "/bio/pages", input)
+  )
+  tool(
+    "list_bio_folders",
+    "List the projects that hold bio pages, in the order of the editor, also empty ones.",
+    READ,
+    {},
+    () => api("GET", "/bio/folders")
+  )
+  tool(
+    "set_bio_folders",
+    "Set the order of the projects of the bio pages. New names make empty projects, and empty ones left out are removed; those with pages always stay.",
+    DESTRUCTIVE,
+    bioFoldersSchema.shape,
+    (input) => api("PUT", "/bio/folders", input)
   )
   tool(
     "rename_bio_page",

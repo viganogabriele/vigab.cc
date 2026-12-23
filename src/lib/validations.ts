@@ -1272,6 +1272,24 @@ export const bioMoveSchema = z
     slugs: z.array(z.string().min(1).max(25)).min(1).max(500),
     /** Null takes them out of their project. */
     project: projectName.nullable(),
+    before: z
+      .string()
+      .max(25)
+      .nullable()
+      .optional()
+      .describe(
+        "Slug of the page of that project to put them before, in the order given; null puts them last. Without it they are sorted by address"
+      ),
+  })
+  .strict()
+export const bioFoldersSchema = z
+  .object({
+    names: z
+      .array(projectName)
+      .max(500)
+      .refine((names) => new Set(names).size === names.length, {
+        message: "Two folders have the same name",
+      }),
   })
   .strict()
 export type BioSettingsPatch = z.infer<typeof bioSettingsPatchSchema>

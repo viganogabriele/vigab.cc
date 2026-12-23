@@ -149,12 +149,25 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
-        await service.movePages(body.slugs, body.project)
+        await service.movePages(body.slugs, body.project, body.before)
         revalidateBio()
         return { status: 204, body: undefined }
       } catch (error) {
         return mapBioError(error, [404])
       }
+    },
+
+    listFolders: async () => {
+      const auth = await authorizeApi(canReadBio)
+      if (!auth.ok) return auth.response
+      return { status: 200, body: await service.listFolders() }
+    },
+
+    setFolders: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      await service.setFolders(body.names)
+      return { status: 204, body: undefined }
     },
 
     renamePage: async ({ params, body }) => {

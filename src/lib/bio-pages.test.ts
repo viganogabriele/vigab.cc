@@ -59,6 +59,51 @@ describe("bio pages", () => {
     expect((await projects())[1]).toEqual(["anna", null])
   })
 
+  it("keeps the order of pages and folders", async () => {
+    for (const slug of ["aa", "bb", "cc"]) await bio.createPage(slug)
+    const order = async () =>
+      (await bio.listPages()).slice(1).map((p) => [p.slug, p.project])
+
+    await bio.movePages(["cc"], null, "aa")
+    expect((await order()).map(([slug]) => slug)).toEqual(["cc", "aa", "bb"])
+    await bio.movePages(["cc"], null, null)
+    expect((await order()).map(([slug]) => slug)).toEqual(["aa", "bb", "cc"])
+    // The page to go before must be in the same project.
+    await expect(bio.movePages(["aa"], "Work", "bb")).rejects.toMatchObject({
+      status: 404,
+    })
+    expect((await order())[0]).toEqual(["aa", null])
+
+    await bio.setFolders(["Zoo", "Art"])
+    await bio.movePages(["bb"], "Work", null)
+    expect(await bio.listFolders()).toEqual(["Zoo", "Art", "Work"])
+    expect((await urls.getProjects()).find((p) => p.name === "Zoo")).toEqual({
+      name: "Zoo",
+      links: 0,
+      archived: 0,
+      pages: 0,
+    })
+    // An empty folder stays until it is removed.
+    await bio.movePages(["bb"], null, null)
+    expect(await bio.listFolders()).toEqual(["Zoo", "Art", "Work"])
+
+    expect(await urls.renameProject("Zoo", "Zebra")).toBe(true)
+    expect(await urls.renameProject("Zebra", "Zebra")).toBe(true)
+    expect(await bio.listFolders()).toEqual(["Zebra", "Art", "Work"])
+    expect(await urls.renameProject("Zebra", "Art")).toBe(true)
+    expect(await urls.renameProject("Nothing", "Art")).toBe(false)
+    await bio.setFolders(["Work"])
+    expect(await bio.listFolders()).toEqual(["Work"])
+  })
+
+  it("keeps a folder when its last page is deleted or moved", async () => {
+    await bio.createPage("cv", { project: "Work" })
+    await bio.createPage("anna", { project: "People" })
+    await bio.deletePage("cv")
+    await bio.patchSettings({ project: null }, "anna")
+    expect(await bio.listFolders()).toEqual(["People", "Work"])
+  })
+
   it("keeps each page to itself", async () => {
     const cv = await bio.createPage("cv")
     expect(cv).toMatchObject({

@@ -80,6 +80,7 @@ import { cn, getTagColor } from "@/lib/utils"
 import { IGNORE_COOKIE } from "@/lib/visits"
 import type { BioTarget } from "./bio/editor"
 import { request } from "./bio/editor/api"
+import { readPlace } from "./bio/editor/place"
 import { bioQuery } from "./bio/editor/query"
 import { BioEditorSkeleton } from "./bio/editor/skeleton"
 import { BulkBar } from "./bulk-bar"
@@ -228,10 +229,41 @@ export interface DashboardProps {
 
 type Section = "links" | "bio" | "insights"
 
-export function Dashboard(props: DashboardProps) {
+/** Keeps the open section in the address, so that a reload comes back to it. */
+function useSectionAddress(section: Section, first: Section) {
+  useEffect(() => {
+    const write = () => {
+      const url = new URL(window.location.href)
+      if (section === first) url.searchParams.delete("section")
+      else url.searchParams.set("section", section)
+      if (url.href === window.location.href) return
+      // The router adds its own part, and must hear of the new address.
+      const { bioDepth } = window.history.state ?? {}
+      window.history.replaceState({ bioDepth }, "", url)
+    }
+    write()
+    // Back closes a panel of the editor, with the address of that moment.
+    window.addEventListener("popstate", write)
+    return () => window.removeEventListener("popstate", write)
+  }, [section, first])
+}
+
+export function Dashboard({
+  start,
+  ...props
+}: DashboardProps & {
+  /** Section in the address, as it was written there. */
+  start?: string
+}) {
   const first: Section = props.readUrls ? "links" : "bio"
-  const [section, setSection] = useState<Section>(first)
-  const [opened, setOpened] = useState<Section[]>([first])
+  const [section, setSection] = useState<Section>(
+    start === "bio" && props.readBio
+      ? "bio"
+      : start === "insights" && props.readUrls
+        ? "insights"
+        : first
+  )
+  const [opened, setOpened] = useState<Section[]>([section])
   const [bioTarget, setBioTarget] = useState<BioTarget>()
   const [creating, setCreating] = useState<NewLink & { open: boolean }>({
     open: false,
@@ -239,13 +271,15 @@ export function Dashboard(props: DashboardProps) {
   const create = (link: NewLink = {}) => setCreating({ ...link, open: true })
   const client = useQueryClient()
   useEffect(() => {
-    if (props.readBio) void client.prefetchQuery(bioQuery(props.readUrls))
+    if (props.readBio)
+      void client.prefetchQuery(bioQuery(props.readUrls, readPlace()?.slug))
   }, [client, props.readBio, props.readUrls])
   const { writeUrls } = props
   useEffect(() => {
     const link = writeUrls && takeNewLink()
     if (link) setCreating({ ...link, open: true })
   }, [writeUrls])
+  useSectionAddress(section, first)
   const show = (next: Section) => {
     if (!opened.includes(next)) setOpened([...opened, next])
     // The links stay mounted, so nothing else refreshes old data.

@@ -643,6 +643,8 @@ export class UrlService {
        FROM (
          SELECT project, TRUE AS is_link, archived_at IS NOT NULL AS archived FROM urls
          UNION ALL SELECT project, FALSE, FALSE FROM bio_pages
+         -- Neither a link nor a page: folders that are still empty
+         UNION ALL SELECT name, NULL, FALSE FROM bio_folders
        ) used WHERE project IS NOT NULL GROUP BY project ORDER BY lower(project)`
     )
     return rows
@@ -661,8 +663,24 @@ export class UrlService {
         "UPDATE bio_pages SET project = $2 WHERE project = $1",
         [from, to]
       )
+      const renamed = await client.query(
+        `UPDATE bio_folders SET name = $2 WHERE name = $1 AND $2::text IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM bio_folders WHERE name = $2 AND name <> $1)`,
+        [from, to]
+      )
+      // Still there only when it goes away or into another one.
+      const folders = await client.query(
+        "DELETE FROM bio_folders WHERE name = $1 AND $1 IS DISTINCT FROM $2::text",
+        [from, to]
+      )
       await client.query("COMMIT")
-      return (links.rowCount ?? 0) + (pages.rowCount ?? 0) > 0
+      return (
+        (links.rowCount ?? 0) +
+          (pages.rowCount ?? 0) +
+          (renamed.rowCount ?? 0) +
+          (folders.rowCount ?? 0) >
+        0
+      )
     } catch (error) {
       await client.query("ROLLBACK")
       throw error

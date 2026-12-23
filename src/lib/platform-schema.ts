@@ -191,6 +191,13 @@ export const PLATFORM_SCHEMA_SQL = `
 
   -- Bio: changes kept apart from the page visitors see, and who can open it
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS project VARCHAR(50);
+  -- Place among the pages of its project; 0 until someone moves it by hand
+  ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0;
+  -- The projects as folders of the editor: their order, and those still empty
+  CREATE TABLE IF NOT EXISTS bio_folders (
+    name     VARCHAR(50) PRIMARY KEY,
+    position INTEGER
+  );
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS visibility VARCHAR(8) NOT NULL DEFAULT 'public'
     CONSTRAINT bio_pages_visibility_chk CHECK (visibility IN ('public', 'unlisted'));
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS password_hash TEXT;
