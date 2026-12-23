@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import sharp from "sharp"
 import { beforeAll, describe, expect, it } from "vitest"
 import { localizeBio } from "@/lib/bio-language"
-import { QR_LOOK_NAMES } from "@/lib/qr-config"
+import { QR_FRAMES, QR_LOOK_NAMES, qrStyleSchema } from "@/lib/qr-config"
 import {
   bioBlockLookSchema,
   bioBlockPatchSchema,
@@ -76,19 +76,21 @@ beforeAll(async () => {
 
 /**
  * What a phone reads from the drawing on the page. Like a camera that moves, it
- * tries a few distances, never quite in focus.
+ * tries a few distances, never quite in focus. With a frame around the code the
+ * drawing is larger, by `scale`, so that the code itself is not smaller.
  */
-async function scan(svg = "") {
+async function scan(svg = "", scale = 1) {
   const file = Buffer.from(svg.replace(/(<image href=")[^"]+/, `$1${photo}`))
-  for (const size of [160, 120, 200, 300, 480]) {
+  for (const distance of [160, 120, 200, 300, 480]) {
+    const size = Math.round(distance * scale)
     const picture = await sharp(file)
       // A code without its own white background could not be read.
       .flatten({ background: "#000000" })
-      .resize(size, size)
+      .resize(size, size, { fit: "contain", background: "#000000" })
       .png()
       .toBuffer()
     const { data } = await sharp(picture)
-      .blur(size / 100)
+      .blur(distance / 100)
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
@@ -136,6 +138,25 @@ describe("QR code card", () => {
         expect(svg).toContain('fill="#ffffff"')
         expect(svg).not.toContain("<text")
         expect(await scan(svg)).toBe("https://vigab.test/meet?src=qr")
+      }
+    }
+  )
+
+  it.each(QR_FRAMES)(
+    "can be scanned in the frame %s, with the words written on it",
+    async (frame) => {
+      const qr_style = qrStyleSchema.parse({ frame, caption: "Inquadrami" })
+      for (const qr_photo of [false, true]) {
+        const html = draw({ extra: { qr_style, qr_photo } })
+        const [svg = ""] = codes(html)
+        expect(html.includes('data-framed="true"')).toBe(frame !== "none")
+        expect(svg.includes(">Inquadrami</text>")).toBe(frame !== "none")
+        const height = (code = "") =>
+          Number(code.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/)?.[1])
+        const bare = height(codes(draw({ extra: { qr_photo } }))[0])
+        expect(await scan(svg, height(svg) / bare)).toBe(
+          "https://vigab.test/meet?src=qr"
+        )
       }
     }
   )

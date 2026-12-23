@@ -1204,3 +1204,10 @@ export const bioSettingsPatchSchema = z
   .strict()
 export type BioSettingsPatch = z.infer<typeof bioSettingsPatchSchema>
 export const bioOrderSchema = z.object({ ids: z.array(bioIdSchema) }).strict()
+
+/** Days of a statistic, counted back from today; "all" starts with the first link. */
+export const periodDays = z.union([
+  z.literal("all"),
+  z.coerce.number().int().min(1).max(365),
+])
+export type PeriodDays = z.output<typeof periodDays>

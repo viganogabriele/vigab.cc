@@ -24,7 +24,25 @@ export function bioTarget(href: string, here: string): URL | null {
   return url
 }
 
-/** `/` and `/links` are the way back up; everything else goes deeper. */
-export function moveDirection(path: string): "forward" | "back" {
-  return path.startsWith("/p/") ? "forward" : "back"
+/**
+ * Whether opening `path` is a way back: to the page the visitor came from, also
+ * through a link, or up to the main page. `trail` ends with the page on screen.
+ */
+export function goesBack(trail: readonly string[], path: string): boolean {
+  return trail.at(-2) === path || path === "/" || path === "/links"
+}
+
+/** The trail once `path` is on screen. */
+export function followTrail(trail: readonly string[], path: string): string[] {
+  if (trail.at(-1) === path) return [...trail]
+  return trail.at(-2) === path ? trail.slice(0, -1) : [...trail, path]
+}
+
+/** When each of the cards in sight comes in, in milliseconds. */
+export function entranceDelays(count: number, start: number): number[] {
+  // Many cards come in closer together, so the last one is never late.
+  const step = Math.min(45, 320 / Math.max(1, count))
+  return Array.from({ length: count }, (_, index) =>
+    Math.round(start + index * step)
+  )
 }

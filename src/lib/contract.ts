@@ -9,6 +9,7 @@ import {
   GetUrlsQueryParams,
   ImportResult,
   PaginatedUrlsResponse,
+  StatisticsExport,
   URLRecord,
 } from "./schemas"
 import {
@@ -17,6 +18,8 @@ import {
   createUrlSchema,
   destinationSchema,
   patchUrlSchema,
+  periodDays,
+  projectName,
   shortCodeValidator,
   tagSchema,
 } from "./validations"
@@ -160,6 +163,17 @@ export const contract = c.router(
       },
       summary:
         "Download daily clicks and their breakdowns as CSV, for one or all links",
+    },
+    exportStatistics: {
+      method: "GET",
+      path: "/export/statistics",
+      query: z.object({
+        days: periodDays.default(30),
+        project: projectName.optional(),
+      }),
+      responses: { 200: StatisticsExport },
+      summary:
+        "Download the statistics of every link and bio page as one JSON file, with notes that explain it to an AI",
     },
     importLinks: {
       method: "POST",

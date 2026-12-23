@@ -73,6 +73,10 @@ async function result(response: Response) {
   }
 }
 
+const period = z
+  .union([z.literal("all"), z.number().int().min(1).max(365)])
+  .default(30)
+  .describe('How many days back from today, or "all" since the first link')
 const READ = { readOnlyHint: true }
 const WRITE = { readOnlyHint: false, destructiveHint: false }
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true }
@@ -262,10 +266,20 @@ export function createMcpServer(api: ApiCall, domain: string) {
     "Get clicks, scans, conversions and top links of all links or one project, next to the period before.",
     READ,
     {
-      days: z.number().int().min(1).max(365).default(30),
+      days: period,
       project: projectName.optional(),
     },
     (input) => api("GET", withQuery("/overview", input))
+  )
+  tool(
+    "export_statistics",
+    "Get everything that was counted in a period in one answer: the overview, then every link and bio page with days, countries, sites, devices and sources. Best for an analysis; it can be long, so use get_overview for a quick look.",
+    READ,
+    {
+      days: period,
+      project: projectName.optional(),
+    },
+    (input) => api("GET", withQuery("/export/statistics", input))
   )
   tool(
     "list_changes",
@@ -436,7 +450,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "add_bio_block",
-    `Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a player, calendar, map or board that opens inside the page (YouTube, Vimeo, Twitch, Spotify, SoundCloud, Apple Music, Cal.com, Calendly, Google Maps, OpenStreetMap, CodePen, Figma, Google Slides); feed needs direct_url with an RSS or Atom feed; countdown and event need event_at, and an event can have extra.ends_at, extra.location and extra.time_zone; faq, gallery and list need extra.items (question and answer, picture, or row with its price in detail); contributions uses title for GitHub login and subtitle for flat or skyline; location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone; stats content has 2-4 lines Label=42, Label=stars:owner/repo, Label=repos:login or Label=clicks (requires look.publish_clicks); now shows content and last update; tech content is comma-separated React, TypeScript, Python, Docker, PostgreSQL, GitHub, Next.js, Rust, Node.js, Go; activity content is owner/repo for public releases; terminal content uses one line per command, e.g. projects=My projects, cv=..., contact=..., help=...; experience has title (role), subtitle (organization), period like "2024 – now" and content. qr is a QR code that is always visible: without url_id or direct_url it opens the page it is on, with ?src=qr so scans are counted, else that short link (scans counted too) or address (at most ${BIO_QR_MAX_BYTES} bytes); title and subtitle are the words beside it (a 1x1 card shows only the title), extra.qr_style is page (the colors of the page, the default), ${QR_LOOK_NAMES.join(", ")} or a whole QR studio style, extra.qr_photo puts the profile photo in the middle, and bento_size, look.phone.size and look.tablet.size can only be ${BIO_QR_SIZES.join(", ")}. link and embed can show an image_url, and look.object document shows an A4 first-page image, stack uses look.second and look.third for additional images, look.phone_image overrides the phone cover. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone and look.tablet change size, cards, corners or object on phones (under 640px) or tablets (640-1023px) only, look.show keeps a card to phones or larger screens, look.tablet.show (on, off) decides for tablets alone, and look.effect makes it move. extra also says who sees a block (contexts: only with ?via=<name>, lang).`,
+    `Append a block. link and social need url_id (a short link id) or direct_url; image needs image_url; embed needs direct_url with a player, calendar, map or board that opens inside the page (YouTube, Vimeo, Twitch, Spotify, SoundCloud, Apple Music, Cal.com, Calendly, Google Maps, OpenStreetMap, CodePen, Figma, Google Slides); feed needs direct_url with an RSS or Atom feed; countdown and event need event_at, and an event can have extra.ends_at, extra.location and extra.time_zone; faq, gallery and list need extra.items (question and answer, picture, or row with its price in detail); contributions uses title for GitHub login and subtitle for flat or skyline; location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone; stats content has 2-4 lines Label=42, Label=stars:owner/repo, Label=repos:login or Label=clicks (requires look.publish_clicks); now shows content and last update; tech content is comma-separated React, TypeScript, Python, Docker, PostgreSQL, GitHub, Next.js, Rust, Node.js, Go; activity content is owner/repo for public releases; terminal content uses one line per command, e.g. projects=My projects, cv=..., contact=..., help=...; experience has title (role), subtitle (organization), period like "2024 – now" and content. qr is a QR code that is always visible: without url_id or direct_url it opens the page it is on, with ?src=qr so scans are counted, else that short link (scans counted too) or address (at most ${BIO_QR_MAX_BYTES} bytes); title and subtitle are the words beside it (a 1x1 card shows only the title), extra.qr_style is page (the colors of the page, the default), ${QR_LOOK_NAMES.join(", ")} or a whole QR studio style (its frame and caption are drawn around the code), extra.qr_photo puts the profile photo in the middle, and bento_size, look.phone.size and look.tablet.size can only be ${BIO_QR_SIZES.join(", ")}. link and embed can show an image_url, and look.object document shows an A4 first-page image, stack uses look.second and look.third for additional images, look.phone_image overrides the phone cover. bento_size is columns x rows of the grid, with 2x0 and 4x0 thin strips. look.phone and look.tablet change size, cards, corners or object on phones (under 640px) or tablets (640-1023px) only, look.show keeps a card to phones or larger screens, look.tablet.show (on, off) decides for tablets alone, and look.effect makes it move. extra also says who sees a block (contexts: only with ?via=<name>, lang).`,
     WRITE,
     {
       ...bioBlockPatchSchema.shape,

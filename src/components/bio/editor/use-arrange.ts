@@ -328,6 +328,7 @@ export function useArrange({
   const pick = (id: string, taken: Point, pointer: Point) => {
     const block = byId(id)
     const inner = visibleNode(frameRef.current, id)
+    // The bar at the bottom of the page has no place among the others.
     if (!block || !inner?.closest("[data-part]")) return
     const node = movedNode(inner, block.block_type)
     for (const animation of running.current.values()) animation.finish()

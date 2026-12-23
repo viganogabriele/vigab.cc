@@ -672,6 +672,14 @@ describe("widgets", () => {
   )
 })
 
+it("marks the cards as the part the editor can move things in", () => {
+  const html = renderToStaticMarkup(<BioPageView page={page} blocks={blocks} />)
+  const [, cards = ""] = html.split(
+    `class="${styles.sections}" data-part="cards"`
+  )
+  expect(cards).toContain('data-block-id="3"')
+})
+
 it("offers only the chosen ways to share, in their order", () => {
   const names = (style: Partial<typeof page.style>) => {
     const html = renderToStaticMarkup(
