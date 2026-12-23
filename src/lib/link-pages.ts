@@ -1,4 +1,10 @@
 import { inkOn } from "./colors"
+import {
+  MISSING_STYLE,
+  MISSING_TITLE,
+  type MissingLanguage,
+  missingHtml,
+} from "./missing-page"
 import type { LinkNotice } from "./validations"
 
 export interface LinkPreview {
@@ -44,8 +50,23 @@ function page(
   init: ResponseInit = {},
   head = ""
 ): Response {
+  return respond(
+    title,
+    `<style>${STYLE}</style>${head}`,
+    `<main><h1>${escapeHtml(title)}</h1>${body}</main>`,
+    init
+  )
+}
+
+function respond(
+  title: string,
+  head: string,
+  body: string,
+  init: ResponseInit,
+  lang = "en"
+): Response {
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>${STYLE}</style>${head}</head><body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`,
+    `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title>${head}</head><body>${body}</body></html>`,
     {
       ...init,
       headers: {
@@ -96,12 +117,25 @@ export function noticePage(notice: LinkNotice, host: string | null): Response {
   )
 }
 
-/** An address with a path that no link has. */
-export function missingPage(): Response {
-  return page(
-    "Page not found",
-    `<p>There is nothing at this address.</p><a class="button" href="/">Go to the home page</a>`,
-    { status: 404 }
+/** Answered at the address itself, so a typo can be corrected there. */
+export function missingPage(
+  language: MissingLanguage,
+  domain: string,
+  home?: string
+): Response {
+  return respond(
+    MISSING_TITLE[language],
+    `<style>${MISSING_STYLE}</style>`,
+    `<main class="missing">${missingHtml(language, escapeHtml(domain), home && escapeHtml(home))}</main>`,
+    {
+      status: 404,
+      headers: {
+        // The image source is for the icon of the site.
+        "Content-Security-Policy":
+          "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+      },
+    },
+    language
   )
 }
 

@@ -1,3 +1,5 @@
+import type { BioStyle } from "@/lib/validations"
+
 /** Paths of the public bio pages: the main one, its copy and the others. */
 const BIO_PATH = /^\/(?:links|p\/[\w-]+)?$/
 
@@ -45,4 +47,25 @@ export function entranceDelays(count: number, start: number): number[] {
   return Array.from({ length: count }, (_, index) =>
     Math.round(start + index * step)
   )
+}
+
+/** What the stylesheet has to play, as `data-bio-move`. */
+export function moveKind({
+  still,
+  chosen,
+  same,
+  card,
+}: {
+  /** Less motion, asked for by the visitor or by one of the pages. */
+  still: boolean
+  chosen: BioStyle["transition"]
+  /** Both pages have the same colors and background. */
+  same: boolean
+  /** There is a card the page can open from or close into. */
+  card: boolean
+}) {
+  if (still) return "fade"
+  if (chosen !== "auto") return chosen
+  if (same) return "same"
+  return card ? "open" : "drift"
 }

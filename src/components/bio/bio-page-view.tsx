@@ -9,7 +9,7 @@ import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
 import { displayUrl } from "@/lib/utils"
 import { isAllowedImageUrl } from "@/lib/validations"
-import { entries } from "@/lib/widget-data"
+import { entries, validMarquee } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
 import {
   BIO_SCREENS,
@@ -25,11 +25,15 @@ import {
 } from "./bio-presentation"
 import { EmbedArt, RepositoryArt } from "./card-art"
 import {
+  BeforeAfter,
   DateLeaf,
   Entries,
   EventDetails,
   Gallery,
+  Marquee,
+  picturesOf,
   Questions,
+  RingOfPictures,
   Rows,
 } from "./card-items"
 import { CardObject } from "./card-object"
@@ -46,6 +50,7 @@ import { PageSearch } from "./page-search"
 import { cardPicture, PICTURE_SIZES } from "./pictures"
 import { QrDrawing } from "./qr-drawing"
 import { Scene } from "./scene"
+import { Scratch } from "./scratch"
 import { SHARE_APPS } from "./share-apps"
 import { type ShareApp, ShareSheet, ShareTrigger } from "./share-sheet"
 import { Stats, Tech, Terminal } from "./widgets"
@@ -265,6 +270,18 @@ function CardBody({
       return <Gallery id={block.id} items={items} />
     case "list":
       return <Rows id={block.id} items={items} />
+    case "carousel":
+      return (
+        <Optional>
+          <RingOfPictures id={block.id} items={items} italian={italian} />
+        </Optional>
+      )
+    case "compare":
+      return (
+        <Optional>
+          <BeforeAfter items={items} italian={italian} />
+        </Optional>
+      )
     case "event":
       return (
         <EventDetails
@@ -301,7 +318,9 @@ function CardBody({
 
 /** Cards that hold links of their own, so they cannot be one. */
 const isPanel = (block: Block) =>
-  ["faq", "gallery", "list", "event"].includes(block.block_type) ||
+  ["faq", "gallery", "list", "carousel", "compare", "event"].includes(
+    block.block_type
+  ) ||
   (block.block_type === "feed" && (block.extra?.count ?? 1) > 1)
 
 type PageQr = {
@@ -399,6 +418,8 @@ function BioCard({
       "activity",
       "terminal",
       "qr",
+      "scratch",
+      "marquee",
     ].includes(block.block_type)
       ? block.block_type
       : undefined,
@@ -482,6 +503,42 @@ function BioCard({
       <div {...attributes}>
         <Optional>
           <Terminal text={text} />
+        </Optional>
+      </div>
+    )
+  if (block.block_type === "marquee")
+    return (
+      <div {...attributes}>
+        {block.title && !thin && <strong>{block.title}</strong>}
+        <Marquee text={text} back={block.subtitle === "right"} />
+      </div>
+    )
+  if (block.block_type === "scratch")
+    return (
+      <div {...attributes}>
+        {(block.title || block.subtitle) && !thin && (
+          <div className={styles.cardCopy}>
+            {block.title && (
+              <div className={styles.cardTitle}>{block.title}</div>
+            )}
+            {block.subtitle && (
+              <p className={styles.cardSubtitle}>{block.subtitle}</p>
+            )}
+          </div>
+        )}
+        <Optional fallback={<p>{text}</p>}>
+          <Scratch
+            hint={italian ? "Gratta qui" : "Scratch here"}
+            open={italian ? "Scopri senza grattare" : "Show without scratching"}
+            classes={{
+              root: styles.scratch,
+              secret: styles.secret,
+              foil: styles.foil,
+              hint: styles.foilHint,
+            }}
+          >
+            {text}
+          </Scratch>
         </Optional>
       </div>
     )
@@ -759,9 +816,14 @@ function isCard(block: Block) {
     case "list":
       return !!block.extra?.items?.some(({ title }) => title)
     case "gallery":
-      return !!block.extra?.items?.some(
-        ({ image_url }) => image_url && isAllowedImageUrl(image_url)
-      )
+    case "carousel":
+      return picturesOf(block.extra?.items ?? []).length > 0
+    case "compare":
+      return picturesOf(block.extra?.items ?? []).length > 1
+    case "scratch":
+      return !!block.content?.trim()
+    case "marquee":
+      return validMarquee(block.content ?? "")
     case "embed":
       return !!parseEmbed(block.direct_url)
     case "copy":
@@ -803,6 +865,9 @@ const backdrops = new Set<string>([
   "tunnel",
   "orbit",
   "stars",
+  "meteors",
+  "lava",
+  "crystals",
 ])
 
 /** The same picture as the page, small and from this site, for a canvas. */

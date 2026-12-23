@@ -708,7 +708,15 @@ export class BioService {
    */
   createPage(
     slug: string,
-    { from, document }: { from?: string | null; document?: BioDocument } = {},
+    {
+      from,
+      document,
+      project = null,
+    }: {
+      from?: string | null
+      document?: BioDocument
+      project?: string | null
+    } = {},
     rights = allRights
   ): Promise<BioPage> {
     return this.transaction(async (client) => {
@@ -724,6 +732,7 @@ export class BioService {
         ...storedBioPageSchema.parse(page),
         is_published: false,
         slug,
+        project,
       })
       const { rows } = await client.query(
         `INSERT INTO bio_pages (${c.names}) VALUES (${c.params}) RETURNING *`,
@@ -741,6 +750,17 @@ export class BioService {
       }
       return created
     })
+  }
+
+  /** All of them or none: a page that does not exist stops the others. */
+  async movePages(slugs: string[], project: string | null) {
+    // Not a change of the pages themselves, so an open editor stays valid.
+    const { rowCount } = await this.pool.query(
+      `UPDATE bio_pages SET project = $2 WHERE slug = ANY($1::text[])
+       AND (SELECT COUNT(*) FROM bio_pages WHERE slug = ANY($1::text[])) = cardinality($1::text[])`,
+      [[...new Set(slugs)], project]
+    )
+    if (!rowCount) throw notFound()
   }
 
   async renamePage(slug: string, next: string) {

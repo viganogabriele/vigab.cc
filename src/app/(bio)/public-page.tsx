@@ -95,7 +95,7 @@ export async function PublicBioPage({
   if (open?.lock && !(await hasOpened(open.page.id, open.lock)))
     return (
       // Says nothing about how the page looks.
-      <WhenArrived look={{ scene: "locked", motion: true }}>
+      <WhenArrived look={{ scene: "locked", motion: true, transition: "auto" }}>
         <LockedPage slug={slug} italian={open.page.lang.startsWith("it")} />
       </WhenArrived>
     )
@@ -123,7 +123,11 @@ export async function PublicBioPage({
   after(() => live.done)
   return (
     <WhenArrived
-      look={{ scene: sceneOf(data.page), motion: data.page.style.motion }}
+      look={{
+        scene: sceneOf(data.page),
+        motion: data.page.style.motion,
+        transition: data.page.style.transition,
+      }}
     >
       <div className={`grid min-h-svh ${bioFontVariables}`}>
         <script

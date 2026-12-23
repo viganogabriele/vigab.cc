@@ -278,12 +278,18 @@ div#qr-code-preview-container canvas {
  * - `drift`: another look, but no card in sight.
  * - `same`: same colors and background, which stay still while the cards change.
  * - `fade`: for who asked for less motion.
+ * - `slide`, `sheet`, `cube`, `flip`, `iris`, `dive`: chosen by the owner of the
+ *   page that opens (`style.transition`). `data-bio-back` plays them backwards.
  * Few parts have a name of their own, and only while they move: each one is a
  * picture the browser has to take, and its glass is cut off from the backdrop.
  */
 html[data-bio-move] {
   --bio-open: cubic-bezier(0.45, 0.05, 0.1, 1);
   --bio-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --bio-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The same curve for an animation that plays in reverse. */
+  --bio-sheet-back: cubic-bezier(1, 0, 0.68, 0.28);
+  --bio-swing: cubic-bezier(0.645, 0.045, 0.355, 1);
 }
 html[data-bio-move]::view-transition {
   /* A second press must reach the page, not the pictures of the old one. */
@@ -352,6 +358,224 @@ html[data-bio-move="drift"]::view-transition-new(root) {
   animation:
     bio-enter 320ms ease both,
     bio-near 460ms var(--bio-settle) both;
+}
+
+html[data-bio-move="slide"]::view-transition,
+html[data-bio-move="sheet"]::view-transition,
+html[data-bio-move="cube"]::view-transition,
+html[data-bio-move="flip"]::view-transition,
+html[data-bio-move="dive"]::view-transition {
+  /* What shows behind the pages while they turn. */
+  background: #07070a;
+}
+
+/* Slide: the new page covers the old one, which gives way more slowly. */
+html[data-bio-move="slide"]::view-transition-new(root) {
+  z-index: 1;
+  animation: bio-from-right 480ms var(--bio-sheet) both;
+}
+html[data-bio-move="slide"]::view-transition-old(root) {
+  animation: bio-aside 480ms var(--bio-sheet) both;
+}
+html[data-bio-move="slide"][data-bio-back]::view-transition-new(root) {
+  z-index: 0;
+  animation: bio-aside 420ms var(--bio-sheet) reverse both;
+  animation-timing-function: var(--bio-sheet-back);
+}
+html[data-bio-move="slide"][data-bio-back]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-to-right 420ms var(--bio-sheet) both;
+}
+
+/* Sheet: it comes up from below, and goes back down. */
+html[data-bio-move="sheet"]::view-transition-new(root) {
+  z-index: 1;
+  animation: bio-from-below 520ms var(--bio-sheet) both;
+}
+html[data-bio-move="sheet"]::view-transition-old(root) {
+  animation: bio-recede 520ms var(--bio-sheet) both;
+}
+html[data-bio-move="sheet"][data-bio-back]::view-transition-new(root) {
+  z-index: 0;
+  animation: bio-recede 420ms reverse both;
+  animation-timing-function: var(--bio-sheet-back);
+}
+html[data-bio-move="sheet"][data-bio-back]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-to-below 420ms var(--bio-sheet) both;
+}
+
+/* Cube: two faces of one solid, as wide as the window. */
+html[data-bio-move="cube"] {
+  --bio-turn: 90deg;
+}
+html[data-bio-move="cube"][data-bio-back] {
+  --bio-turn: -90deg;
+}
+html[data-bio-move="cube"]::view-transition-old(root) {
+  animation: bio-cube-out 760ms var(--bio-swing) both;
+}
+html[data-bio-move="cube"]::view-transition-new(root) {
+  animation: bio-cube-in 760ms var(--bio-swing) both;
+}
+
+/* Flip: the new page is on the back of the old one. */
+html[data-bio-move="flip"] {
+  --bio-turn: 180deg;
+}
+html[data-bio-move="flip"][data-bio-back] {
+  --bio-turn: -180deg;
+}
+html[data-bio-move="flip"]::view-transition-old(root),
+html[data-bio-move="flip"]::view-transition-new(root) {
+  backface-visibility: hidden;
+}
+html[data-bio-move="flip"]::view-transition-old(root) {
+  animation: bio-flip-out 780ms var(--bio-swing) both;
+}
+html[data-bio-move="flip"]::view-transition-new(root) {
+  animation: bio-flip-in 780ms var(--bio-swing) both;
+}
+
+/* Iris: a circle that opens from the card that was pressed. */
+html[data-bio-move="iris"]::view-transition-new(root) {
+  z-index: 1;
+  animation: bio-iris 640ms var(--bio-swing) both;
+}
+html[data-bio-move="iris"][data-bio-back]::view-transition-new(root) {
+  z-index: 0;
+  animation: none;
+}
+html[data-bio-move="iris"][data-bio-back]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-iris-shut 520ms var(--bio-swing) both;
+}
+
+/* Dive: through the old page, into the new one. */
+html[data-bio-move="dive"]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-through 520ms var(--bio-settle) both;
+}
+html[data-bio-move="dive"]::view-transition-new(root) {
+  animation: bio-approach 620ms var(--bio-settle) both;
+}
+html[data-bio-move="dive"][data-bio-back]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-sink 380ms var(--bio-settle) both;
+}
+html[data-bio-move="dive"][data-bio-back]::view-transition-new(root) {
+  animation: bio-return 480ms var(--bio-settle) both;
+}
+
+@keyframes bio-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes bio-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes bio-aside {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.5;
+  }
+}
+@keyframes bio-from-below {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes bio-to-below {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes bio-recede {
+  to {
+    transform: scale(0.92);
+    opacity: 0.45;
+  }
+}
+/* The same functions in the same order, or the turn would not be a turn. */
+@keyframes bio-cube-out {
+  from {
+    transform: perspective(220vmax) translateZ(-50vw) rotateY(0deg)
+      translateZ(50vw);
+  }
+  to {
+    transform: perspective(220vmax) translateZ(-50vw)
+      rotateY(calc(var(--bio-turn) * -1)) translateZ(50vw);
+  }
+}
+@keyframes bio-cube-in {
+  from {
+    transform: perspective(220vmax) translateZ(-50vw) rotateY(var(--bio-turn))
+      translateZ(50vw);
+  }
+  to {
+    transform: perspective(220vmax) translateZ(-50vw) rotateY(0deg)
+      translateZ(50vw);
+  }
+}
+@keyframes bio-flip-out {
+  from {
+    transform: perspective(220vmax) rotateY(0deg);
+  }
+  to {
+    transform: perspective(220vmax) rotateY(calc(var(--bio-turn) * -1));
+  }
+}
+@keyframes bio-flip-in {
+  from {
+    transform: perspective(220vmax) rotateY(var(--bio-turn));
+  }
+  to {
+    transform: perspective(220vmax) rotateY(0deg);
+  }
+}
+/* A circle of 142% reaches the far corner from any point. */
+@keyframes bio-iris {
+  from {
+    clip-path: circle(0% at var(--bio-card-point, 50% 50%));
+  }
+  to {
+    clip-path: circle(142% at var(--bio-card-point, 50% 50%));
+  }
+}
+@keyframes bio-iris-shut {
+  from {
+    clip-path: circle(142% at var(--bio-card-point, 50% 50%));
+  }
+  to {
+    clip-path: circle(0% at var(--bio-card-point, 50% 50%));
+  }
+}
+@keyframes bio-through {
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes bio-approach {
+  from {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+}
+@keyframes bio-sink {
+  to {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+}
+@keyframes bio-return {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
 }
 
 @keyframes bio-open {

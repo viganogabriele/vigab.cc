@@ -67,6 +67,12 @@ const objectNames: Record<BioBlockLook["object"], string> = {
   stack: "Prints",
   document: "Document",
   globe: "Globe",
+  monitor: "Monitor",
+  tv: "Old TV",
+  pass: "Badge",
+  card: "Card",
+  gem: "Gem",
+  cassette: "Cassette",
 }
 
 const effectNames: Record<BioBlockLook["effect"], string> = {
@@ -75,6 +81,9 @@ const effectNames: Record<BioBlockLook["effect"], string> = {
   pulse: "Pulse",
   wiggle: "Wiggle",
   shine: "Shine",
+  swing: "Swing",
+  jelly: "Jelly",
+  turn: "Turn",
 }
 
 /** The place a card takes in the grid; "x0" is half a row. */

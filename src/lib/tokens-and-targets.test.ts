@@ -218,7 +218,7 @@ it("shows the custom card to crawlers only, and never a hidden destination", asy
   await links.patchUrl("open", { og_title: null, og_image: null })
   expect((await visit("open", crawler)).status).toBe(307)
   await links.patchUrl("locked", { expires_in_minutes: 0 })
-  expect((await visit("locked", crawler)).headers.get("location")).toBe("/404")
+  expect((await visit("locked", crawler)).status).toBe(404)
 })
 
 it("round-trips the settings through the form and the CSV", async () => {

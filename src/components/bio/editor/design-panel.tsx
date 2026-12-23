@@ -76,6 +76,9 @@ export const lookOptions = {
     ["tunnel", "Tunnel"],
     ["orbit", "Orbit"],
     ["stars", "Starfield"],
+    ["meteors", "Meteors"],
+    ["lava", "Lava lamp"],
+    ["crystals", "Crystals"],
     ["dots", "Dots"],
     ["grid", "Grid"],
   ],
@@ -96,6 +99,10 @@ export const lookOptions = {
     ["holo", "Holo"],
     ["beam", "Beam"],
     ["keycap", "Keycap"],
+    ["aurora", "Aurora"],
+    ["metal", "Metal"],
+    ["window", "Window"],
+    ["pixel", "Pixel"],
   ],
   corners: [
     ["sharp", "Sharp"],
@@ -155,7 +162,22 @@ const entranceOptions = [
   { value: "flip", label: "Flip in 3D" },
   { value: "deal", label: "Deal" },
   { value: "slide", label: "Slide" },
+  { value: "unfold", label: "Unfold" },
+  { value: "drop", label: "Drop" },
+  { value: "door", label: "Door" },
   { value: "scroll", label: "On scroll" },
+  { value: "none", label: "None" },
+] as const
+
+const transitionOptions = [
+  { value: "auto", label: "Automatic" },
+  { value: "slide", label: "Slide" },
+  { value: "sheet", label: "Sheet" },
+  { value: "cube", label: "3D cube" },
+  { value: "flip", label: "Flip over" },
+  { value: "iris", label: "Circle" },
+  { value: "dive", label: "Dive in" },
+  { value: "fade", label: "Fade" },
   { value: "none", label: "None" },
 ] as const
 
@@ -490,10 +512,17 @@ export function DesignPanel({
               options={entranceOptions}
               onChange={(entrance) => setStyle({ entrance })}
             />
+            <Choice
+              label="When it opens from another of your pages"
+              value={style.transition}
+              columns={3}
+              options={transitionOptions}
+              onChange={(transition) => setStyle({ transition })}
+            />
             {look("depth", "When the pointer is over a card", 2, () => null)}
             <p className="text-xs text-muted-foreground">
-              To make one card float, pulse or wiggle, click it in the preview
-              and open Style.
+              Back plays the same change in reverse. To make one card float,
+              swing or turn, click it in the preview and open Style.
             </p>
           </>
         )}

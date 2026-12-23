@@ -12,6 +12,8 @@ export const PICTURE_SIZES = {
   thumbnail: "96px",
   /** The prints behind the first one of a stack. */
   print: "320px",
+  /** The pictures of a 3D carousel. */
+  ring: "(min-width: 640px) 300px, 200px",
 }
 
 type Block = Pick<

@@ -402,6 +402,26 @@ describe("bio API permission matrix", () => {
     expect(seen).not.toHaveProperty("url_id")
   })
 
+  it("stores the cards to play with and the change of page", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const items = [{ title: "A", image_url: "/bio-assets/avatar.png" }]
+    for (const card of [
+      { block_type: "carousel", extra: { items } },
+      { block_type: "compare", extra: { items } },
+      { block_type: "scratch", content: "Secret" },
+      { block_type: "marquee", content: "One\nTwo", subtitle: "right" },
+    ])
+      expect((await callApi("POST", "/bio/blocks", card)).status).toBe(201)
+    expect(
+      (await callApi("POST", "/bio/blocks", { block_type: "scratch" })).status
+    ).toBe(400)
+    const patch = { theme_preset: "arcade", style: { transition: "cube" } }
+    const changed = await callApi("PATCH", "/bio/page", patch)
+    expect(changed.status).toBe(200)
+    expect(await changed.json()).toMatchObject(patch)
+  })
+
   it("keeps the commands of a terminal in its translation", async () => {
     setCaller(["admin"])
     await bioService.upsertBioPage(FULL_PAGE)
@@ -1095,6 +1115,22 @@ describe("PUT /bio/document", () => {
     })
     query.mockRestore()
     expect(second.status).toBe(409)
+  })
+
+  it("moves pages to a project only for those who can edit", async () => {
+    poolHolder.current = await resetDatabase()
+    await bioService.createPage("cv")
+    const move = (slugs: string[]) =>
+      callApi("PATCH", "/bio/pages", { slugs, project: "Mine" })
+    setCaller(["viewer"])
+    expect((await move(["cv"])).status).toBe(403)
+    setCaller(["bio"])
+    expect((await move([])).status).toBe(400)
+    expect((await move(["gone"])).status).toBe(404)
+    expect((await move(["cv"])).status).toBe(204)
+    expect(await bioService.listPages()).toMatchObject([
+      { slug: "cv", project: "Mine" },
+    ])
   })
 
   it("reads the blocks once, and refuses a block of another page", async () => {

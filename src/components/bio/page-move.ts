@@ -1,4 +1,11 @@
-import { bioTarget, entranceDelays, followTrail, goesBack } from "./page-moves"
+import type { BioStyle } from "@/lib/validations"
+import {
+  bioTarget,
+  entranceDelays,
+  followTrail,
+  goesBack,
+  moveKind,
+} from "./page-moves"
 
 /**
  * One bio page follows another in a single animation. The page being left stays
@@ -14,6 +21,8 @@ export type PageLook = {
   scene: string
   /** Whether the page wants things to move. */
   motion: boolean
+  /** How it takes the place of another page. */
+  transition: BioStyle["transition"]
 }
 
 type Move = {
@@ -82,6 +91,17 @@ function cardOf(path: string) {
 
 const name = (element: HTMLElement | null | undefined, as: string) =>
   element?.style.setProperty("view-transition-name", as)
+
+/** The circle opens from this card, or closes on it; else on the middle. */
+function irisAt(card: HTMLElement | null) {
+  const box = card?.getBoundingClientRect()
+  document.documentElement.style.setProperty(
+    "--bio-card-point",
+    box
+      ? `${box.left + box.width / 2}px ${box.top + box.height / 2}px`
+      : "50% 50%"
+  )
+}
 
 /** The page opens from this card, or closes into it. */
 function aimed(card: HTMLElement) {
@@ -166,13 +186,17 @@ if (typeof window !== "undefined")
     })
   })
 
+/** The page that opens decides, and Back plays the same thing in reverse. */
+const chosen = (move: Move, look: PageLook) =>
+  (move.back ? shownLook : look)?.transition ?? "auto"
+
 /**
  * Called by the new page before it is drawn. What it returns must be waited
  * for: until then the old page is on screen, and still works.
  */
 export function holdPage(look: PageLook): Promise<void> | null {
   const move = current ?? pending
-  if (!move?.animate) return null
+  if (!move?.animate || chosen(move, look) === "none") return null
   move.gate ??= capture(move, look)
   return move.gate
 }
@@ -184,17 +208,16 @@ function capture(move: Move, look: PageLook) {
     matchMedia("(prefers-reduced-motion: reduce)").matches ||
     !look.motion ||
     !shownLook?.motion
-  const same = shownLook?.scene === look.scene
-  // Back does not know its card before the new page is there.
-  root.dataset.bioMove = still
-    ? "fade"
-    : same
-      ? "same"
-      : move.card || move.back
-        ? "open"
-        : "drift"
+  root.dataset.bioMove = moveKind({
+    still,
+    chosen: chosen(move, look),
+    same: shownLook?.scene === look.scene,
+    // Back does not know its card before the new page is there.
+    card: !!move.card || move.back,
+  })
   root.toggleAttribute("data-bio-back", move.back)
   if (root.dataset.bioMove === "open" && move.card) aimed(move.card)
+  if (root.dataset.bioMove === "iris") irisAt(move.card)
   // A move that was interrupted can have left them there.
   forgetParts()
   if (root.dataset.bioMove === "same") {
@@ -236,7 +259,7 @@ function capture(move: Move, look: PageLook) {
         forgetParts()
         delete root.dataset.bioMove
         root.removeAttribute("data-bio-back")
-        for (const property of ["", "-center", "-radius"])
+        for (const property of ["", "-center", "-radius", "-point"])
           root.style.removeProperty(`--bio-card${property}`)
       })
     latest = transition
@@ -322,6 +345,7 @@ export function land(look: PageLook) {
       else root.dataset.bioMove = "drift"
     }
   }
+  if (root.dataset.bioMove === "iris" && move.back) irisAt(cardOf(move.from))
   if (root.dataset.bioMove === "same") {
     nameParts(move.parts ?? [])
     // The background goes on from where it was, instead of starting again.
@@ -334,7 +358,8 @@ export function land(look: PageLook) {
   const kind = root.dataset.bioMove
   // Back finds the page as it was left.
   if (kind === "same") bringIn(80)
-  else bringIn(kind === "fade" || move.back ? null : 60)
+  // A page that arrives in one piece has its cards already in place.
+  else bringIn(!move.back && (kind === "open" || kind === "drift") ? 60 : null)
   if (kind === "same" && move.parts?.includes("profile"))
     for (const animation of part("profile")?.getAnimations() ?? [])
       if (animation.effect?.getTiming().fill === "backwards") animation.finish()

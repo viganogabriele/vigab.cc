@@ -9,6 +9,7 @@ import { githubLogin } from "./contributions"
 import { isScannable, QR_DOTS, QR_LOOK_NAMES, qrStyleSchema } from "./qr-config"
 import {
   repositoryName,
+  validMarquee,
   validStats,
   validTech,
   validTerminal,
@@ -553,6 +554,10 @@ export const BIO_THEMES = [
   "cosmos",
   "orbit",
   "keycap",
+  "chrome",
+  "arcade",
+  "lava",
+  "desktop",
 ] as const
 /** Things that show the picture of a card in 3D. */
 export const BIO_OBJECTS = [
@@ -566,6 +571,12 @@ export const BIO_OBJECTS = [
   "stack",
   "document",
   "globe",
+  "monitor",
+  "tv",
+  "pass",
+  "card",
+  "gem",
+  "cassette",
 ] as const
 /** Columns by rows; "x0" is a thin strip, half a row. */
 export const BIO_BENTO_SIZES = [
@@ -578,7 +589,15 @@ export const BIO_BENTO_SIZES = [
   "4x0",
 ] as const
 /** What a card does by itself, to be noticed. */
-export const BIO_EFFECTS = ["float", "pulse", "wiggle", "shine"] as const
+export const BIO_EFFECTS = [
+  "float",
+  "pulse",
+  "wiggle",
+  "shine",
+  "swing",
+  "jelly",
+  "turn",
+] as const
 /** How the cards come in when the page opens. */
 export const BIO_ENTRANCES = [
   "rise",
@@ -586,7 +605,22 @@ export const BIO_ENTRANCES = [
   "flip",
   "deal",
   "slide",
+  "unfold",
+  "drop",
+  "door",
   "scroll",
+  "none",
+] as const
+/** How the page follows another one of this site. "auto" chooses by itself. */
+export const BIO_TRANSITIONS = [
+  "auto",
+  "slide",
+  "sheet",
+  "cube",
+  "flip",
+  "iris",
+  "dive",
+  "fade",
   "none",
 ] as const
 
@@ -609,6 +643,10 @@ const cardStyle = z
     "holo",
     "beam",
     "keycap",
+    "aurora",
+    "metal",
+    "window",
+    "pixel",
   ])
   .default("auto")
 const cardCorners = z
@@ -701,6 +739,9 @@ export const bioStyleSchema = z.object({
       "tunnel",
       "orbit",
       "stars",
+      "meteors",
+      "lava",
+      "crystals",
       "dots",
       "grid",
     ])
@@ -733,6 +774,8 @@ export const bioStyleSchema = z.object({
   profile: z.enum(["side", "top"]).default("side"),
   motion: z.boolean().default(true),
   entrance: z.enum(BIO_ENTRANCES).default("rise"),
+  /** How this page takes the place of another one; Back plays it in reverse. */
+  transition: z.enum(BIO_TRANSITIONS).default("auto"),
   /**
    * A page in two languages always follows the device of the visitor; "switch"
    * also shows a button to change it.
@@ -961,7 +1004,13 @@ const storedExtra = bioExtraFields
   .default(null)
 
 /** Blocks made of `extra.items`. */
-export const BIO_ITEM_BLOCKS = ["faq", "gallery", "list"] as const
+export const BIO_ITEM_BLOCKS = [
+  "faq",
+  "gallery",
+  "list",
+  "carousel",
+  "compare",
+] as const
 
 const storedBioBlockFields = z
   .object({
@@ -985,6 +1034,8 @@ const storedBioBlockFields = z
       "experience",
       "event",
       "qr",
+      "scratch",
+      "marquee",
       ...BIO_ITEM_BLOCKS,
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -1134,6 +1185,17 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       prose.extend({ block_type: z.literal("faq") }),
       prose.extend({ block_type: z.literal("gallery") }),
       prose.extend({ block_type: z.literal("list") }),
+      prose.extend({ block_type: z.literal("carousel") }),
+      prose.extend({ block_type: z.literal("compare") }),
+      prose.extend({
+        block_type: z.literal("scratch"),
+        content: z.string().trim().min(1).max(1000),
+      }),
+      prose.extend({
+        block_type: z.literal("marquee"),
+        content: z.string().max(1000).refine(validMarquee),
+        subtitle: z.enum(["left", "right"]).nullable().default(null),
+      }),
       pictured.extend({
         block_type: z.literal("embed"),
         url_id: unused,
@@ -1201,6 +1263,14 @@ export const bioSettingsPatchSchema = z
     project: projectName.nullable(),
   })
   .partial()
+  .strict()
+/** Pages to put in one project; the main page has its own settings. */
+export const bioMoveSchema = z
+  .object({
+    slugs: z.array(z.string().min(1).max(25)).min(1).max(500),
+    /** Null takes them out of their project. */
+    project: projectName.nullable(),
+  })
   .strict()
 export type BioSettingsPatch = z.infer<typeof bioSettingsPatchSchema>
 export const bioOrderSchema = z.object({ ids: z.array(bioIdSchema) }).strict()

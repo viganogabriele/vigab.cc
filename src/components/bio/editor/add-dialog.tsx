@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Cpu,
+  Eraser,
   FileText,
   Grid3x3,
   Heading,
@@ -18,10 +19,13 @@ import {
   Loader2,
   MapPin,
   MessageCircleQuestion,
+  MoveHorizontal,
   Package,
   QrCode,
+  Rotate3d,
   Rss,
   Search,
+  SquareSplitHorizontal,
   SquareTerminal,
   Timer,
   Type,
@@ -72,6 +76,15 @@ const otherBlocks = [
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
   ["gallery", "Gallery", "Pictures to swipe through", Images],
+  ["carousel", "3D carousel", "Pictures on a ring to spin", Rotate3d],
+  [
+    "compare",
+    "Before and after",
+    "Two pictures, with a line to drag",
+    SquareSplitHorizontal,
+  ],
+  ["scratch", "Scratch card", "A surprise under silver foil", Eraser],
+  ["marquee", "Running text", "Phrases that never stop", MoveHorizontal],
   ["faq", "Questions", "Answers that open when pressed", MessageCircleQuestion],
   ["list", "List", "Prices, a menu or a program", ListOrdered],
   ["event", "Event", "With date, place and “Add to calendar”", CalendarDays],
@@ -176,7 +189,15 @@ function AddContent({ placement, readUrls, add }: Props) {
         bento_size:
           block_type === "image"
             ? "2x2"
-            : ["experience", "faq", "gallery", "list"].includes(block_type)
+            : [
+                  "experience",
+                  "faq",
+                  "gallery",
+                  "list",
+                  "carousel",
+                  "compare",
+                  "marquee",
+                ].includes(block_type)
               ? "4x1"
               : "2x1",
         icon_key: block_type === "experience" ? "briefcase" : null,

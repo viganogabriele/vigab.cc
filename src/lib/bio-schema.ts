@@ -3,7 +3,8 @@ import { BIO_BENTO_SIZES, BIO_THEMES } from "./validations"
 const blockTypes = `'link', 'section', 'text', 'social', 'copy', 'image',
        'embed', 'countdown', 'feed', 'contributions', 'location', 'stats', 'now', 'tech',
        'activity', 'terminal', 'experience',
-       'faq', 'gallery', 'list', 'event', 'qr'`
+       'faq', 'gallery', 'list', 'event', 'qr',
+       'carousel', 'compare', 'scratch', 'marquee'`
 const quoted = (names: readonly string[]) =>
   names.map((name) => `'${name}'`).join(", ")
 const themes = quoted(BIO_THEMES)

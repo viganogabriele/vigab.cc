@@ -28,6 +28,37 @@ describe("bio pages", () => {
     })
   })
 
+  it("moves pages between projects, all or none", async () => {
+    await bio.createPage("cv")
+    await bio.createPage("anna", { project: "Others" })
+    const projects = async () =>
+      (await bio.listPages()).map((p) => [p.slug, p.project])
+    const before = await bio.getBioPage("cv")
+
+    await expect(bio.movePages(["cv", "gone"], "Mine")).rejects.toMatchObject({
+      status: 404,
+    })
+    expect(await projects()).toEqual([
+      [null, null],
+      ["anna", "Others"],
+      ["cv", null],
+    ])
+
+    await bio.movePages(["cv", "anna", "cv"], "Mine")
+    expect(await projects()).toEqual([
+      [null, null],
+      ["anna", "Mine"],
+      ["cv", "Mine"],
+    ])
+    // An open editor can still save.
+    expect((await bio.getBioPage("cv"))?.page.updated_at).toEqual(
+      before?.page.updated_at
+    )
+
+    await bio.movePages(["anna"], null)
+    expect((await projects())[1]).toEqual(["anna", null])
+  })
+
   it("keeps each page to itself", async () => {
     const cv = await bio.createPage("cv")
     expect(cv).toMatchObject({
