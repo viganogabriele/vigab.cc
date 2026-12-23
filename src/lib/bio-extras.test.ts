@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { AnalyticsService, MAX_DAILY_VISITORS } from "./analytics-service"
 import { BioService } from "./bio-service"
 import { visitSource } from "./click-dimensions"
-import { isVisit } from "./request-ip"
+import { isPageLoad, isVisit } from "./request-ip"
 import { resetDatabase } from "./test-postgres"
 import { buildVcard } from "./vcard"
 
@@ -126,6 +126,13 @@ describe("bio extras", () => {
     expect(visit({ "user-agent": "Firefox", "sec-purpose": "prefetch" })).toBe(
       false
     )
+  })
+
+  it("tells a page load from a page fetched ahead", () => {
+    const accept = (value: string) => isPageLoad(new Headers({ accept: value }))
+    expect(accept("text/html,application/xhtml+xml,*/*;q=0.8")).toBe(true)
+    expect(accept("*/*")).toBe(false)
+    expect(isPageLoad(new Headers())).toBe(true)
   })
 
   it("escapes vcard values and leaves out empty fields", () => {

@@ -270,3 +270,53 @@ div#qr-code-preview-container canvas {
   width: 100% !important;
   height: 100% !important;
 }
+
+/*
+ * Moving between bio pages (`page-transitions.tsx`). The parts have a name only
+ * while they move, because a named element cuts its glass off from the backdrop.
+ * They are few on purpose: each one is a picture the browser has to take.
+ */
+html[data-bio-move] {
+  --move: 28px;
+}
+html[data-bio-move="back"] {
+  --move: -28px;
+}
+html[data-bio-move] main[data-bio-theme] [data-part="profile"] {
+  view-transition-name: bio-profile;
+}
+html[data-bio-move] main[data-bio-theme] [data-part="cards"] {
+  view-transition-name: bio-cards;
+}
+html[data-bio-move]::view-transition {
+  /* A second press must reach the page, not the pictures of the old one. */
+  pointer-events: none;
+}
+html[data-bio-move]::view-transition-group(*),
+html[data-bio-move]::view-transition-old(*),
+html[data-bio-move]::view-transition-new(*) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The cards travel by themselves: no resizing from one grid to the other. */
+html[data-bio-move]::view-transition-group(bio-cards) {
+  animation: none;
+}
+html[data-bio-move]::view-transition-old(bio-cards) {
+  animation: bio-move-out 110ms ease-out both;
+}
+html[data-bio-move]::view-transition-new(bio-cards) {
+  animation: bio-move-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 30ms both;
+}
+@keyframes bio-move-out {
+  to {
+    opacity: 0;
+    translate: calc(var(--move) * -0.6) 0;
+  }
+}
+@keyframes bio-move-in {
+  from {
+    opacity: 0;
+    translate: var(--move) 0;
+  }
+}
