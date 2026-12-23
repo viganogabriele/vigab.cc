@@ -97,7 +97,7 @@ function Body({
         data-below={facet > 3 || undefined}
         style={{ "--side": facet % 4 } as CSSProperties}
       >
-        {facet < 4 && face}
+        <span className={styles.cut}>{facet < 4 && face}</span>
       </span>
     ))
   const front = (

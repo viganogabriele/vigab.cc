@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { calendar, streaks } from "./contributions"
+import { calendar } from "./contributions"
+import { streaks } from "./streaks"
 
 it("rejects missing and malformed calendars", () => {
   for (const data of [null, {}, { data: { user: null } }])

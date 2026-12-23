@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect } from "react"
 import { applyPace, watchPace } from "./pace"
 import { awaitPictures } from "./pictures-arrive"
+import { restCards } from "./rest"
 
 /**
  * What the public page does by itself: counts clicks on its blocks, without
  * identifying anyone, shows which pictures are still on their way, starts
- * the effects of the looks that need them, and makes the page lighter where the
- * device cannot keep up.
+ * the effects of the looks that need them, stops what moves out of sight, and
+ * makes the page lighter where the device cannot keep up.
  */
 export function ClickTracker() {
   // Before the first paint of a page opened from another one.
@@ -45,12 +46,14 @@ export function ClickTracker() {
         gone = true
         stop?.()
       })
+    const wake = main?.dataset.motion === "true" ? restCards(main) : undefined
     document.addEventListener("click", count)
     document.addEventListener("auxclick", count)
     return () => {
       gone = true
       stop?.()
       unwatch?.()
+      wake?.()
       document.removeEventListener("click", count)
       document.removeEventListener("auxclick", count)
     }

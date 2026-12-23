@@ -29,6 +29,8 @@ export function startTilt(page: HTMLElement) {
   let card: HTMLElement | null = null
   let last: PointerEvent | null = null
   let frame = 0
+  /** Where the card is while it lies flat: once it leans, its edges move. */
+  let flat: DOMRect | null = null
 
   const release = () => {
     card?.style.removeProperty("--lean-x")
@@ -39,11 +41,15 @@ export function startTilt(page: HTMLElement) {
     frame = 0
     if (!last || !(last.target instanceof Element)) return
     const next = last.target.closest<HTMLElement>("[data-size]")
-    if (next !== card) release()
+    if (next !== card) {
+      release()
+      flat = null
+    }
     card = next
     const point = { x: last.clientX, y: last.clientY }
     if (card) {
-      const { x, y } = lean(point, card.getBoundingClientRect())
+      flat ??= card.getBoundingClientRect()
+      const { x, y } = lean(point, flat)
       card.style.setProperty("--lean-x", `${x.toFixed(2)}deg`)
       card.style.setProperty("--lean-y", `${y.toFixed(2)}deg`)
     }
@@ -63,7 +69,12 @@ export function startTilt(page: HTMLElement) {
     frame ||= requestAnimationFrame(draw)
   }
 
+  const forget = () => {
+    flat = null
+  }
+
   const reset = () => {
+    flat = null
     cancelAnimationFrame(frame)
     frame = 0
     last = null
@@ -74,11 +85,18 @@ export function startTilt(page: HTMLElement) {
   fine.addEventListener("change", reset)
   page.addEventListener("pointermove", move, { passive: true })
   page.addEventListener("pointerleave", reset)
+  addEventListener("scroll", forget, { passive: true })
+  addEventListener("resize", forget)
+  // Measured while it was still coming in.
+  page.addEventListener("animationend", forget)
   return () => {
     calm.removeEventListener("change", reset)
     fine.removeEventListener("change", reset)
     page.removeEventListener("pointermove", move)
     page.removeEventListener("pointerleave", reset)
+    removeEventListener("scroll", forget)
+    removeEventListener("resize", forget)
+    page.removeEventListener("animationend", forget)
     reset()
   }
 }
