@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { after } from "next/server"
 import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
+import { sceneOf } from "@/components/bio/bio-presentation"
 import { ClickTracker } from "@/components/bio/click-tracker"
 import { PageTransitions } from "@/components/bio/page-transitions"
 import { preloadPictures } from "@/components/bio/pictures"
@@ -91,7 +92,12 @@ export async function PublicBioPage({
   if (!preview && !open) notFound()
   if (open?.takeover && !isPreviewCrawler(h)) redirect(open.takeover.url)
   if (open?.lock && !(await hasOpened(open.page.id, open.lock)))
-    return <LockedPage slug={slug} italian={open.page.lang.startsWith("it")} />
+    return (
+      // Says nothing about how the page looks.
+      <WhenArrived look={{ scene: "locked", motion: true }}>
+        <LockedPage slug={slug} italian={open.page.lang.startsWith("it")} />
+      </WhenArrived>
+    )
   const data = await localize((preview ?? open) as RootBioPage, searchParams)
   const via = text(asked)?.toLowerCase() ?? null
 
@@ -115,7 +121,9 @@ export async function PublicBioPage({
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
   return (
-    <WhenArrived>
+    <WhenArrived
+      look={{ scene: sceneOf(data.page), motion: data.page.style.motion }}
+    >
       <div className={`grid min-h-svh ${bioFontVariables}`}>
         <script
           type="application/ld+json"
