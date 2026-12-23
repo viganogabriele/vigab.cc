@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { BioLiveData } from "@/lib/bio-live"
-import { streaks } from "@/lib/contributions"
 import type { BioBlock } from "@/lib/schemas"
+import { streaks } from "@/lib/streaks"
 
 /** Tall cards cut the year into rows, one below the other. */
 const ROWS: Record<string, number> = { "2x2": 2, "1x2": 3 }
@@ -95,7 +95,7 @@ export function Contributions({
               y = (start + i) % 7,
               top = Math.floor(week / cols) * 8
             const h = (n * (3 + room)) / peak
-            const fill = `color-mix(in srgb,var(--bio-accent) ${n ? 30 + 70 * Math.sqrt(n / peak) : 0}%,currentColor 12%)`
+            const fill = `color-mix(in srgb,var(--bio-accent) ${n ? Math.round(30 + 70 * Math.sqrt(n / peak)) : 0}%,currentColor 12%)`
             return (
               <g
                 key={date}

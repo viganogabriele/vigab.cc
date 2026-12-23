@@ -78,8 +78,6 @@ import { type NewLink, takeNewLink } from "@/lib/new-link"
 import type { UrlRecord, UrlsQueryParams } from "@/lib/schemas"
 import { cn, getTagColor } from "@/lib/utils"
 import { IGNORE_COOKIE } from "@/lib/visits"
-import { AnalyticsDialog } from "./analytics-dialog"
-import { ApiTokensDialog } from "./api-tokens-dialog"
 import type { BioTarget } from "./bio/editor"
 import { request } from "./bio/editor/api"
 import { bioQuery } from "./bio/editor/query"
@@ -89,18 +87,13 @@ import { CreateUrlDialog } from "./create-url-dialog"
 import { DeleteUrlDialog } from "./delete-url-dialog"
 import { useDomain } from "./domain-provider"
 import { EditUrlDialog } from "./edit-url-dialog"
-import { HistoryDialog } from "./history-dialog"
 import { IconButton } from "./icon-button"
-import { ImportLinksDialog } from "./import-links-dialog"
 import { Insights, ProjectFilter } from "./insights"
-import { FilesDialog, MissingCodesDialog } from "./library-dialogs"
 import { PaginationControls } from "./pagination"
-import { ToolsDialog } from "./tools-dialog"
 import { Badge } from "./ui/badge"
 import { Checkbox } from "./ui/checkbox"
 import { Toggle } from "./ui/toggle"
 import { MobileRow, UrlRecordRow } from "./url-record-row"
-import { WebhooksDialog } from "./webhooks-dialog"
 
 // A tab left open during a deploy asks for files that no longer exist.
 function ReloadNotice() {
@@ -135,6 +128,73 @@ const DirectQrDialog = dynamic(
   () =>
     import("./direct-qr-dialog").then(
       (dialog) => dialog.DirectQrDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+
+// Closed when the dashboard opens: they come right after it, so the list is
+// there sooner and they still open at once.
+const AnalyticsDialog = dynamic(
+  () =>
+    import("./analytics-dialog").then(
+      (dialog) => dialog.AnalyticsDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const ApiTokensDialog = dynamic(
+  () =>
+    import("./api-tokens-dialog").then(
+      (dialog) => dialog.ApiTokensDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const HistoryDialog = dynamic(
+  () =>
+    import("./history-dialog").then(
+      (dialog) => dialog.HistoryDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const ImportLinksDialog = dynamic(
+  () =>
+    import("./import-links-dialog").then(
+      (dialog) => dialog.ImportLinksDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const FilesDialog = dynamic(
+  () =>
+    import("./library-dialogs").then(
+      (dialog) => dialog.FilesDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const MissingCodesDialog = dynamic(
+  () =>
+    import("./library-dialogs").then(
+      (dialog) => dialog.MissingCodesDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const ToolsDialog = dynamic(
+  () =>
+    import("./tools-dialog").then(
+      (dialog) => dialog.ToolsDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
+const WebhooksDialog = dynamic(
+  () =>
+    import("./webhooks-dialog").then(
+      (dialog) => dialog.WebhooksDialog,
       () => ReloadNotice
     ),
   { ssr: false }

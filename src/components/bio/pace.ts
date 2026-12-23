@@ -1,27 +1,32 @@
 /** Entrances and the work of opening the page are over by then. */
 const SETTLE_MS = 1500
+/** Something was just given up: the next frames are already the new ones. */
+const ADAPT_MS = 400
 const WINDOW_MS = 1000
 /**
  * Fewer frames a second than this look broken. It stays under 30, the pace
  * phones keep on purpose to save battery.
  */
 const MIN_FPS = 26
+/** So far from it that the first step alone would not be enough. */
+const HOPELESS_FPS = 12
 /** One slow second can be anything else the device is doing; two are not. */
 const SLOW_WINDOWS = 2
 const GOOD_WINDOWS = 3
 
 /**
- * How much this device had to give up: 1 is the moving background and the blur
- * behind the cards, 2 is all motion. Kept in memory while the site is open, so
- * the next page does not start slow again.
+ * How much this device had to give up, from what costs most and shows least: 1
+ * is the blur behind the cards, 2 is the moving background, 3 is all motion.
+ * Kept in memory while the site is open, so the next page does not start slow
+ * again.
  */
 let given = 0
 
 /** Gives up on this page what was given up before. */
 export function applyPace(page: HTMLElement) {
-  if (given > 0) page.dataset.pace = "light"
+  if (given > 0) page.dataset.pace = given > 1 ? "lighter" : "light"
   // The same as motion turned off in the editor: everything has a still version.
-  if (given > 1) page.dataset.motion = "false"
+  if (given > 2) page.dataset.motion = "false"
 }
 
 /**
@@ -38,6 +43,7 @@ export function watchPace(page: HTMLElement, onStill: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let slow = 0
   let good = 0
+  let settle = SETTLE_MS
 
   const measure = () => {
     let since = 0
@@ -50,18 +56,20 @@ export function watchPace(page: HTMLElement, onStill: () => void) {
         frame = requestAnimationFrame(tick)
         return
       }
-      const isSlow = (frames * 1000) / passed < MIN_FPS
+      const fps = (frames * 1000) / passed
+      const isSlow = fps < MIN_FPS
       slow = isSlow ? slow + 1 : 0
       if (!isSlow) good++
       if (slow === SLOW_WINDOWS) {
-        given++
+        given += given === 0 && fps < HOPELESS_FPS ? 2 : 1
         applyPace(page)
-        if (given > 1) {
+        if (given > 2) {
           stop()
           onStill()
           return
         }
         slow = good = 0
+        settle = ADAPT_MS
         wait()
       } else if (good < GOOD_WINDOWS) measure()
       else stop()
@@ -79,7 +87,7 @@ export function watchPace(page: HTMLElement, onStill: () => void) {
       document.visibilityState === "visible" &&
       document.readyState === "complete"
     )
-      timer = setTimeout(measure, SETTLE_MS)
+      timer = setTimeout(measure, settle)
   }
   const stop = () => {
     pause()

@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from "react"
 import { cityCoordinates, validZone } from "@/lib/city"
-import land from "./land.json"
 
 const rad = Math.PI / 180
 /** The globe is drawn on a square of this side, whatever its real size. */
 const SIDE = 240
 const R = SIDE / 2
-/** Dots are drawn together by how near they are, instead of one by one. */
-const SHADES = 8
+/** Drifting around its city it moves a fifth of a pixel a frame: half the frames look the same. */
+const DRIFT_MS = 30
+/** Degrees per millisecond; faster than this, every frame counts. */
+const DRIFT_SPEED = 0.008
+/** How often the colors of the page are read again: the editor changes them. */
+const INK_MS = 500
 /** How quickly the globe goes back to its city, per millisecond. */
 const PULL = 0.0024
 /** How long it stays where it was left before going back. */
@@ -18,7 +21,7 @@ const REST_MS = 1600
 const MAX_LEAN = 80
 
 /** The land as points of a ball, with the city's meridian in front. */
-function landAround(lon: number) {
+function landAround(land: readonly number[], lon: number) {
   const points = new Float32Array((land.length / 2) * 3)
   for (let i = 0, at = 0; i < land.length; i += 2) {
     const a = (land[i] - lon) * rad,
@@ -28,6 +31,45 @@ function landAround(lon: number) {
     points[at++] = Math.cos(a) * Math.cos(b)
   }
   return points
+}
+
+/**
+ * Draws the dots straight into the pixels, in one go. As shapes, over a
+ * thousand circles in every frame were the heaviest thing on the page.
+ */
+function dotsOn(ctx: CanvasRenderingContext2D, side: number) {
+  const image = ctx.createImageData(side, side)
+  const pixels = new Uint32Array(image.data.buffer)
+  let rgb = 0
+  return {
+    /** Any color that CSS can write, as the bytes of a pixel. */
+    dip(color: string) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.globalAlpha = 1
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data
+      rgb = red | (green << 8) | (blue << 16)
+    },
+    clear: () => pixels.fill(0),
+    /** Its edge is as soft as that of a circle, so it moves without steps. */
+    dot(x: number, y: number, radius: number, alpha: number) {
+      const reach = radius + 0.5
+      const right = Math.min(side - 1, Math.floor(x + reach)),
+        bottom = Math.min(side - 1, Math.floor(y + reach))
+      for (let row = Math.max(0, Math.ceil(y - reach)); row <= bottom; row++)
+        for (let col = Math.max(0, Math.ceil(x - reach)); col <= right; col++) {
+          const cover = reach - Math.sqrt((col - x) ** 2 + (row - y) ** 2)
+          if (cover <= 0) continue
+          const at = row * side + col,
+            shade = Math.round(255 * alpha * Math.min(1, cover))
+          // Where two dots touch, the stronger one stays.
+          if (shade > pixels[at] >>> 24) pixels[at] = rgb | (shade << 24)
+        }
+    },
+    show: () => ctx.putImageData(image, 0, 0),
+  }
 }
 
 /** A city on a globe that can be spun, with the time it has there. */
@@ -62,11 +104,19 @@ export function Location({
   }, [zone])
   useEffect(() => {
     const node = ref.current,
-      ctx = node?.getContext("2d"),
+      // Kept in memory: every frame is written by hand.
+      ctx = node?.getContext("2d", { willReadFrequently: true }),
       point = cityCoordinates(coords)
     if (!node || !ctx || !point) return
     const [lat, lon] = point
-    const points = landAround(lon)
+    /** Fetched when the globe is first seen. */
+    let points: Float32Array | undefined
+    let asked = false,
+      gone = false
+    let dots: ReturnType<typeof dotsOn> | undefined
+    let ink = "",
+      accent = "",
+      inkAt = 0
     const motion = matchMedia("(prefers-reduced-motion: reduce)")
     /** Degrees away from the city, sideways and up, and their speeds. */
     let turn = 85,
@@ -86,15 +136,25 @@ export function Location({
       motion.matches ||
       node.closest<HTMLElement>("[data-motion]")?.dataset.motion === "false"
     function draw() {
-      if (!ctx || !node?.width) return
-      const style = getComputedStyle(node)
-      ctx.setTransform(node.width / SIDE, 0, 0, node.width / SIDE, 0, 0)
-      ctx.clearRect(0, 0, SIDE, SIDE)
+      if (!ctx || !node?.width || !points) return
+      const scale = node.width / SIDE
+      const now = performance.now()
+      const fresh = !dots
+      dots ??= dotsOn(ctx, node.width)
+      if (fresh || now - inkAt > INK_MS) {
+        const style = getComputedStyle(node)
+        if (fresh || style.color !== ink) {
+          ink = style.color
+          dots.dip(ink)
+        }
+        accent = style.getPropertyValue("--bio-accent")
+        inkAt = now
+      }
+      dots.clear()
       const sinTurn = Math.sin(turn * rad),
         cosTurn = Math.cos(turn * rad),
         sinTilt = Math.sin((lat + lean) * rad),
         cosTilt = Math.cos((lat + lean) * rad)
-      const shades = Array.from({ length: SHADES }, () => new Path2D())
       for (let i = 0; i < points.length; i += 3) {
         const x = points[i],
           y = points[i + 1],
@@ -102,17 +162,17 @@ export function Location({
         const depth = z * cosTilt + y * sinTilt
         if (depth <= 0) continue
         const u = R + R * (x * cosTurn + points[i + 2] * sinTurn),
-          v = R - R * (y * cosTilt - z * sinTilt),
-          r = 1 + 0.8 * depth
-        const path = shades[Math.min(SHADES - 1, Math.floor(depth * SHADES))]
-        path.moveTo(u + r, v)
-        path.arc(u, v, r, 0, Math.PI * 2)
+          v = R - R * (y * cosTilt - z * sinTilt)
+        // The middle of a pixel is half a pixel in.
+        dots.dot(
+          u * scale - 0.5,
+          v * scale - 0.5,
+          (1 + 0.8 * depth) * scale,
+          0.12 + 0.7 * depth
+        )
       }
-      ctx.fillStyle = style.color
-      for (const [i, path] of shades.entries()) {
-        ctx.globalAlpha = 0.12 + (0.7 * (i + 0.5)) / SHADES
-        ctx.fill(path)
-      }
+      dots.show()
+      ctx.setTransform(scale, 0, 0, scale, 0, 0)
       const y = Math.sin(lat * rad),
         z = Math.cos(lat * rad) * cosTurn
       if (z * cosTilt + y * sinTilt <= 0) return
@@ -124,7 +184,7 @@ export function Location({
         ctx.arc(u, v, r, 0, Math.PI * 2)
         ctx.fill()
       }
-      ctx.fillStyle = style.getPropertyValue("--bio-accent")
+      ctx.fillStyle = accent
       dot(still() ? 13 : 13 + 4 * Math.sin(elapsed / 420), 0.3)
       dot(7, 1)
     }
@@ -135,6 +195,14 @@ export function Location({
     }
     function tick(now: number) {
       if (still()) return start()
+      const drifting =
+        !drag &&
+        rested >= REST_MS &&
+        Math.hypot(turnSpeed, leanSpeed) < DRIFT_SPEED
+      if (drifting && now - last < DRIFT_MS) {
+        frame = requestAnimationFrame(tick)
+        return
+      }
       const dt = Math.min(48, now - last)
       last = now
       elapsed += dt
@@ -160,6 +228,7 @@ export function Location({
     }
     function start() {
       cancelAnimationFrame(frame)
+      if (!points) return
       if (still()) turn = lean = turnSpeed = leanSpeed = 0
       draw()
       last = performance.now()
@@ -168,6 +237,20 @@ export function Location({
     const observer = new IntersectionObserver((entries) => {
       // Out and in again can arrive together: only the last one is true now.
       visible = entries[entries.length - 1].isIntersecting
+      if (visible && !asked) {
+        asked = true
+        import("./land.json").then(
+          ({ default: land }) => {
+            if (gone) return
+            points = landAround(land, lon)
+            start()
+          },
+          // The city and its time are still there. Asked again next time.
+          () => {
+            asked = false
+          }
+        )
+      }
       start()
     })
     observer.observe(node)
@@ -176,6 +259,7 @@ export function Location({
       const side = Math.round(node.clientWidth * Math.min(2, devicePixelRatio))
       if (side === node.width) return
       node.width = node.height = side
+      dots = undefined
       draw()
     })
     resize.observe(node)
@@ -216,6 +300,7 @@ export function Location({
       if (still()) start()
     }
     return () => {
+      gone = true
       observer.disconnect()
       resize.disconnect()
       cancelAnimationFrame(frame)

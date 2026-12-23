@@ -66,13 +66,24 @@ it("stops all motion if it is still slow, also on the next page", async () => {
   const { applyPace, watchPace } = await load()
   const onStill = vi.fn()
   watchPace(page, onStill)
-  vi.advanceTimersByTime(10_000)
-  expect(page.dataset).toEqual({ motion: "false", pace: "light" })
+  vi.advanceTimersByTime(6500)
+  // The background waits for its turn: the blur is what costs most.
+  expect(page.dataset).toEqual({ motion: "true", pace: "lighter" })
+  vi.advanceTimersByTime(4000)
+  expect(page.dataset).toEqual({ motion: "false", pace: "lighter" })
   expect(onStill).toHaveBeenCalledOnce()
   expect(vi.getTimerCount()).toBe(0)
   const next = newPage()
   applyPace(next)
-  expect(next.dataset).toEqual({ motion: "false", pace: "light" })
+  expect(next.dataset).toEqual({ motion: "false", pace: "lighter" })
+})
+
+it("takes two steps at once on a device that barely moves", async () => {
+  frameMs = 150
+  const { watchPace } = await load()
+  watchPace(page, vi.fn())
+  vi.advanceTimersByTime(4500)
+  expect(page.dataset).toEqual({ motion: "true", pace: "lighter" })
 })
 
 it("does not take one slow second for a slow device", async () => {

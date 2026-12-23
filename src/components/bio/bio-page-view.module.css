@@ -307,54 +307,29 @@
 }
 
 /* Blurring what is already soft changes nothing that can be seen, but it is
-   the most expensive thing a phone can be asked to do while it scrolls. */
+   the most expensive thing on the page: behind a moving background every card
+   is blurred again in every frame. A denser glass makes up for it. */
+.page[data-cards="glass"]:is(
+    [data-background="plain"],
+    [data-background="glow"],
+    [data-background="aurora"],
+    [data-background="mesh"],
+    [data-background="photo"],
+    [data-background="orbs"]
+  ),
+.page:is(
+    [data-background="plain"],
+    [data-background="glow"],
+    [data-background="aurora"],
+    [data-background="mesh"],
+    [data-background="photo"],
+    [data-background="orbs"]
+  )
+  .card[data-cards="glass"] {
+  --glass: 58%;
+}
+
 @media (pointer: coarse) {
-  .page[data-cards="glass"]:is(
-      [data-background="plain"],
-      [data-background="glow"],
-      [data-background="aurora"],
-      [data-background="mesh"],
-      [data-background="photo"],
-      [data-background="orbs"]
-    ),
-  .page:is(
-      [data-background="plain"],
-      [data-background="glow"],
-      [data-background="aurora"],
-      [data-background="mesh"],
-      [data-background="photo"],
-      [data-background="orbs"]
-    )
-    .card[data-cards="glass"] {
-    --glass: 58%;
-  }
-
-  .page[data-cards="glass"]:is(
-      [data-background="plain"],
-      [data-background="glow"],
-      [data-background="aurora"],
-      [data-background="mesh"],
-      [data-background="photo"],
-      [data-background="orbs"]
-    ) {
-    .socialLink {
-      backdrop-filter: none;
-    }
-  }
-
-  .page:is(
-      [data-background="plain"],
-      [data-background="glow"],
-      [data-background="aurora"],
-      [data-background="mesh"],
-      [data-background="photo"],
-      [data-background="orbs"]
-    ) {
-    .card[data-cards="glass"] {
-      backdrop-filter: none;
-    }
-  }
-
   .page:not([data-background="spheres"], [data-background="ring"])
     .card[data-cards="clear"],
   .page[data-cards="clear"]:not(
@@ -1196,6 +1171,19 @@
   }
 }
 
+/* See `--glass` above: there is nothing sharp behind these to blur. */
+.page[data-cards]:is(
+  [data-background="plain"],
+  [data-background="glow"],
+  [data-background="aurora"],
+  [data-background="mesh"],
+  [data-background="photo"],
+  [data-background="orbs"]
+)
+:is(.card[data-cards], .socials, .actions .socialLink, .profile .socialLink) {
+  backdrop-filter: none;
+}
+
 /* Thumbnails, where dozens are on screen together, and slow devices
    (`pace.ts`): nothing is blurred, so the cards are less transparent. */
 .page[data-cards]:is([data-still="true"], [data-pace]),
@@ -1271,9 +1259,10 @@
 }
 
 .page:is([data-background="mesh"], [data-background="photo"]) .grain {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
-  opacity: 0.5;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Not a blend mode: over a background that moves, the whole screen would be
+     mixed again in every frame. */
+  opacity: calc(0.07 + var(--light) * 0.2);
 }
 
 .page[data-background="mesh"] {
@@ -1832,14 +1821,25 @@
 }
 
 /* On a slow device the background stops where it is, without a jump. */
-.page[data-pace]::before,
-.page[data-pace] .backdrop,
-.page[data-pace] .backdrop *,
-.page[data-pace] .backdrop::before,
-.page[data-pace] .backdrop::after,
-.page[data-pace] .backdrop *::before,
-.page[data-pace] .backdrop *::after {
+.page[data-pace="lighter"]::before,
+.page[data-pace="lighter"] .backdrop,
+.page[data-pace="lighter"] .backdrop *,
+.page[data-pace="lighter"] .backdrop::before,
+.page[data-pace="lighter"] .backdrop::after,
+.page[data-pace="lighter"] .backdrop *::before,
+.page[data-pace="lighter"] .backdrop *::after {
   /* biome-ignore lint/complexity/noImportantStyles: every background sets its own animation, which would start it again */
+  animation-play-state: paused !important;
+}
+
+/* Cards out of sight (`rest.ts`). A card itself can be coming in with the
+   scroll, so only what is inside it stops. */
+.card[data-away] *,
+.card[data-away] *::before,
+.card[data-away] *::after,
+.card[data-away]::before,
+.card[data-away]::after {
+  /* biome-ignore lint/complexity/noImportantStyles: every object sets its own animation, which would start it again */
   animation-play-state: paused !important;
 }
 
@@ -4068,6 +4068,45 @@
     :is(a, button).card:hover {
     transform: perspective(900px) translate3d(0, -4px, 18px)
       rotateX(var(--lean-x, 0deg)) rotateY(var(--lean-y, 0deg));
+  }
+}
+
+/* Let go, a card and the thing on it swing back into place. */
+@media (hover: hover) and (pointer: fine) and (
+    prefers-reduced-motion: no-preference
+  ) {
+  .page[data-motion="true"] {
+    --spring: linear(
+      0,
+      0.22 6%,
+      0.62 14%,
+      0.93 23%,
+      1.07 31%,
+      1.09 37%,
+      1.05 46%,
+      1.005 57%,
+      0.985 67%,
+      0.995 80%,
+      1
+    );
+  }
+
+  .page[data-depth="tilt"][data-motion="true"]
+    .layout
+    :is(a, button).card:not(
+      :hover,
+      :active,
+      [data-cards="neon"],
+      [data-cards="pixel"]
+    ) {
+    transition:
+      border-color 180ms ease,
+      box-shadow 220ms ease,
+      transform 700ms var(--spring);
+  }
+
+  .page[data-motion="true"] .card:not(:hover) .solid {
+    transition: transform 900ms var(--spring);
   }
 }
 
@@ -7435,24 +7474,35 @@ button.socialLink {
   inline-size: var(--w);
   block-size: var(--long);
   margin: calc(var(--long) * -1) 0 0 calc(var(--w) / -2);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
   transform-origin: 50% 100%;
   transform: rotateY(calc(var(--side) * 90deg)) translateZ(calc(var(--w) / 2))
     rotateX(33.69deg);
 
   &[data-below] {
     margin-block-start: 0;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
     transform-origin: 50% 0;
     transform: rotateY(calc(var(--side) * 90deg)) translateZ(calc(var(--w) / 2))
       rotateX(-33.69deg);
   }
 }
 
-.object[data-shape="gem"] .facet {
+/* Cut inside of the side that turns, not on it: there the browser would need
+   another surface for each of them, in every frame. */
+.cut,
+.crystal i::before {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+[data-below] > .cut,
+.crystal i[data-below]::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.object[data-shape="gem"] .cut {
   display: grid;
   place-items: center;
-  margin: calc(var(--long) * -1) 0 0 calc(var(--w) / -2);
   background: linear-gradient(
     calc(150deg + var(--side) * 40deg),
     oklch(from var(--tone) calc(l + 0.26) c h),
@@ -7460,8 +7510,7 @@ button.socialLink {
   );
   color: #ffffff;
 
-  &[data-below] {
-    margin-block-start: 0;
+  [data-below] > & {
     background: linear-gradient(
       calc(20deg + var(--side) * 30deg),
       oklch(from var(--tone) calc(l + 0.1) c calc(h + 40)),
@@ -7580,7 +7629,7 @@ button.socialLink {
         [data-kind="experience"],
         [data-filled="true"]
       )::before {
-      animation: drift 26s linear calc(var(--index, 0) * -3s) infinite;
+      animation: turnLights 26s linear calc(var(--index, 0) * -3s) infinite;
     }
   }
 }
@@ -7605,7 +7654,7 @@ button.socialLink {
   }
 }
 
-@keyframes drift {
+@keyframes turnLights {
   to {
     transform: rotate(360deg);
   }
@@ -7751,13 +7800,17 @@ button.socialLink {
     inset: 92% auto auto 58%;
   }
 
-  i {
+  i::before {
+    content: "";
     background: linear-gradient(
       calc(140deg + var(--side) * 50deg),
       color-mix(in srgb, var(--bio-accent), #ffffff 62%),
       oklch(from var(--bio-accent) l c calc(h + var(--side) * 26)) 46%,
       oklch(from var(--bio-accent) calc(l - 0.24) c calc(h - 30))
     );
+  }
+
+  i {
     opacity: calc(0.72 - var(--light) * 0.16);
   }
 

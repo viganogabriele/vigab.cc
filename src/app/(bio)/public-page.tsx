@@ -117,7 +117,7 @@ export async function PublicBioPage({
   const owner = slug ? await getBioPageCached(null) : null
   const main = owner && (await localize(owner, searchParams)).page
   // A page prepared for later brings its pictures too, so it opens complete.
-  if (!pageLoad) preloadPictures(data.page.layout_mode, blocks)
+  preloadPictures(data.page.layout_mode, blocks, pageLoad)
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)

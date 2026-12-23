@@ -46,13 +46,25 @@ export function cardPicture(block: Block, layout: BioPage["layout_mode"]) {
 /** The first screen or so: the rest loads while scrolling, as always. */
 const MAX_PRELOADED = 8
 
-/** Ask the browser for the pictures of a page before it is shown. */
+/** Of a page that is being loaded: they compete with its styles and scripts. */
+const MAX_FIRST = 3
+
+/**
+ * Asks the browser for the pictures of a page before it is shown. The ones of a
+ * page load are asked for before the styles say where they go, but only for
+ * cards that are the same on every screen: the server does not know which one
+ * this is.
+ */
 export function preloadPictures(
   layout: BioPage["layout_mode"],
-  blocks: readonly Block[]
+  blocks: readonly Block[],
+  pageLoad = false
 ) {
   const wanted = new Map<string, { src: string; sizes: string }>()
-  for (const { block } of blocks.flatMap((block) => cardVariants(block))) {
+  const cards = blocks
+    .map((block) => cardVariants(block))
+    .filter((variants) => !pageLoad || !variants[0]?.screens)
+  for (const { block } of cards.flat()) {
     const { picture, object, isImage } = cardPicture(block, layout)
     const src =
       picture ??
@@ -71,7 +83,10 @@ export function preloadPictures(
           sizes: PICTURE_SIZES.print,
         })
   }
-  for (const { src, sizes } of [...wanted.values()].slice(0, MAX_PRELOADED)) {
+  for (const { src, sizes } of [...wanted.values()].slice(
+    0,
+    pageLoad ? MAX_FIRST : MAX_PRELOADED
+  )) {
     const { props } = getImageProps({ src, sizes, alt: "", fill: true })
     preload(props.src, {
       as: "image",

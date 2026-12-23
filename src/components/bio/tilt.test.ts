@@ -31,6 +31,8 @@ it("cancels a queued frame on leave and accepts the next move", () => {
   )
   vi.stubGlobal("requestAnimationFrame", schedule)
   vi.stubGlobal("cancelAnimationFrame", cancel)
+  vi.stubGlobal("addEventListener", vi.fn())
+  vi.stubGlobal("removeEventListener", vi.fn())
   try {
     const stop = startTilt(page as HTMLElement)
     page.dispatchEvent(new Event("pointermove"))
