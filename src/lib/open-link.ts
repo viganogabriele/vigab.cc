@@ -64,9 +64,13 @@ function shortUrlNotFound(request: Request, code?: string) {
   if (request.method === "HEAD") {
     return new Response(null, { status: 404, headers: noStore })
   }
-  // Many of these are files and paths of other software, not links.
-  if (code?.includes("/")) return missingPage()
-  return redirectTo(request, "/404")
+  const [language] = preferredLanguages(request.headers.get("accept-language"))
+  return missingPage(
+    language === "it" ? "it" : "en",
+    env.DOMAIN,
+    // Other domains only open short links.
+    extraDomainOf(request.headers) ? `https://${env.DOMAIN}/` : "/"
+  )
 }
 
 /** `/cv` leads to the bio page at `/p/cv`; short links come first. */
