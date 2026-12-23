@@ -27,6 +27,30 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover"
  */
 export const LINK_QUERIES = ["urls", "tags", "analytics", "bio"]
 
+/** The click limit and the password of a link, when it has them. */
+export function LinkLimits({ url }: { url: UrlRecord }) {
+  return (
+    <>
+      {url.max_clicks !== null && url.limited_clicks < url.max_clicks && (
+        <span
+          title={`${url.limited_clicks} of ${url.max_clicks} clicks used`}
+          className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+        >
+          <Pointer className="size-3" />
+          {url.limited_clicks}/{url.max_clicks}
+          <span className="sr-only">clicks used</span>
+        </span>
+      )}
+      {url.has_password && (
+        <Lock
+          aria-label="Password"
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      )}
+    </>
+  )
+}
+
 /**
  * Whether a link works, as a button that changes it: availability, click limit,
  * password and fallback, saved without opening the whole editor.
@@ -35,10 +59,13 @@ export function LinkStatus({
   url,
   canWrite,
   note,
+  compact = false,
   className,
 }: {
   url: UrlRecord
   canWrite: boolean
+  /** Only the dot, for the list: the words are in its tooltip and panel. */
+  compact?: boolean
   /** Shown above the buttons, e.g. that a change applies everywhere. */
   note?: string
   className?: string
@@ -54,26 +81,27 @@ export function LinkStatus({
   const content = (
     <>
       <StateDot state={state} />
-      <span className={cn("truncate", state !== "online" && "text-foreground")}>
+      <span
+        className={cn(
+          "truncate",
+          state !== "online" && "text-foreground",
+          compact && "sr-only"
+        )}
+      >
         {label}
       </span>
-      {url.max_clicks !== null && state !== "used-up" && (
-        <span className="flex shrink-0 items-center gap-1 tabular-nums">
-          <Pointer className="size-3" />
-          {url.limited_clicks}/{url.max_clicks}
-          <span className="sr-only">clicks used</span>
-        </span>
-      )}
-      {url.has_password && (
-        <Lock aria-label="Password" className="size-3 shrink-0" />
-      )}
+      {!compact && <LinkLimits url={url} />}
     </>
   )
+  const title = state === "used-up" ? label : text.title
   const look =
     "flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground"
   if (!canWrite)
     return (
-      <span className={cn(look, "h-6", className)} title={text.title}>
+      <span
+        className={cn(look, "h-6", compact && "shrink-0 px-2", className)}
+        title={title}
+      >
         {content}
       </span>
     )
@@ -81,17 +109,21 @@ export function LinkStatus({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         type="button"
-        title={`${text.title}. Press to change it`}
+        title={`${title}. Press to change it`}
         aria-label={`${label}: change when /${url.short_code} is online`}
         className={cn(
           look,
-          "h-7 w-fit rounded-full border px-2.5 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent max-sm:h-9",
+          "h-7 w-fit rounded-full outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent max-sm:h-9",
+          compact
+            ? "min-w-7 shrink-0 justify-center px-2 max-sm:min-w-9"
+            : "border px-2.5",
           className
         )}
       >
         {content}
       </PopoverTrigger>
       <PopoverContent
+        align={compact ? "start" : "center"}
         aria-label={`When /${url.short_code} is online`}
         className="max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1.5rem)] overflow-y-auto"
       >

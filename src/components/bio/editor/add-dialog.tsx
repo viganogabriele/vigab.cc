@@ -4,9 +4,11 @@ import {
   CalendarClock,
   CirclePlay,
   Copy,
+  Grid3x3,
   Heading,
   ImageIcon,
   Link2,
+  MapPin,
   Rss,
   Search,
   Timer,
@@ -43,18 +45,8 @@ export type Placement = "link" | "social"
 const otherBlocks = [
   ["section", "Heading", "Split the page into parts", Heading],
   ["text", "Text", "A short note", Type],
-  [
-    "contributions",
-    "Contributions",
-    "contributions uses title for GitHub login and subtitle for flat or skyline",
-    Briefcase,
-  ],
-  [
-    "location",
-    "Location",
-    "location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone",
-    Briefcase,
-  ],
+  ["contributions", "GitHub activity", "Your last year on GitHub", Grid3x3],
+  ["location", "Location", "Your city on a globe, with its time", MapPin],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
@@ -129,6 +121,10 @@ function AddContent({ placement, readUrls, add }: Props) {
       newBlock({
         block_type,
         title: block_type === "section" ? "New section" : "",
+        content:
+          block_type === "location"
+            ? Intl.DateTimeFormat().resolvedOptions().timeZone
+            : null,
         bento_size:
           block_type === "image"
             ? "2x2"

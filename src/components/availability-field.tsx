@@ -35,6 +35,13 @@ export function StateDot({ state }: { state: keyof typeof dots }) {
   )
 }
 
+/** Days that one press adds to the end. */
+const EXTENSIONS = [
+  [1, "1 day"],
+  [7, "1 week"],
+  [30, "30 days"],
+] as const
+
 type Change = Availability & { off: boolean }
 
 /**
@@ -63,7 +70,6 @@ export function AvailabilityField({
 }) {
   const id = useId()
   const now = useNow(value.from, value.until)
-  const [starts, setStarts] = useState(!!value.from)
   // Which quick choice the current dates came from.
   const [picked, setPicked] = useState<{ key: PresetKey; until: number }>()
   const text = describeAvailability(value, now, kind)
@@ -137,7 +143,6 @@ export function AvailabilityField({
           )}
         {choice("Always", !isOff && !value.from && !value.until, () => {
           setPicked(undefined)
-          setStarts(false)
           set(always)
         })}
         {presets.map((key) =>
@@ -149,7 +154,6 @@ export function AvailabilityField({
             () => {
               const next = PRESETS[key].apply(value, new Date())
               setPicked({ key, until: +(next.until ?? 0) })
-              if (next.from) setStarts(true)
               set(next)
             }
           )
@@ -157,27 +161,27 @@ export function AvailabilityField({
       </fieldset>
 
       <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-1.5">
-        {starts && (
-          <>
-            <Label htmlFor={`${id}-from`} className="text-muted-foreground">
-              Starts
-            </Label>
-            <DateTimePicker
-              id={`${id}-from`}
-              placeholder="Right away"
-              value={toLocalInput(value.from)}
-              onChange={(next) =>
-                set({ ...value, from: next ? new Date(next) : null })
-              }
-            />
-          </>
-        )}
+        <Label htmlFor={`${id}-from`} className="text-muted-foreground">
+          Starts
+        </Label>
+        <DateTimePicker
+          id={`${id}-from`}
+          placeholder="Right away, or type mon 9:00"
+          value={off && isLink ? "" : toLocalInput(value.from)}
+          onChange={(next) =>
+            set({
+              // Turning a link off put its end at now: a new start drops it.
+              until: off && isLink ? null : value.until,
+              from: next ? new Date(next) : null,
+            })
+          }
+        />
         <Label htmlFor={`${id}-until`} className="text-muted-foreground">
           Ends
         </Label>
         <DateTimePicker
           id={`${id}-until`}
-          placeholder="Never. Type 3 days, 18:30…"
+          placeholder="Never, or type 3 days"
           defaultTime="23:59"
           base={value.from}
           value={off && isLink ? "" : toLocalInput(value.until)}
@@ -185,37 +189,26 @@ export function AvailabilityField({
             set({ ...value, until: next ? new Date(next) : null })
           }
         />
-      </div>
-      <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="mr-auto px-0 text-xs text-muted-foreground"
-          disabled={starts}
-          onClick={() => setStarts(true)}
+        <fieldset
+          aria-label="Move the end later"
+          className="col-start-2 grid grid-cols-3 gap-1.5"
         >
-          Start later
-        </Button>
-        {(
-          [
-            [1, "+1 day"],
-            [7, "+1 week"],
-          ] as const
-        ).map(([days, label]) => (
-          <Button
-            key={days}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="text-xs max-sm:h-9"
-            aria-label={`End ${days === 1 ? "a day" : "a week"} later`}
-            disabled={!value.until || (off && isLink)}
-            onClick={() => set(extend(value, days, new Date()))}
-          >
-            {label}
-          </Button>
-        ))}
+          {EXTENSIONS.map(([days, label]) => (
+            <Button
+              key={days}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-0 text-xs text-muted-foreground max-sm:h-9"
+              title={`End ${label} later`}
+              aria-label={`End ${label} later`}
+              disabled={!value.until || (off && isLink)}
+              onClick={() => set(extend(value, days, new Date()))}
+            >
+              +{label}
+            </Button>
+          ))}
+        </fieldset>
       </div>
     </div>
   )

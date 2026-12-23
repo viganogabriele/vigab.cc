@@ -174,6 +174,12 @@ function shortDate(date: string, lang: string, italian: boolean) {
   }
 }
 
+/** What the editor shows instead of the calendar of a real account. */
+const sampleContributions = Array.from({ length: 365 }, (_, i) => ({
+  date: new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10),
+  contributionCount: (i * 17) % 11,
+}))
+
 /** The newest entry of a feed, written as a link card. */
 function feedCard(
   block: Block,
@@ -329,18 +335,9 @@ function BioCard({
   if (block.block_type === "contributions")
     return (
       <div {...attributes}>
-        {preview && <small>Example</small>}
+        {preview && <small>{italian ? "Esempio" : "Example"}</small>}
         <Contributions
-          days={
-            preview
-              ? Array.from({ length: 365 }, (_, i) => ({
-                  date: new Date(Date.UTC(2025, 0, i + 1))
-                    .toISOString()
-                    .slice(0, 10),
-                  contributionCount: (i * 17) % 11,
-                }))
-              : live?.contributions
-          }
+          days={preview ? sampleContributions : live?.contributions}
           login={block.title ?? ""}
           italian={italian}
           sky={block.subtitle === "skyline"}
