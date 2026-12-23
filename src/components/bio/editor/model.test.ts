@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { bioDocumentPutSchema } from "@/lib/bio-contract"
 import {
   applyCover,
@@ -13,15 +13,20 @@ import {
   historyReducer,
   looksLikeLink,
   moveBlock,
+  movedWith,
   newBlock,
   normalizeDestination,
   pageBody,
+  place,
   reorder,
+  resize,
   serviceHref,
   services,
+  sizeOn,
   startHistory,
   withLook,
-  withPhone,
+  withPresence,
+  withScreen,
 } from "./model"
 
 const block = (key: string, patch: Partial<Block> = {}): Block => ({
@@ -224,9 +229,68 @@ it("forgets the look of a card once nothing in it is different", () => {
 
 it("forgets the look of phones once nothing differs", () => {
   const block = newBlock({})
-  const look = withPhone(block, { size: "2x0" })
+  const look = withScreen(block, "phone", { size: "2x0" })
   expect(look).toMatchObject({ object: "auto", phone: { size: "2x0" } })
-  expect(withPhone({ ...block, look }, { size: "auto" })).toBeNull()
+  expect(withScreen({ ...block, look }, "phone", { size: "auto" })).toBeNull()
   expect(withLook(block, { show: "phone" })).toMatchObject({ show: "phone" })
   expect(withLook(block, { show: "all" })).toBeNull()
+})
+
+it("puts a card on one kind of screen or takes it away", () => {
+  const card = newBlock({})
+  const off = { ...card, look: withPresence(card, "tablet", false) }
+  expect(off.look).toMatchObject({ show: "all", tablet: { show: "off" } })
+  expect(withPresence(off, "tablet", true)).toBeNull()
+  const phone = { ...card, look: withPresence(card, "desktop", false) }
+  expect(phone.look).toMatchObject({ show: "phone", tablet: null })
+  expect(withPresence(phone, "tablet", true)).toMatchObject({
+    show: "phone",
+    tablet: { show: "on" },
+  })
+})
+
+describe("moving and resizing on the page", () => {
+  const card = (key: string, patch: Partial<Block> = {}): Block => ({
+    ...newBlock(patch),
+    key,
+  })
+  const section = (key: string) => card(key, { block_type: "section" })
+  const keys = (blocks: Block[]) => blocks.map(({ key }) => key).join("")
+
+  it("puts a card beside the one that was chosen", () => {
+    const blocks = [card("a"), card("b"), card("c")]
+    expect(keys(place(blocks, ["a"], { side: "after", of: "b" }))).toBe("bac")
+    expect(keys(place(blocks, ["c"], { side: "before", of: "a" }))).toBe("cab")
+    expect(place(blocks, ["a"], { side: "before", of: "a" })).toBe(blocks)
+    expect(place(blocks, ["a"], { side: "before", of: "gone" })).toBe(blocks)
+  })
+
+  it("moves a heading with all that is under it, but not the icons", () => {
+    const blocks = [
+      card("a"),
+      section("S"),
+      card("b", { is_active: false }),
+      card("i", { block_type: "social" }),
+      card("c"),
+      section("T"),
+      card("d"),
+    ]
+    expect(movedWith(blocks, "a")).toEqual(["a"])
+    expect(movedWith(blocks, "S")).toEqual(["S", "b", "c"])
+    expect(movedWith(blocks, "T")).toEqual(["T", "d"])
+    const spot = { side: "before", of: "S" } as const
+    expect(keys(place(blocks, ["T", "d"], spot))).toBe("aTdSbic")
+  })
+
+  it("resizes only the screen that is shown, unless it is the large one", () => {
+    const a = card("a", { bento_size: "2x1" })
+    const phone = resize(a, "phone", "1x1")
+    expect(phone.bento_size).toBe("2x1")
+    expect(sizeOn(phone, "phone")).toBe("1x1")
+    expect(sizeOn(phone, "tablet")).toBe("2x1")
+    // The same size as large screens means following them again.
+    expect(resize(phone, "phone", "2x1").look).toBeNull()
+    expect(sizeOn(resize(phone, "desktop", "4x1"), "tablet")).toBe("4x1")
+    expect(sizeOn(resize(phone, "desktop", "4x1"), "phone")).toBe("1x1")
+  })
 })

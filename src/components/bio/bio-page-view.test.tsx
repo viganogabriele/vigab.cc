@@ -492,7 +492,7 @@ describe("a card that phones show differently", () => {
     const [desktop, phone] = cards(
       render({ phone: { size: "2x0", cards: "neon" } }, "4x1")
     )
-    expect(desktop).toContain('data-screen="desktop"')
+    expect(desktop).toContain('data-screen="desktop tablet"')
     expect(desktop).toContain('data-size="4x1"')
     expect(phone).toContain('data-screen="phone"')
     expect(phone).toContain('data-size="2x0"')
@@ -503,6 +503,27 @@ describe("a card that phones show differently", () => {
     const drawn = cards(render({ phone: { size: "2x1" } }))
     expect(drawn).toHaveLength(1)
     expect(drawn[0]).not.toContain("data-screen")
+  })
+
+  it("can be different on tablets, or only there", () => {
+    const [desktop, tablet] = cards(render({ tablet: { size: "2x2" } }, "4x1"))
+    expect(desktop).toContain('data-screen="desktop phone"')
+    expect(tablet).toContain('data-screen="tablet"')
+    expect(tablet).toContain('data-size="2x2"')
+
+    const screens = (look: Record<string, unknown>) =>
+      cards(render(look)).map(
+        (html) => html.match(/data-screen="([^"]+)"/)?.[1]
+      )
+    expect(screens({ tablet: { show: "off" } })).toEqual(["desktop phone"])
+    expect(screens({ show: "phone", tablet: { show: "on" } })).toEqual([
+      "tablet phone",
+    ])
+    expect(screens({ show: "desktop" })).toEqual(["desktop tablet"])
+    expect(screens({ phone_image: "/bio-assets/u-a.jpg" })).toEqual([
+      "desktop tablet",
+      "phone",
+    ])
   })
 
   it("can be kept to one kind of screen", () => {
@@ -649,6 +670,14 @@ describe("widgets", () => {
       expect(html).toContain("<title>2025-12-22 · 1</title>")
     }
   )
+})
+
+it("marks the cards as the part the editor can move things in", () => {
+  const html = renderToStaticMarkup(<BioPageView page={page} blocks={blocks} />)
+  const [, cards = ""] = html.split(
+    `class="${styles.sections}" data-part="cards"`
+  )
+  expect(cards).toContain('data-block-id="3"')
 })
 
 it("offers only the chosen ways to share, in their order", () => {

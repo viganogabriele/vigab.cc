@@ -1,12 +1,23 @@
-import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, X } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  ImagePlus,
+  Loader2,
+  Plus,
+  X,
+} from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useDomain } from "@/components/domain-provider"
 import { IconButton } from "@/components/icon-button"
 import { Button } from "@/components/ui/button"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import type { BioPagePutInput } from "@/lib/bio-contract"
+import { bioPath } from "@/lib/bio-seo"
+import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
 import {
   BIO_BENTO_SIZES,
@@ -316,15 +327,17 @@ const sizeNames = {
 export function AudienceFields({
   block,
   page,
+  slug,
   set,
-}: Props & { page: BioPagePutInput }) {
+}: Props & { page: BioPagePutInput; slug: string | null }) {
+  const domain = useDomain()
   const { extra } = block
   const [typed, setTyped] = useState<string | null>(null)
   const isCard = block.block_type !== "social"
   return (
     <div>
       <More
-        title="Only for some visitors"
+        title="Only with a special link"
         summary={
           extra?.contexts?.length
             ? `?via=${extra.contexts[0]}`
@@ -334,8 +347,12 @@ export function AudienceFields({
         }
       >
         <Field
-          label="Versions of the page"
-          hint="Names like cv or stand. The block is seen only by who opens the page with ?via=cv in its address."
+          label="Name of the link"
+          hint={
+            extra?.contexts?.length
+              ? "The page hides this, unless it is opened with one of these links. Everything without a name is always there."
+              : "Hides this from everyone, except who opens the page with a link you choose. Write cv, for example, and put the link you get in your CV."
+          }
         >
           {(id) => (
             <Input
@@ -366,6 +383,22 @@ export function AudienceFields({
             />
           )}
         </Field>
+        {extra?.contexts?.map((name) => {
+          const address = `${domain}${slug ? bioPath(slug) : "/"}?via=${name}`
+          return (
+            <Button
+              key={name}
+              type="button"
+              variant="outline"
+              className="w-full justify-between gap-2 font-normal"
+              aria-label={`Copy ${address}`}
+              onClick={() => copyToClipboard(`https://${address}`)}
+            >
+              <span className="truncate">{address}</span>
+              <Copy />
+            </Button>
+          )
+        })}
         {page.translation && (
           <Choice
             label="Language"

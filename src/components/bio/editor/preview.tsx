@@ -1,8 +1,16 @@
-import { Monitor, Moon, Smartphone, Sun } from "lucide-react"
+import {
+  Monitor,
+  Moon,
+  MoveDiagonal2,
+  Smartphone,
+  Sun,
+  Tablet,
+} from "lucide-react"
 import {
   type CSSProperties,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -19,12 +27,25 @@ import { parseEmbed } from "@/lib/bio-embeds"
 import { localizeBio } from "@/lib/bio-language"
 import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
 import { cn } from "@/lib/utils"
-import type { BioItem } from "@/lib/validations"
+import {
+  BIO_BENTO_SIZES,
+  BIO_QR_SIZES,
+  type BioItem,
+  type BioStyle,
+} from "@/lib/validations"
 import { BioPageView } from "../bio-page-view"
-import type { BioScreen } from "../bio-presentation"
+import { type BioScreen, ownScheme } from "../bio-presentation"
 import { blockNames } from "./block-panel"
+import { sizeNames } from "./card-look"
 import { type BioLinks, linkWindow } from "./links"
-import { type Block, type Doc, emptyItem, normalizeDestination } from "./model"
+import {
+  type Block,
+  type Doc,
+  emptyItem,
+  normalizeDestination,
+  sizeOn,
+} from "./model"
+import { useArrange, visibleNode } from "./use-arrange"
 
 const devices = [
   {
@@ -33,6 +54,13 @@ const devices = [
     height: 800,
     label: "Phone",
     Icon: Smartphone,
+  },
+  {
+    value: "tablet",
+    width: 820,
+    height: 1180,
+    label: "Tablet",
+    Icon: Tablet,
   },
   {
     value: "desktop",
@@ -107,6 +135,32 @@ export function previewBlock(b: Block, position: number) {
   }
 }
 
+/** The sizes a card can be pulled to; the first one is what it has now. */
+function sizesOn(
+  b: Block,
+  screen: BioScreen,
+  layout: Doc["page"]["layout_mode"]
+): Block["bento_size"][] {
+  if (b.block_type === "section" || b.block_type === "social") return []
+  const now = sizeOn(b, screen)
+  const thin = now.endsWith("x0")
+  const isQr = b.block_type === "qr"
+  // A list has one width, so only the height can change.
+  if (layout === "list") return isQr ? [now] : [now, thin ? "2x1" : "2x0"]
+  const all: readonly Block["bento_size"][] = isQr
+    ? BIO_QR_SIZES
+    : BIO_BENTO_SIZES
+  return [
+    now,
+    ...all.filter(
+      (size) =>
+        size !== now &&
+        // The two thin ones are the same on a phone.
+        !(screen === "phone" && size.endsWith("x0") && (thin || size === "4x0"))
+    ),
+  ]
+}
+
 export function Preview({
   doc,
   links,
@@ -114,6 +168,8 @@ export function Preview({
   select,
   device: shownOn,
   setDevice,
+  arrange,
+  setScheme,
   children,
 }: {
   /** Shown at the end of the toolbar. */
@@ -126,20 +182,54 @@ export function Preview({
   select: (key: string | null) => void
   device: BioScreen
   setDevice: (device: BioScreen) => void
+  /** Changes the order or the size of the blocks; missing when read-only. */
+  arrange?: (update: (blocks: Block[]) => Block[]) => void
+  setScheme?: (scheme: BioStyle["scheme"]) => void
 }) {
   const domain = useDomain()
   const device = devices.find((d) => d.value === shownOn) ?? devices[0]
-  const isPhone = device.value === "phone"
+  const isDesktop = device.value === "desktop"
   const [canvas, setCanvas] = useState({ width: 390, height: 700 })
   const canvasRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const [translated, setTranslated] = useState(false)
-  const [dark, setDark] = useState(true)
+  const { style } = doc.page
+  const both = style.scheme === "auto"
+  // The side that visitors get when the page does not follow their device.
+  const own =
+    style.scheme === "light" || style.scheme === "dark"
+      ? style.scheme
+      : ownScheme(doc.page.theme_preset, style.base_color)
+  // Another choice in the design starts from that side again.
+  const design = `${style.scheme} ${doc.page.theme_preset} ${own}`
+  const [chosen, setChosen] = useState<{
+    side: "light" | "dark"
+    design: string
+  }>({ side: own, design })
+  const side = chosen.design === design ? chosen.side : own
   const [via, setVia] = useState(EVERYONE)
   const contexts = [
     ...new Set(doc.blocks.flatMap(({ extra }) => extra?.contexts ?? [])),
   ]
+  // A card made for one version is not on the others: show it while it is open.
+  const versions = doc.blocks
+    .find((block) => block.key === selected)
+    ?.extra?.contexts?.join()
+  useEffect(() => {
+    const names = versions?.split(",")
+    if (names) setVia((now) => (names.includes(now) ? now : names[0]))
+  }, [versions])
   const [hovered, setHovered] = useState<string | null>(null)
+  /** Fingers do not hover: the card that was held keeps its corner. */
+  const [touched, setTouched] = useState<string | null>(null)
+  const cornerRef = useRef<HTMLDivElement>(null)
+  // The same block is the same card, wherever it goes.
+  const [ids] = useState(() => new Map<string, number>())
+  const idOf = (key: string) => {
+    const id = ids.get(key) ?? ids.size + 1
+    ids.set(key, id)
+    return String(id)
+  }
 
   useEffect(() => {
     if (!canvasRef.current) return
@@ -152,17 +242,13 @@ export function Preview({
     return () => observer.disconnect()
   }, [])
 
-  const index = doc.blocks.findIndex((block) => block.key === selected)
-  const selectedId = index < 0 ? selected : String(index + 1)
+  const selectedId = doc.blocks.some((block) => block.key === selected)
+    ? idOf(selected ?? "")
+    : selected
   // biome-ignore lint/correctness/useExhaustiveDependencies: another screen can put the selected card somewhere else
   useEffect(() => {
     const frame = frameRef.current
-    // A card can be drawn twice, one of which this screen does not show.
-    const target =
-      selectedId &&
-      [
-        ...(frame?.querySelectorAll(`[data-block-id="${selectedId}"]`) ?? []),
-      ].find((node) => node.getBoundingClientRect().height)
+    const target = selectedId && visibleNode(frame, selectedId)
     if (!frame || !target) return
     const outer = frame.getBoundingClientRect()
     const inner = target.getBoundingClientRect()
@@ -185,25 +271,44 @@ export function Preview({
       })
       ?.getAttribute("data-block-id") ?? null
 
-  // A phone always shows whole; a desktop page fills the width.
-  const scale = isPhone
-    ? Math.min(
+  // A phone always shows whole; a desktop page fills the width. A whole tablet
+  // would be too small to read, so it can be a bit shorter than a real one.
+  const scale = isDesktop
+    ? Math.min(1, canvas.width / device.width)
+    : Math.min(
         1,
         (canvas.width - FRAME) / device.width,
-        Math.max(0.5, (canvas.height - FRAME) / device.height)
+        Math.max(
+          device.value === "phone" ? 0.5 : 0.62,
+          (canvas.height - FRAME) / device.height
+        )
       )
-    : Math.min(1, canvas.width / device.width)
-  const height = isPhone
-    ? device.height * scale
-    : Math.min(canvas.height - BAR - 2, device.height * scale)
+  const height =
+    device.value === "phone"
+      ? device.height * scale
+      : Math.min(
+          canvas.height - (isDesktop ? BAR + 2 : FRAME),
+          device.height * scale
+        )
+  const arranging = useArrange({
+    frameRef,
+    blocks: doc.blocks,
+    scale,
+    screen: device.value,
+    idOf,
+    sizesOf: (block) => sizesOn(block, device.value, doc.page.layout_mode),
+    change: arrange,
+  })
+  const { moving, resizing, outline: pulled } = arranging
   const { translation, lang } = doc.page
   const shown = localizeBio(
-    { page: doc.page, blocks: doc.blocks },
+    { page: doc.page, blocks: arranging.blocks },
     translation && translated ? translation.lang : lang
   )
   const visible = selectVisibleBlocks(
     shown.blocks.map((block, position) => ({
       ...previewBlock(block, position),
+      id: Number(idOf(block.key)),
       link_window: linkWindow(block, links),
     })),
     new Date()
@@ -214,29 +319,71 @@ export function Preview({
   })
   const outline = (id: string, color: string) =>
     `[data-bio-preview] [data-block-id="${id}"]{outline:3px solid ${color};outline-offset:3px}`
+  const blockOf = (id: string | null) =>
+    doc.blocks.find((block) => idOf(block.key) === id)
+
+  // The corner to pull is on the card under the pointer, or on the open one.
+  const cornerOf = [
+    resizing && blockOf(idOf(resizing.key)),
+    blockOf(hovered),
+    blockOf(touched),
+    blockOf(selectedId),
+  ].find(
+    (block) =>
+      !!block &&
+      !!arrange &&
+      sizesOn(block, device.value, doc.page.layout_mode).length > 1
+  )
+  const cornerId = !moving && cornerOf ? idOf(cornerOf.key) : null
+  // Cards can still be on their way to a new place, so this follows them.
+  useLayoutEffect(() => {
+    const started = performance.now()
+    let request = 0
+    const put = () => {
+      const frame = frameRef.current
+      const corner = cornerRef.current
+      const node = cornerId && visibleNode(frame, cornerId)
+      if (corner) corner.hidden = !node
+      if (!frame || !corner || !node) return
+      const outer = frame.getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      corner.style.left = `${box.left - outer.left}px`
+      corner.style.top = `${box.top - outer.top + frame.scrollTop}px`
+      corner.style.width = `${pulled?.width ?? box.width}px`
+      corner.style.height = `${pulled?.height ?? box.height}px`
+      if (performance.now() - started < 400)
+        request = requestAnimationFrame(put)
+    }
+    put()
+    return () => cancelAnimationFrame(request)
+  })
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           label="Preview size"
+          // The switches that only some pages have need the room.
+          iconOnly={!!doc.page.translation || contexts.length > 0}
           value={device.value}
           options={devices.map(({ value, label, Icon }) => ({
             value,
             label,
-            icon: <Icon />,
+            // Upright it would look like the phone.
+            icon: <Icon className={value === "tablet" ? "rotate-90" : ""} />,
           }))}
           onChange={setDevice}
         />
-        {doc.page.style.scheme === "auto" && (
+        {(both || setScheme) && (
           <Segmented
+            iconOnly
             label="Preview light or dark"
-            value={dark ? "dark" : "light"}
+            value={side}
             options={[
               { value: "light", label: "Light", icon: <Sun /> },
               { value: "dark", label: "Dark", icon: <Moon /> },
             ]}
-            onChange={(value) => setDark(value === "dark")}
+            onChange={(value) => setChosen({ side: value, design })}
           />
         )}
         {translation && (
@@ -277,12 +424,14 @@ export function Preview({
         <div
           className={cn(
             "overflow-hidden",
-            isPhone
-              ? "rounded-[3rem] border-[11px] border-neutral-900 bg-neutral-900 shadow-2xl ring-1 ring-white/20"
-              : "rounded-xl border bg-muted"
+            isDesktop
+              ? "rounded-xl border bg-muted"
+              : "border-[11px] border-neutral-900 bg-neutral-900 shadow-2xl ring-1 ring-white/20",
+            device.value === "phone" && "rounded-[3rem]",
+            device.value === "tablet" && "rounded-[2rem]"
           )}
         >
-          {!isPhone && (
+          {isDesktop && (
             <div
               aria-hidden="true"
               className="flex h-9 items-center gap-1.5 px-3 text-xs text-muted-foreground"
@@ -301,22 +450,45 @@ export function Preview({
             ref={frameRef}
             data-bio-preview
             className={cn(
-              "cursor-pointer overflow-x-hidden overflow-y-auto",
-              isPhone && "rounded-[2.3rem] [scrollbar-width:none]"
+              "relative cursor-pointer overflow-x-hidden overflow-y-auto select-none [-webkit-touch-callout:none]",
+              moving && "cursor-grabbing",
+              !isDesktop && "[scrollbar-width:none]",
+              device.value === "phone" && "rounded-[2.3rem]",
+              device.value === "tablet" && "rounded-[1.3rem]"
             )}
             style={{ width: device.width * scale, height }}
-            onPointerMove={(e) => setHovered(blockAt(e.clientX, e.clientY))}
+            onPointerDown={(e) => {
+              setTouched(null)
+              arranging.frame.onPointerDown(e, blockAt(e.clientX, e.clientY))
+            }}
+            onPointerMove={(e) => {
+              arranging.frame.onPointerMove(e)
+              if (!moving && e.pointerType === "mouse")
+                setHovered(blockAt(e.clientX, e.clientY))
+            }}
+            onPointerUp={(e) => {
+              if (moving && e.pointerType !== "mouse") setTouched(idOf(moving))
+              arranging.frame.onPointerUp()
+            }}
+            onPointerCancel={arranging.frame.onPointerCancel}
             onPointerLeave={() => setHovered(null)}
+            // Holding a card with a finger would open the menu of the browser.
+            onContextMenu={(e) => moving && e.preventDefault()}
             onClick={(e) => {
+              if (arranging.wasDragged()) return
               const id = blockAt(e.clientX, e.clientY)
-              const block = doc.blocks[Number(id) - 1]
+              const block = blockOf(id)
               if (block) select(block.key)
               else if (id) select(null)
             }}
           >
             <style>
-              {hovered && outline(hovered, "#7aa2ff80")}
-              {selectedId && outline(selectedId, "#7aa2ff")}
+              {hovered && !moving && outline(hovered, "#7aa2ff80")}
+              {selectedId && !moving && outline(selectedId, "#7aa2ff")}
+              {moving &&
+                `${outline(idOf(moving), "#7aa2ff")}
+                [data-bio-preview] [data-block-id="${idOf(moving)}"]{z-index:3;filter:drop-shadow(0 18px 24px rgb(0 0 0/.35))}
+                [data-bio-preview] :is([data-section],li):has([data-block-id="${idOf(moving)}"]){position:relative;z-index:3}`}
             </style>
             <div
               inert
@@ -331,17 +503,85 @@ export function Preview({
               }
             >
               <BioPageView
-                page={shown.page}
+                page={
+                  both
+                    ? shown.page
+                    : { ...shown.page, style: { ...style, scheme: side } }
+                }
                 domain={domain}
                 blocks={blocks}
-                side={dark ? "dark" : "light"}
+                side={side}
               />
+            </div>
+            <div
+              ref={cornerRef}
+              hidden
+              className={cn(
+                "pointer-events-none absolute z-10 rounded-lg",
+                resizing && "border-2 border-dashed border-[#7aa2ff]"
+              )}
+            >
+              {resizing && (
+                <span className="absolute top-1.5 left-1.5 rounded-md bg-neutral-950/85 px-2 py-0.5 text-xs font-medium text-white">
+                  {doc.page.layout_mode === "bento"
+                    ? sizeNames[resizing.size]
+                    : resizing.size.endsWith("x0")
+                      ? "Thin"
+                      : "Regular"}
+                </span>
+              )}
+              {/* A shortcut for the sizes in the panel of the card. */}
+              <div
+                aria-hidden="true"
+                title="Pull to resize"
+                className="pointer-events-auto absolute right-0.5 bottom-0.5 grid size-6 cursor-nwse-resize touch-none place-items-center rounded-full border border-white/70 bg-[#3b66e0] text-white shadow-md before:absolute before:-inset-1.5 pointer-coarse:size-8 pointer-coarse:before:-inset-2"
+                onPointerDown={(e) =>
+                  cornerOf && arranging.corner.onPointerDown(e, cornerOf)
+                }
+                onPointerMove={arranging.corner.onPointerMove}
+                onPointerUp={arranging.corner.onPointerUp}
+                onPointerCancel={arranging.corner.onPointerCancel}
+              >
+                <MoveDiagonal2 className="size-3.5" />
+              </div>
             </div>
           </div>
         </div>
       </div>
-      <p className="text-center text-xs text-muted-foreground">
-        Click anything on the page to edit it
+      <p className="min-h-5 text-center text-xs text-muted-foreground">
+        {side !== own && !both ? (
+          <>
+            Only you see this: for visitors the page is always {own}.{" "}
+            {setScheme && (
+              <button
+                type="button"
+                className="rounded-sm font-medium text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                onClick={() => {
+                  setScheme("auto")
+                  setChosen({
+                    side,
+                    design: `auto ${doc.page.theme_preset} ${ownScheme(doc.page.theme_preset, style.base_color)}`,
+                  })
+                }}
+              >
+                Follow their device
+              </button>
+            )}
+          </>
+        ) : !arrange ? (
+          "Click anything on the page to look at it"
+        ) : (
+          <>
+            <span className="pointer-coarse:hidden">
+              Drag to move, pull a corner to resize
+              {!isDesktop && ` on ${device.label.toLowerCase()}s only`}, click
+              to edit
+            </span>
+            <span className="hidden pointer-coarse:inline">
+              Hold a card to move it, then pull its corner to resize it
+            </span>
+          </>
+        )}
       </p>
     </div>
   )

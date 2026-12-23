@@ -70,7 +70,7 @@ import {
   startHistory,
   withIds,
   withLook,
-  withPhone,
+  withScreen,
 } from "./model"
 import { useSettings, WaitingDraft } from "./page-dialogs"
 import { type PageStep, Pages } from "./pages"
@@ -676,6 +676,7 @@ function Editor({
                   <BlockPanel
                     key={block.key}
                     block={block}
+                    slug={slug}
                     onCover={(url) =>
                       change((doc) => applyCover(doc, block, url))
                     }
@@ -737,12 +738,11 @@ function Editor({
                     ...doc,
                     blocks: doc.blocks.map((b) => {
                       const plain = { cards: "auto", corners: "auto" } as const
-                      const look = withLook(b, plain)
-                      const own = { ...b, look }
-                      return {
-                        ...own,
-                        look: look?.phone ? withPhone(own, plain) : look,
-                      }
+                      let look = withLook(b, plain)
+                      for (const screen of ["phone", "tablet"] as const)
+                        if (look?.[screen])
+                          look = withScreen({ ...b, look }, screen, plain)
+                      return { ...b, look }
                     }),
                   }))
                 }
@@ -762,6 +762,17 @@ function Editor({
             links={links}
             selected={tab === "content" ? selected : null}
             select={(key) => open(key)}
+            arrange={
+              writeBio
+                ? (update) =>
+                    change((doc) => ({ ...doc, blocks: update(doc.blocks) }))
+                : undefined
+            }
+            setScheme={
+              writeBio
+                ? (scheme) => updatePage({ style: { ...page.style, scheme } })
+                : undefined
+            }
             device={device}
             setDevice={setDevice}
           >

@@ -12,6 +12,7 @@ import { isAllowedImageUrl } from "@/lib/validations"
 import { entries } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
 import {
+  BIO_SCREENS,
   type BioScreen,
   BRAND_COLORS,
   bentoRows,
@@ -19,6 +20,7 @@ import {
   getAccentTextColor,
   getBioHref,
   resolveBioLook,
+  showsOn,
   splitBioSections,
 } from "./bio-presentation"
 import { EmbedArt, RepositoryArt } from "./card-art"
@@ -318,7 +320,7 @@ function BioCard({
   index,
   layout,
   pageCards,
-  screen,
+  screens,
   qr,
 }: {
   live?: BioLiveData[number]
@@ -331,7 +333,7 @@ function BioCard({
   /** The card style of the page. */
   pageCards: string
   /** Set when other screens show this card differently, or not at all. */
-  screen?: BioScreen
+  screens?: readonly BioScreen[]
   /** What the codes of this page have in common. */
   qr: PageQr
 }) {
@@ -423,7 +425,7 @@ function BioCard({
     "data-own": cards ? true : undefined,
     "data-corners": corners,
     "data-object": object ?? undefined,
-    "data-screen": screen,
+    "data-screen": screens?.join(" "),
     "data-effect":
       block.look && block.look.effect !== "auto"
         ? block.look.effect
@@ -769,10 +771,12 @@ function isCard(block: Block) {
 }
 
 /** The only screens with something to show under a heading, if not all. */
-function onlyScreen(cards: readonly Block[]) {
-  const show = cards[0]?.look?.show
-  return show && show !== "all" && cards.every((b) => b.look?.show === show)
-    ? show
+function onlyScreens(cards: readonly Block[]) {
+  const screens = BIO_SCREENS.filter((screen) =>
+    cards.some((b) => showsOn(b.look, screen))
+  )
+  return cards.length && screens.length < BIO_SCREENS.length
+    ? screens.join(" ")
     : undefined
 }
 
@@ -896,10 +900,10 @@ export function BioPageView({
       data-still={still}
     >
       {(pageCards === "clear" ||
-        cards.some(
-          (block) =>
-            block.look?.cards === "clear" ||
-            block.look?.phone?.cards === "clear"
+        cards.some(({ look }) =>
+          [look, look?.phone, look?.tablet].some(
+            (part) => part?.cards === "clear"
+          )
         )) && (
         <svg
           aria-hidden="true"
@@ -1034,7 +1038,7 @@ export function BioPageView({
           )}
         </header>
         {sections.length > 0 && (
-          <div className={styles.sections}>
+          <div className={styles.sections} data-part="cards">
             {page.style.search && (
               <Optional>
                 <PageSearch
@@ -1056,15 +1060,15 @@ export function BioPageView({
               const grid = cards.length > 0 && (
                 <div className={styles.cards}>
                   {cards.flatMap((card) =>
-                    cardVariants(card).map(({ screen, block }) => (
+                    cardVariants(card).map(({ screens, block }) => (
                       <BioCard
                         preview={!live}
                         italian={italian}
-                        key={`${block.id}-${screen ?? "all"}`}
+                        key={`${block.id}-${screens ?? "all"}`}
                         lang={page.lang}
                         live={live?.[block.id]}
                         block={block}
-                        screen={screen}
+                        screens={screens}
                         index={order.get(block.id) ?? 0}
                         layout={page.layout_mode}
                         pageCards={pageCards}
@@ -1079,7 +1083,7 @@ export function BioPageView({
                   key={heading.id}
                   className={styles.group}
                   data-section={words}
-                  data-screen={onlyScreen(cards)}
+                  data-screen={onlyScreens(cards)}
                   // The editor shows what is inside.
                   open={!live}
                 >
@@ -1096,7 +1100,7 @@ export function BioPageView({
                   key={heading?.id ?? "intro"}
                   className={styles.section}
                   data-section={words ?? ""}
-                  data-screen={onlyScreen(cards)}
+                  data-screen={onlyScreens(cards)}
                 >
                   {header && (
                     <div

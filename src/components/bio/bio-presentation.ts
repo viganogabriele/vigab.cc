@@ -1002,54 +1002,83 @@ export function getBioHref(
     : null
 }
 
-export type BioScreen = "desktop" | "phone"
+/** Widest first: phones are under 640px, tablets under 1024px. */
+export const BIO_SCREENS = ["desktop", "tablet", "phone"] as const
+export type BioScreen = (typeof BIO_SCREENS)[number]
 
 /** One way a card is drawn, and the screens that get it: all when unset. */
-export type CardVariant<T> = { screen?: BioScreen; block: T }
+export type CardVariant<T> = { screens?: readonly BioScreen[]; block: T }
 
-/**
- * A card as each kind of screen shows it. It is drawn once unless phones show
- * it differently; then both are drawn and the stylesheet keeps one of them.
- */
-export function cardVariants<T extends Pick<BioBlock, "bento_size" | "look">>(
-  block: T
-): CardVariant<T>[] {
+/** Whether a card is on this kind of screen. */
+export function showsOn(look: BioBlock["look"], screen: BioScreen): boolean {
+  if (!look) return true
+  const { show, tablet } = look
+  if (screen === "phone") return show !== "desktop"
+  if (screen === "desktop" || !tablet || tablet.show === "auto")
+    return show !== "phone"
+  return tablet.show === "on"
+}
+
+/** The card as one kind of screen shows it; the same object if nothing differs. */
+function onScreen<T extends Pick<BioBlock, "bento_size" | "look">>(
+  block: T,
+  screen: BioScreen
+): T {
   const { look } = block
-  if (!look) return [{ block }]
-  const { phone, show } = look
-  const size =
-    phone && phone.size !== "auto" ? phone.size : (block.bento_size as string)
-  const cards = phone && phone.cards !== "auto" ? phone.cards : look.cards
-  const corners =
-    phone && phone.corners !== "auto" ? phone.corners : look.corners
+  const own = screen === "desktop" ? null : look?.[screen]
+  const image = screen === "phone" ? look?.phone_image : undefined
+  if (!look || (!own && !image)) return block
+  const size = own && own.size !== "auto" ? own.size : block.bento_size
+  const cards = own && own.cards !== "auto" ? own.cards : look.cards
+  const corners = own && own.corners !== "auto" ? own.corners : look.corners
   const object =
-    !phone || phone.object === "auto"
+    !own || own.object === "auto"
       ? look.object
-      : phone.object === "none"
+      : own.object === "none"
         ? "auto"
-        : phone.object
-  const same =
-    !look.phone_image &&
+        : own.object
+  if (
+    !image &&
     size === block.bento_size &&
     cards === look.cards &&
     corners === look.corners &&
     object === look.object
-  const small = same
-    ? block
-    : {
-        ...block,
-        ...(look.phone_image ? { image_url: look.phone_image } : {}),
-        bento_size: size as T["bento_size"],
-        look: { ...look, cards, corners, object },
-      }
-  if (show === "desktop") return [{ screen: "desktop", block }]
-  if (show === "phone") return [{ screen: "phone", block: small }]
-  return same
-    ? [{ block }]
-    : [
-        { screen: "desktop", block },
-        { screen: "phone", block: small },
-      ]
+  )
+    return block
+  return {
+    ...block,
+    ...(image ? { image_url: image } : {}),
+    bento_size: size,
+    look: { ...look, cards, corners, object },
+  }
+}
+
+const drawn = ({ bento_size, look }: Pick<BioBlock, "bento_size" | "look">) =>
+  [bento_size, look?.cards, look?.corners, look?.object].join()
+
+/**
+ * A card as each kind of screen shows it. It is drawn once for all the screens
+ * where it is the same, and the stylesheet hides it on the others.
+ */
+export function cardVariants<T extends Pick<BioBlock, "bento_size" | "look">>(
+  block: T
+): CardVariant<T>[] {
+  const variants: { screens: BioScreen[]; block: T }[] = []
+  for (const screen of BIO_SCREENS) {
+    if (!showsOn(block.look, screen)) continue
+    const shown = onScreen(block, screen)
+    const same = variants.find(
+      (variant) =>
+        drawn(variant.block) === drawn(shown) &&
+        // Only phones can have another picture.
+        !(screen === "phone" && block.look?.phone_image)
+    )
+    if (same) same.screens.push(screen)
+    else variants.push({ screens: [screen], block: shown })
+  }
+  return variants[0]?.screens.length === BIO_SCREENS.length
+    ? [{ block: variants[0].block }]
+    : variants
 }
 
 /** Split cards at each heading, preserving the input order. */
@@ -1083,9 +1112,9 @@ export function bentoRows(
   let cursor = 0
   let rows = 0
   for (const card of cards) {
-    const { screen, block } = cardVariants(card)[0]
-    if (screen === "phone") continue
-    const [width, height] = block.bento_size.split("x").map(Number)
+    // Large screens change nothing of a card: they can only leave it out.
+    if (!showsOn(card.look, "desktop")) continue
+    const [width, height] = card.bento_size.split("x").map(Number)
     const lines = Math.max(1, height)
     const cells = (start: number) =>
       Array.from({ length: width * lines }, (_, i) => {

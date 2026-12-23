@@ -629,6 +629,13 @@ export const bioPhoneLookSchema = z
   .strict()
 export type BioPhoneLook = z.infer<typeof bioPhoneLookSchema>
 
+/** The same for tablets, which can also show or leave out a card by themselves. */
+export const bioTabletLookSchema = bioPhoneLookSchema.extend({
+  /** "auto" follows large screens. */
+  show: z.enum(["auto", "on", "off"]).default("auto"),
+})
+export type BioTabletLook = z.infer<typeof bioTabletLookSchema>
+
 /** What one card does differently. "auto" does what the page does. */
 export const bioBlockLookSchema = z
   .object({
@@ -644,12 +651,17 @@ export const bioBlockLookSchema = z
     /** The screens that show the card. Phones are narrower than 640px. */
     show: z.enum(["all", "desktop", "phone"]).default("all"),
     phone: bioPhoneLookSchema.nullable().default(null),
+    /** From 640px to 1023px. Until then those screens were "desktop". */
+    tablet: bioTabletLookSchema.nullable().default(null),
   })
   .strict()
 export type BioBlockLook = z.infer<typeof bioBlockLookSchema>
 /** Like `storedBioPageSchema`: leaves out what a newer release added. */
 export const storedBioBlockLookSchema = bioBlockLookSchema
-  .extend({ phone: bioPhoneLookSchema.strip().nullable().default(null) })
+  .extend({
+    phone: bioPhoneLookSchema.strip().nullable().default(null),
+    tablet: bioTabletLookSchema.strip().nullable().default(null),
+  })
   .strip()
 
 /** Ways to send a page that its QR code sheet can offer. */
@@ -1109,8 +1121,10 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         bento_size: z.enum(BIO_QR_SIZES).default("2x1"),
         look: base.shape.look.refine(
           (look) =>
-            !look?.phone || ["auto", ...BIO_QR_SIZES].includes(look.phone.size),
-          `A QR code can be ${BIO_QR_SIZES.join(", ")}, also on phones`
+            [look?.phone, look?.tablet].every(
+              (part) => !part || ["auto", ...BIO_QR_SIZES].includes(part.size)
+            ),
+          `A QR code can be ${BIO_QR_SIZES.join(", ")}, also on phones and tablets`
         ),
         direct_url: base.shape.direct_url.refine(
           (url) => !url || fitsBioQr(url),

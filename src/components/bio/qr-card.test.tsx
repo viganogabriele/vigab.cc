@@ -196,7 +196,7 @@ describe("QR code card", () => {
     })
     const desktop = draw(look({ show: "desktop" }))
     expect(codes(desktop)).toHaveLength(1)
-    expect(desktop).toContain('data-screen="desktop"')
+    expect(desktop).toContain('data-screen="desktop tablet"')
 
     // The copy for the other screen is hidden, and its gradient with it.
     const both = codes(draw(look({ phone: { size: "2x2" } })))
