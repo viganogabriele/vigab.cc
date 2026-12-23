@@ -53,6 +53,7 @@ export function isPublicAddress(address: string): boolean {
 
 export interface SafeFetchOptions {
   method?: "GET" | "HEAD" | "POST"
+  /** Sent with `POST`. */
   body?: string
   headers?: Record<string, string>
   /** For the whole request, redirects and body included. */
@@ -116,8 +117,8 @@ function requestOnce(
   url: URL,
   {
     method = "GET",
-    body,
     headers,
+    body,
     maxBytes = 0,
     blockedHosts,
     allow,

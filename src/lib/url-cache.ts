@@ -52,7 +52,7 @@ export async function resolveClickTargetCached(
         if (!read) throw missingRedirect
         return read
       },
-      ["url-target-v5", code],
+      ["url-target-v6", code],
       {
         tags: [URL_CACHE_TAG_ALL, urlCodeCacheTag(code)],
         revalidate: URL_CACHE_REVALIDATE_SECONDS,

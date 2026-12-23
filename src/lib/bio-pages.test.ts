@@ -8,7 +8,7 @@ import {
   personJsonLd,
 } from "./bio-seo"
 import { BioService } from "./bio-service"
-import { feedLinkOf, fetchLatestItem, newestFeedItem } from "./feed"
+import { feedItems, feedLinkOf, fetchFeed } from "./feed"
 import type { safeFetch } from "./safe-fetch"
 import type { BioBlockInput } from "./schemas"
 import { resetDatabase } from "./test-postgres"
@@ -226,22 +226,22 @@ describe("feeds", () => {
 <updated>2026-06-02T10:00:00Z</updated></entry></feed>`
 
   it("finds the newest safe entry", () => {
-    expect(newestFeedItem(rss, "https://a.it/feed")).toEqual({
+    expect(feedItems(rss, "https://a.it/feed")[0]).toEqual({
       title: "New & bold",
       url: "https://a.it/new?a=1&b=2",
       published: "2026-06-02T10:00:00.000Z",
     })
-    expect(newestFeedItem(atom, "https://a.it")).toMatchObject({
+    expect(feedItems(atom, "https://a.it")[0]).toMatchObject({
       title: "v2 & more",
       url: "https://a.it/v2",
     })
-    expect(newestFeedItem("<rss></rss>", "https://a.it")).toBeNull()
+    expect(feedItems("<rss></rss>", "https://a.it")).toEqual([])
   })
 
   it("reads the usual ways to write RSS and Atom", () => {
     const dated = `<rdf:RDF><item rdf:about="x"><title><![CDATA[Fish &amp; <em class="a">chips</em>]]></title>
 <link>posts/1?a=1&amp;b=2</link><dc:date>2026-06-02T12:00:00+02:00</dc:date></item></rdf:RDF>`
-    expect(newestFeedItem(dated, "https://a.it/blog/feed")).toEqual({
+    expect(feedItems(dated, "https://a.it/blog/feed")[0]).toEqual({
       title: "Fish & chips",
       url: "https://a.it/blog/posts/1?a=1&b=2",
       published: "2026-06-02T10:00:00.000Z",
@@ -255,14 +255,14 @@ describe("feeds", () => {
   href='https://a.it/big?a=1&amp;b=2'
 />
 <published>2026-06-02T10:00:00Z</published></entry></feed>`
-    expect(newestFeedItem(quoted, "https://a.it")).toEqual({
+    expect(feedItems(quoted, "https://a.it")[0]).toEqual({
       title: "Big news",
       url: "https://a.it/big?a=1&b=2",
       published: "2026-06-02T10:00:00.000Z",
     })
   })
 
-  const item = (xml: string) => newestFeedItem(xml, "https://a.it")
+  const item = (xml: string) => feedItems(xml, "https://a.it")[0]
   it.each<[string, (size: number) => unknown]>([
     [
       "text full of <",
@@ -305,15 +305,13 @@ describe("feeds", () => {
       headers: {},
       body: Buffer.from(answers[url] ?? ""),
     })
-    expect(await fetchLatestItem("https://a.it/", fetch)).toMatchObject({
+    expect((await fetchFeed("https://a.it/", 1, fetch))[0]).toMatchObject({
       url: "https://a.it/new?a=1&b=2",
     })
-    await expect(fetchLatestItem("https://a.it/none", fetch)).rejects.toThrow(
+    await expect(fetchFeed("https://a.it/none", 1, fetch)).rejects.toThrow(
       "No RSS"
     )
-    await expect(fetchLatestItem("https://a.it/x", fetch)).rejects.toThrow(
-      "404"
-    )
+    await expect(fetchFeed("https://a.it/x", 1, fetch)).rejects.toThrow("404")
   })
 })
 

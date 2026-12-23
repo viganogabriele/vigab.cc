@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { qrStyleSchema } from "./qr-config"
 import {
   API_SCOPES,
   type bioBlockPatchSchema,
@@ -6,9 +7,15 @@ import {
   type bioBlockSchema,
   bioIdSchema,
   type bioPageSchema,
-  linkTargetSchema,
+  linkNoticeSchema,
+  linkVariantSchema,
+  MAX_CODE_LENGTH,
   makeBioBlockSchema,
+  PRESET_KINDS,
+  projectName,
   storedBioPageSchema,
+  storedLinkTargetSchema,
+  WEBHOOK_EVENTS,
 } from "./validations"
 
 export const URLRecord = z.object({
@@ -17,7 +24,7 @@ export const URLRecord = z.object({
   is_starred: z.boolean().default(false),
   tags: z.array(z.string()).optional().default([]),
   original_url: z.string().url(),
-  short_code: z.string().max(25),
+  short_code: z.string().max(MAX_CODE_LENGTH),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
   click_count: z.number().int().nonnegative(),
@@ -42,8 +49,18 @@ export const URLRecord = z.object({
   og_title: z.string().nullable().default(null),
   og_description: z.string().nullable().default(null),
   og_image: z.string().nullable().default(null),
-  /** Other destinations by country and device; the first match wins. */
-  targets: z.array(linkTargetSchema).default([]),
+  /** Other destinations for some visitors; the first match wins. */
+  targets: z.array(storedLinkTargetSchema).default([]),
+  /** Destinations that share the clicks no rule takes. */
+  variants: z.array(linkVariantSchema).default([]),
+  /** Page shown before the redirect, also the look of the password page. */
+  notice: linkNoticeSchema.nullable().default(null),
+  /** Opened while the daily check finds the destination broken. */
+  backup_url: z.string().nullable().default(null),
+  project: z.string().nullable().default(null),
+  notes: z.string().nullable().default(null),
+  archived_at: z.coerce.date().nullable().default(null),
+  track_conversions: z.boolean().default(false),
   /** Bio blocks that use this link. `page` is null for the main page. */
   bio: z
     .array(z.object({ page: z.string().nullable(), visible: z.boolean() }))
@@ -54,7 +71,7 @@ export const URLRecords = z.array(URLRecord)
 export const AliasRecord = z.object({
   id: z.coerce.number(),
   url_id: z.coerce.number(),
-  alias_code: z.string().max(25),
+  alias_code: z.string().max(MAX_CODE_LENGTH),
   created_at: z.coerce.date(),
 })
 export const AliasRecords = z.array(AliasRecord)
@@ -114,18 +131,163 @@ export const AnalyticsScope = z.object({
   referrers: z.array(AnalyticsBreakdownPoint),
   /** "Mobile", "Tablet", "Desktop", "Bot" or "Unknown". */
   devices: z.array(AnalyticsBreakdownPoint),
+  /** Clicks sent to each variant. */
+  variants: z.array(AnalyticsBreakdownPoint).default([]),
+  /** Scans of each QR code that has its own key. */
+  places: z.array(AnalyticsBreakdownPoint).default([]),
 })
 
 export const AnalyticsResult = z.object({
   shortCode: z.string(),
   generatedAt: z.coerce.date(),
   scopes: z.array(AnalyticsScope),
+  /** What the destination reported back, by variant when there are some. */
+  conversions: z
+    .array(
+      z.object({
+        event: z.string(),
+        variant: z.string(),
+        total: z.number().int().nonnegative(),
+      })
+    )
+    .default([]),
 })
 
 export type AnalyticsBucketPoint = z.infer<typeof AnalyticsBucketPoint>
 export type AnalyticsCountryPoint = z.infer<typeof AnalyticsCountryPoint>
 export type AnalyticsScope = z.infer<typeof AnalyticsScope>
 export type AnalyticsResult = z.infer<typeof AnalyticsResult>
+
+const breakdown = z.array(AnalyticsBreakdownPoint)
+
+/** All links, or one project, over a period and the one before it. */
+export const Overview = z.object({
+  project: z.string().nullable(),
+  days: z.number().int(),
+  from: z.string(),
+  to: z.string(),
+  totals: z.object({
+    clicks: z.number().int(),
+    previous: z.number().int(),
+    /** Sum of the unique visitors of each link and day. */
+    uniques: z.number().int(),
+    /** Requests that looked automated, whether or not they are included. */
+    bots: z.number().int(),
+    scans: z.number().int(),
+    views: z.number().int(),
+    previous_views: z.number().int(),
+  }),
+  daily: z.array(
+    z.object({
+      date: z.string(),
+      clicks: z.number().int(),
+      previous: z.number().int(),
+    })
+  ),
+  links: z.array(
+    z.object({
+      short_code: z.string(),
+      original_url: z.string(),
+      project: z.string().nullable(),
+      clicks: z.number().int(),
+      previous: z.number().int(),
+    })
+  ),
+  countries: breakdown,
+  referrers: breakdown,
+  devices: breakdown,
+  conversions: breakdown,
+  health: z.object({
+    links: z.number().int(),
+    broken: z.number().int(),
+    /** Within a week. */
+    expiring: z.number().int(),
+    created: z.number().int(),
+  }),
+})
+export type Overview = z.infer<typeof Overview>
+
+export const SharedReport = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  project: z.string().nullable(),
+  created_at: z.coerce.date(),
+  expires_at: z.coerce.date().nullable(),
+})
+export type SharedReport = z.infer<typeof SharedReport>
+
+export const LinkChange = z.object({
+  id: z.number().int(),
+  short_code: z.string(),
+  kind: z.enum(["updated", "deleted"]),
+  /** Who did it, when known. */
+  actor: z.string().nullable(),
+  changed_at: z.coerce.date(),
+  can_undo: z.boolean(),
+  fields: z.array(
+    z.object({ name: z.string(), before: z.unknown(), after: z.unknown() })
+  ),
+})
+export type LinkChange = z.infer<typeof LinkChange>
+
+export const MissingCode = z.object({
+  code: z.string(),
+  hits: z.number().int(),
+  last_day: z.string(),
+})
+export type MissingCode = z.infer<typeof MissingCode>
+
+export const Project = z.object({
+  name: z.string(),
+  links: z.number().int(),
+  archived: z.number().int(),
+  /** Bio pages. */
+  pages: z.number().int(),
+})
+export type Project = z.infer<typeof Project>
+
+export const Preset = z.object({
+  kind: z.enum(PRESET_KINDS),
+  name: z.string(),
+  data: z.record(z.unknown()),
+})
+export type Preset = z.infer<typeof Preset>
+
+export const FileRecord = z.object({
+  name: z.string(),
+  filename: z.string(),
+  url: z.string(),
+  size: z.number().int(),
+  created_at: z.coerce.date(),
+  /** Whether a link or a bio block leads to it. */
+  used: z.boolean(),
+})
+export type FileRecord = z.infer<typeof FileRecord>
+
+export const QrCodeRecord = z.object({
+  id: z.number().int(),
+  /** Goes into the address: `?src=qr&q=<key>`. */
+  key: z.string(),
+  label: z.string(),
+  style: qrStyleSchema.nullable(),
+  created_at: z.coerce.date(),
+  scans: z.number().int(),
+  /** Over the last 30 days. */
+  recent_scans: z.number().int(),
+})
+export type QrCodeRecord = z.infer<typeof QrCodeRecord>
+
+export const WebhookRecord = z.object({
+  id: z.number().int(),
+  url: z.string(),
+  events: z.array(z.enum(WEBHOOK_EVENTS)),
+  created_at: z.coerce.date(),
+  last_at: z.coerce.date().nullable(),
+  last_status: z.number().int().nullable(),
+  last_error: z.string().nullable(),
+  waiting: z.number().int(),
+})
+export type WebhookRecord = z.infer<typeof WebhookRecord>
 
 export const PaginatedUrlsResponse = z.object({
   urls: z.array(URLRecord),
@@ -166,6 +328,9 @@ export const GetUrlsQueryParams = z.object({
   brokenOnly: queryFlag,
   // "included" is any use; "visible" and "hidden" tell whether visitors see it
   bio: z.enum(["included", "excluded", "visible", "hidden"]).optional(),
+  project: projectName.optional(),
+  // without it, archived links are left out
+  archived: z.enum(["only", "included"]).optional(),
 })
 
 export type PaginatedUrlsResponse = z.infer<typeof PaginatedUrlsResponse>

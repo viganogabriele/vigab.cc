@@ -29,6 +29,8 @@ export async function register() {
       })
       const { startDailyPurge } = await import("@/lib/analytics-service")
       startDailyPurge()
+      const { startWebhookTimer } = await import("@/lib/webhook-service")
+      startWebhookTimer()
     } catch (error) {
       console.error("Startup tasks failed:", error)
     }

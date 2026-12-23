@@ -3,14 +3,18 @@ import type {
   BioBlockApiResponse,
   BioDocumentPutInput,
   BioPagePutInput,
+  StoredBioDocument,
 } from "@/lib/bio-contract"
 import { parseEmbed } from "@/lib/bio-embeds"
-import type { BioIconKey } from "@/lib/bio-icon-keys"
+import { BIO_ICON_KEYS, type BioIconKey } from "@/lib/bio-icon-keys"
 import { cityCoordinates, validZone } from "@/lib/city"
 import { githubLogin } from "@/lib/contributions"
 import type { BioBlock } from "@/lib/schemas"
 import {
+  BIO_ITEM_BLOCKS,
+  type BioBlockExtra,
   type BioBlockLook,
+  type BioItem,
   type BioPhoneLook,
   bioBlockLookSchema,
   bioFeedUrlSchema,
@@ -48,6 +52,7 @@ export type Block = Pick<
   | "event_at"
   | "period"
   | "translation"
+  | "extra"
 > & {
   /** Stable identity in the editor. New blocks have no database id yet. */
   key: string
@@ -84,6 +89,7 @@ export function normalize(block: BioBlockApiResponse): Block {
     event_at: block.event_at,
     period: block.period,
     translation: block.translation,
+    extra: block.extra,
     direct_url: block.direct_url,
     url_id: "url_id" in block ? block.url_id : null,
     short_code: "short_code" in block ? (block.short_code ?? null) : null,
@@ -110,6 +116,7 @@ export const emptyBlock: Omit<Block, "key"> = {
   event_at: null,
   period: null,
   translation: null,
+  extra: null,
   url_id: null,
   direct_url: null,
   short_code: null,
@@ -120,8 +127,43 @@ export function newBlock(patch: Partial<Block>): Block {
   return { ...emptyBlock, ...patch, id: null, key: crypto.randomUUID() }
 }
 
+/** One change of the options that few blocks use; empty ones are left out. */
+export function withExtra(b: Pick<Block, "extra">, change: BioBlockExtra) {
+  const extra = Object.fromEntries(
+    Object.entries({ ...b.extra, ...change }).filter(
+      ([, value]) =>
+        value !== undefined &&
+        value !== null &&
+        value !== "" &&
+        value !== false &&
+        !(Array.isArray(value) && !value.length)
+    )
+  ) as BioBlockExtra
+  return Object.keys(extra).length ? extra : null
+}
+
+export const emptyItem: BioItem = {
+  title: "",
+  text: "",
+  detail: "",
+  image_url: null,
+  url: null,
+}
+
+const hasItems = (type: Block["block_type"]) =>
+  (BIO_ITEM_BLOCKS as readonly string[]).includes(type)
+
+/** Rows left empty in the editor are not saved. */
+function extraBody(b: Block) {
+  const items = b.extra?.items
+    ?.filter((item) => Object.values(item).some(Boolean))
+    .map((item) => ({ ...item, url: normalizeDestination(item.url ?? "") }))
+  return b.extra && withExtra(b, { items })
+}
+
 export function blockBody(b: Block, saved?: Block) {
-  const { key: _key, id: _id, short_code: _code, opaque, ...rest } = b
+  const { key: _key, id: _id, short_code: _code, opaque, ...draft } = b
+  const rest = { ...draft, extra: extraBody(b) }
   const { icon_key, url_id, direct_url, ...fields } = rest
   return {
     ...fields,
@@ -194,7 +236,7 @@ export function blockProblem(b: Block): string | null {
     if (href && !isSafeHref(href)) return "Use a web, email or phone link."
   }
   if (b.block_type === "embed" && !parseEmbed(b.direct_url))
-    return "Add a YouTube, Spotify or Cal.com link."
+    return "This link cannot open inside the page."
   if (
     b.block_type === "feed" &&
     !bioFeedUrlSchema.safeParse(normalizeDestination(b.direct_url ?? ""))
@@ -231,7 +273,23 @@ export function blockProblem(b: Block): string | null {
     !validTerminal(b.translation.content)
   )
     return "Translate only the answers: the commands stay help, projects, cv and contact."
-  if (b.block_type === "countdown" && !b.event_at) return "Choose a date."
+  if (["countdown", "event"].includes(b.block_type) && !b.event_at)
+    return "Choose a date."
+  if (
+    b.event_at &&
+    b.extra?.ends_at &&
+    +new Date(b.extra.ends_at) <= +new Date(b.event_at)
+  )
+    return "The event must end after it starts."
+  if (hasItems(b.block_type)) {
+    const { items = [] } = extraBody(b) ?? {}
+    if (b.block_type === "gallery" && !items.some((item) => item.image_url))
+      return "Add a picture."
+    if (b.block_type !== "gallery" && !items.some((item) => item.title))
+      return b.block_type === "faq" ? "Add a question." : "Add a row."
+    if (items.some(({ url }) => url && !isSafeHref(url)))
+      return "One of the links does not work."
+  }
   if (b.block_type === "image" && !b.image_url) return "Add an image."
   if (b.block_type === "experience" && !b.title.trim() && !b.subtitle?.trim())
     return "Add your role."
@@ -257,7 +315,7 @@ export function pageProblem(page: BioPagePutInput): string | null {
 export function normalizeDestination(raw: string): string | null {
   const value = raw.trim()
   if (!value) return null
-  if (/^(https?:\/\/|mailto:|tel:)/i.test(value)) return value
+  if (/^(https?:\/\/|mailto:|tel:|sms:)/i.test(value)) return value
   // Any other scheme stays as typed, so it is refused instead of hidden.
   if (/^[a-z][a-z\d+.-]*:(?!\d)/i.test(value)) return value
   if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(value)) return `mailto:${value}`
@@ -349,6 +407,7 @@ export const services: Service[] = (
     ["whatsapp", "WhatsApp", "https://wa.me/", "39 333 1234567"],
     ["telegram", "Telegram", "https://t.me/", "username"],
     ["phone", "Phone", "tel:", "+39 333 1234567"],
+    ["phone", "SMS", "sms:", "+39 333 1234567"],
     ["spotify", "Spotify", "https://open.spotify.com/user/", "username"],
     ["discord", "Discord", "https://discord.gg/", "invite"],
     ["threads", "Threads", "https://threads.com/@", "username"],
@@ -374,11 +433,15 @@ export function serviceHref({ base }: Service, typed: string): string | null {
   // A slash alone is not an address: "name/30min" is a Cal.com event.
   if (
     (value.includes("/") && looksLikeLink(value)) ||
-    /^(mailto|tel):/i.test(value)
+    /^(mailto|tel|sms):/i.test(value)
   )
     href = normalizeDestination(value)
-  else if (/^\+?[\d ().-]+$/.test(value) && /^(tel:|https:\/\/wa)/.test(base))
-    href = base + value.replace(base === "tel:" ? /[ ().-]/g : /\D/g, "")
+  else if (
+    /^\+?[\d ().-]+$/.test(value) &&
+    /^(tel:|sms:|https:\/\/wa)/.test(base)
+  )
+    href =
+      base + value.replace(/^(tel|sms):/.test(base) ? /[ ().-]/g : /\D/g, "")
   else href = base + value.replace(/^@/, "")
   return value && href && isSafeHref(href) ? href : null
 }
@@ -456,6 +519,88 @@ export function describeLink(
     }
   }
   return { title: hostname.slice(0, 80), subtitle: null, icon_key: "globe" }
+}
+
+/* Messages already written */
+
+const messageParts = (href: string) =>
+  /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(href)
+    ? "text"
+    : /^sms:/i.test(href)
+      ? "body"
+      : /^mailto:/i.test(href)
+        ? "subject"
+        : null
+
+/** The words a chat, an SMS or an email starts with; null for other links. */
+export function readMessage(href: string | null): string | null {
+  const name = href && messageParts(href)
+  if (!name) return null
+  return new URLSearchParams(href.split("?")[1]).get(name) ?? ""
+}
+
+export function writeMessage(href: string, message: string): string {
+  const name = messageParts(href)
+  if (!name) return href
+  const [address, query] = href.split("?")
+  const params = new URLSearchParams(query)
+  if (message) params.set(name, message)
+  else params.delete(name)
+  // "+" would arrive as a plus sign in mail and SMS apps.
+  const rest = params.toString().replace(/\+/g, "%20")
+  return rest ? `${address}?${rest}` : address
+}
+
+/* Documents: drafts, versions, templates and files */
+
+/**
+ * A document as the content of the editor. Blocks that are still on the page
+ * keep their identity, so saving updates them; the others are added again.
+ */
+export function fromDocument(document: StoredBioDocument, current: Doc): Doc {
+  const byId = new Map(current.blocks.map((block) => [block.id, block]))
+  return {
+    page: pageBody({
+      ...document.page,
+      is_published: current.page.is_published,
+    }),
+    blocks: document.blocks.map(({ id, fields }) => {
+      const before = id === null ? undefined : byId.get(id)
+      const base = before ?? newBlock({})
+      return {
+        ...base,
+        ...fields,
+        // The code is not in the document; the list of links brings it back.
+        short_code:
+          fields.url_id && fields.url_id === before?.url_id
+            ? before.short_code
+            : null,
+        opaque: !!before?.opaque && fields.url_id === undefined,
+      } as Block
+    }),
+  }
+}
+
+/** The content of the editor on its own, to keep apart or to copy. */
+export function toDocument(doc: Doc, saved: Doc) {
+  const { page, blocks } = documentBody(doc, saved, null)
+  return { page, blocks }
+}
+
+const knownIcon = (icon: string | null | undefined) =>
+  (BIO_ICON_KEYS as readonly string[]).includes(icon ?? "")
+    ? (icon as BioIconKey)
+    : null
+
+/** A document that makes sense away from this page and this site. */
+export function standalone(document: StoredBioDocument) {
+  return {
+    page: pageBody(document.page),
+    blocks: document.blocks.map(({ fields }) => ({
+      id: null,
+      fields: { ...fields, icon_key: knownIcon(fields.icon_key) },
+    })),
+  }
 }
 
 /* Draft history */

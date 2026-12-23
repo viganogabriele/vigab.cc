@@ -2,17 +2,67 @@ import { type Availability, availabilityProblem } from "./availability"
 import type { UrlRecord } from "./schemas"
 import {
   isSafeHttpUrl,
+  type LinkNotice,
   type LinkSettingsInput,
   type LinkTarget,
+  type LinkVariant,
+  linkTargetSchema,
+  linkVariantSchema,
   MIN_PASSWORD_LENGTH,
 } from "./validations"
 
-/** One rule in the form. `countries` is what was typed, e.g. "IT, CH". */
+/** One rule in the form. Lists are what was typed, e.g. "IT, CH". */
 export type TargetDraft = {
   key: string
   countries: string
   devices: LinkTarget["devices"]
+  systems: NonNullable<LinkTarget["systems"]>
+  languages: string
+  sources: string
+  days: number[]
+  /** "HH:MM"; both or none. */
+  hoursFrom: string
+  hoursTo: string
+  from: Date | null
+  until: Date | null
+  /** Zone of the days and hours. */
+  timeZone: string
   url: string
+}
+
+export type VariantDraft = {
+  key: string
+  name: string
+  url: string
+  weight: string
+}
+
+/** Dates and hours are typed on the clock of this device. */
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+export const newTarget = (): TargetDraft => ({
+  key: crypto.randomUUID(),
+  countries: "",
+  devices: [],
+  systems: [],
+  languages: "",
+  sources: "",
+  days: [],
+  hoursFrom: "",
+  hoursTo: "",
+  from: null,
+  until: null,
+  timeZone: deviceZone(),
+  url: "",
+})
+
+export const NO_NOTICE: LinkNotice = {
+  title: "",
+  text: "",
+  button: "",
+  color: null,
+  image: null,
+  confirm: true,
 }
 
 /** Form state of the link settings. */
@@ -28,6 +78,13 @@ export type LinkSettingsDraft = {
   ogDescription: string
   ogImage: string
   targets: TargetDraft[]
+  variants: VariantDraft[]
+  /** Null without a page before the redirect. */
+  notice: LinkNotice | null
+  backupUrl: string
+  project: string
+  notes: string
+  trackConversions: boolean
 }
 
 export function toLocalInput(date: Date | null): string {
@@ -50,43 +107,102 @@ export function accessDraft(link?: UrlRecord): LinkSettingsDraft {
     ogTitle: link?.og_title ?? "",
     ogDescription: link?.og_description ?? "",
     ogImage: link?.og_image ?? "",
-    targets: (link?.targets ?? []).map(
-      ({ countries, devices, url }, index) => ({
-        key: String(index),
-        countries: countries.join(", "),
-        devices,
-        url,
-      })
-    ),
+    targets: (link?.targets ?? []).map((target, index) => ({
+      key: String(index),
+      countries: target.countries.join(", "),
+      devices: target.devices,
+      systems: target.systems ?? [],
+      languages: (target.languages ?? []).join(", "),
+      sources: (target.sources ?? []).join(", "),
+      days: target.days ?? [],
+      hoursFrom: target.hours?.from ?? "",
+      hoursTo: target.hours?.to ?? "",
+      from: target.from ? new Date(target.from) : null,
+      until: target.until ? new Date(target.until) : null,
+      timeZone:
+        target.time_zone ??
+        (target.days?.length || target.hours ? "UTC" : deviceZone()),
+      url: target.url,
+    })),
+    variants: (link?.variants ?? []).map(({ name, url, weight }, index) => ({
+      key: String(index),
+      name,
+      url,
+      weight: String(weight),
+    })),
+    notice: link?.notice ?? null,
+    backupUrl: link?.backup_url ?? "",
+    project: link?.project ?? "",
+    notes: link?.notes ?? "",
+    trackConversions: link?.track_conversions ?? false,
   }
 }
 
-const countryCodes = (typed: string) =>
-  typed
-    .toUpperCase()
-    .split(/[\s,;]+/)
-    .filter(Boolean)
+const listOf = (typed: string) => typed.split(/[\s,;]+/).filter(Boolean)
 
-/** What is missing in a rule before it can be saved. */
-export function targetProblem({
-  countries,
-  devices,
-  url,
-}: TargetDraft): string | null {
-  const codes = countryCodes(countries)
-  if (codes.some((code) => !/^[A-Z]{2}$/.test(code)))
-    return "Use two-letter country codes, like IT."
-  if (!codes.length && !devices.length)
-    return "Choose at least one country or device."
-  return isSafeHttpUrl(url.trim()) ? null : "Enter where these visitors go."
+/** A rule as it is sent; conditions nobody set are left out. */
+export function toTarget(draft: TargetDraft): LinkTarget {
+  const languages = listOf(draft.languages.toLowerCase())
+  const sources = listOf(draft.sources.toLowerCase())
+  const { hoursFrom: from, hoursTo: to } = draft
+  return {
+    countries: listOf(draft.countries.toUpperCase()),
+    devices: draft.devices,
+    ...(draft.systems.length && { systems: draft.systems }),
+    ...(languages.length && { languages }),
+    ...(sources.length && { sources }),
+    ...(draft.days.length && { days: draft.days }),
+    ...((from || to) && { hours: { from, to } }),
+    ...((from || to || draft.days.length) && { time_zone: draft.timeZone }),
+    ...(draft.from && { from: draft.from.toISOString() }),
+    ...(draft.until && { until: draft.until.toISOString() }),
+    url: draft.url.trim(),
+  }
 }
 
-const toTargets = (drafts: TargetDraft[]): LinkTarget[] =>
-  drafts.map(({ countries, devices, url }) => ({
-    countries: countryCodes(countries),
-    devices,
-    url: url.trim(),
-  }))
+/** What is missing in a rule before it can be saved. */
+export function targetProblem(draft: TargetDraft): string | null {
+  const target = toTarget(draft)
+  if (target.hours && !(target.hours.from && target.hours.to))
+    return "Enter both hours, or neither."
+  const complete = isSafeHttpUrl(target.url)
+  const result = linkTargetSchema.safeParse({
+    ...target,
+    // Conditions come first: they are above the destination.
+    url: complete ? target.url : "https://example.com",
+  })
+  if (!result.success) return result.error.issues[0].message
+  return complete ? null : "Enter where these visitors go."
+}
+
+export const toVariant = ({
+  name,
+  url,
+  weight,
+}: VariantDraft): LinkVariant => ({
+  name: name.trim(),
+  url: url.trim(),
+  weight: Number(weight),
+})
+
+/** What is wrong with the split between destinations, if anything. */
+export function variantsProblem(drafts: VariantDraft[]): string | null {
+  if (drafts.length === 1) return "Add at least two destinations to split."
+  const variants = drafts.map(toVariant)
+  for (const variant of variants) {
+    if (!isSafeHttpUrl(variant.url))
+      return "Every variant needs a full web address."
+    const result = linkVariantSchema.safeParse(variant)
+    if (!result.success)
+      return result.error.issues[0].path[0] === "weight"
+        ? "The share of a variant is a whole number from 1 to 100."
+        : result.error.issues[0].message
+  }
+  return new Set(variants.map(({ name }) => name.toLowerCase())).size ===
+    variants.length
+    ? null
+    : "Every variant needs its own name."
+}
 
 const sameDate = (a: Date | null, b: Date | null) =>
   a?.getTime() === b?.getTime()
@@ -102,8 +218,13 @@ export function accessProblem(draft: LinkSettingsDraft): string | null {
     return "The fallback must be a full web address, like https://example.com."
   if (draft.password && draft.password.length < MIN_PASSWORD_LENGTH)
     return `The password needs at least ${MIN_PASSWORD_LENGTH} characters.`
-  return null
+  if (draft.backupUrl.trim() && !isSafeHttpUrl(draft.backupUrl.trim()))
+    return "The backup must be a full web address, like https://example.com."
+  return variantsProblem(draft.variants)
 }
+
+const differs = (a: unknown, b: unknown) =>
+  JSON.stringify(a) !== JSON.stringify(b)
 
 /** Only the settings that differ, so an unrelated save never rewrites them. */
 export function accessChanges(
@@ -132,9 +253,21 @@ export function accessChanges(
   ] as const)
     if (draft[field].trim() !== saved[field])
       changes[name] = draft[field].trim() || null
-  const targets = toTargets(draft.targets)
-  if (JSON.stringify(targets) !== JSON.stringify(toTargets(saved.targets)))
-    changes.targets = targets
+  for (const [name, field] of [
+    ["backup_url", "backupUrl"],
+    ["project", "project"],
+    ["notes", "notes"],
+  ] as const)
+    if (draft[field].trim() !== saved[field])
+      changes[name] = draft[field].trim() || null
+  const targets = draft.targets.map(toTarget)
+  if (differs(targets, saved.targets.map(toTarget))) changes.targets = targets
+  const variants = draft.variants.map(toVariant)
+  if (differs(variants, saved.variants.map(toVariant)))
+    changes.variants = variants
+  if (differs(draft.notice, saved.notice)) changes.notice = draft.notice
+  if (draft.trackConversions !== saved.trackConversions)
+    changes.track_conversions = draft.trackConversions
   return changes
 }
 

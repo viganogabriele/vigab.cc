@@ -6,6 +6,7 @@ import {
 import { useEffect } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
+import { apiPath } from "@/hooks/platform"
 import {
   AnalyticsResult,
   PaginatedUrlsResponse,
@@ -13,19 +14,14 @@ import {
 } from "@/lib/schemas"
 
 async function fetchUrls(params: UrlsQueryParams) {
-  const queryParams = new URLSearchParams()
-
-  if (params.page) queryParams.set("page", params.page.toString())
-  if (params.limit) queryParams.set("limit", params.limit.toString())
-  if (params.search) queryParams.set("search", params.search)
-  if (params.sortBy) queryParams.set("sortBy", params.sortBy)
-  if (params.sortOrder) queryParams.set("sortOrder", params.sortOrder)
-  if (params.customOnly) queryParams.set("customOnly", "true")
-  if (params.brokenOnly) queryParams.set("brokenOnly", "true")
-  if (params.bio) queryParams.set("bio", params.bio)
-  if (params.tag) queryParams.set("tag", params.tag)
-
-  const response = await fetch(`/api/urls?${queryParams.toString()}`)
+  const { customOnly, brokenOnly, ...rest } = params
+  const response = await fetch(
+    `/api/${apiPath("urls", {
+      ...rest,
+      customOnly: customOnly || undefined,
+      brokenOnly: brokenOnly || undefined,
+    })}`
+  )
 
   if (!response.ok) {
     throw new Error("Failed to fetch URLs")

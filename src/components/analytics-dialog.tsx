@@ -6,9 +6,12 @@ import {
   Download,
   Globe,
   Link2,
+  MapPin,
   MonitorSmartphone,
   Pointer,
   QrCode,
+  Shuffle,
+  Target,
   Users,
 } from "lucide-react"
 import Link from "next/link"
@@ -344,6 +347,33 @@ export function AnalyticsDialog({
                 clicks: c.clicks,
               }))}
             />
+            {/* Only about the whole link, and only where they are used. */}
+            {scopes[0].variants.length > 0 && scope === scopes[0] && (
+              <Breakdown
+                title="Split test"
+                icon={<Shuffle />}
+                rows={scope.variants}
+              />
+            )}
+            {scopes[0].places.length > 0 && scope === scopes[0] && (
+              <Breakdown
+                title="QR codes by place"
+                icon={<MapPin />}
+                rows={scope.places}
+              />
+            )}
+            {analytics && analytics.conversions.length > 0 && (
+              <Breakdown
+                title="Conversions"
+                icon={<Target />}
+                rows={analytics.conversions.map(
+                  ({ event, variant, total }) => ({
+                    value: variant ? `${event} (${variant})` : event,
+                    clicks: total,
+                  })
+                )}
+              />
+            )}
             <Breakdown
               title="Where clicks come from"
               icon={<Link2 />}

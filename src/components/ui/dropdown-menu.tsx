@@ -1,6 +1,7 @@
 "use client"
 
 import type * as React from "react"
+import { Check } from "lucide-react"
 import { DropdownMenu as MenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
@@ -39,6 +40,9 @@ function DropdownMenuContent({
   )
 }
 
+const menuItem =
+  "focus:bg-accent focus:text-accent-foreground [&_svg]:text-muted-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0"
+
 function DropdownMenuItem({
   className,
   ...props
@@ -46,12 +50,31 @@ function DropdownMenuItem({
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(
-        "focus:bg-accent focus:text-accent-foreground [&_svg]:text-muted-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-        className
-      )}
+      className={cn(menuItem, className)}
       {...props}
     />
+  )
+}
+
+/** A setting that is on or off, with a box in the place of the icon. */
+function DropdownMenuCheckboxItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.CheckboxItem>) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={cn(menuItem, className)}
+      {...props}
+    >
+      <span className="border-input grid size-4 shrink-0 place-items-center rounded-[4px] border">
+        <MenuPrimitive.ItemIndicator>
+          <Check className="text-foreground! size-3!" />
+        </MenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </MenuPrimitive.CheckboxItem>
   )
 }
 
@@ -86,6 +109,7 @@ function DropdownMenuSeparator({
 
 export {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,

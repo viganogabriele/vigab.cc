@@ -18,11 +18,20 @@ import { useNow } from "@/hooks/use-now"
 import { type BioPagePutInput, bioContract } from "@/lib/bio-contract"
 import { toLocalInput } from "@/lib/link-access-draft"
 import {
+  type BioBlockExtra,
   type BioBlockTranslation,
   bioBlockTranslationSchema,
 } from "@/lib/validations"
 import type { BioScreen } from "../bio-presentation"
 import { request } from "./api"
+import {
+  AudienceFields,
+  EventFields,
+  FeedCount,
+  ItemsField,
+  KindSwitch,
+  MessageField,
+} from "./block-extras"
 import { CardLook, CardPicture, canHavePicture, IconPart } from "./card-look"
 import { Destination } from "./destination"
 import { languageLabel } from "./extras"
@@ -39,6 +48,7 @@ import {
   type Block,
   blockProblem,
   normalizeDestination,
+  withExtra,
   withLook,
 } from "./model"
 import { widgetFields } from "./widget-fields"
@@ -50,9 +60,9 @@ export const blockNames: Record<Block["block_type"], string> = {
   text: "Text",
   copy: "Copy text",
   image: "Image",
-  embed: "Player or calendar",
+  embed: "Opens inside the page",
   countdown: "Countdown",
-  feed: "Latest post",
+  feed: "Latest posts",
   contributions: "GitHub activity",
   location: "Location",
   stats: "Numbers",
@@ -61,6 +71,10 @@ export const blockNames: Record<Block["block_type"], string> = {
   activity: "Releases",
   terminal: "Terminal",
   experience: "Experience",
+  event: "Event",
+  faq: "Questions",
+  gallery: "Gallery",
+  list: "Price list or program",
 }
 
 /** What can be translated in a block that has its own fields. */
@@ -129,7 +143,11 @@ function TranslationFields({
     ]
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
-  if (["text", "countdown", "experience"].includes(block.block_type))
+  if (
+    ["text", "countdown", "experience", "event", "faq", "list"].includes(
+      block.block_type
+    )
+  )
     fields.push(["content", "Text", 1000, block.content])
   if (block.block_type === "image")
     fields.push(["image_alt", "Image description", 140, block.image_alt])
@@ -177,7 +195,7 @@ const sections = [
   { value: "content", label: "Content", icon: <PencilLine /> },
   { value: "look", label: "Style", icon: <Palette /> },
   { value: "picture", label: "Picture, 3D", icon: <Box /> },
-  { value: "visibility", label: "When to show", icon: <CalendarClock /> },
+  { value: "visibility", label: "When, for whom", icon: <CalendarClock /> },
 ] as const
 export type BlockTab = (typeof sections)[number]["value"]
 
@@ -222,6 +240,9 @@ export function BlockPanel({
   // A copy would start to publish clicks, which needs the right to see them.
   const locked = !readUrls && !!block.look?.publish_clicks
   const isExperience = type === "experience"
+  const isItems = type === "faq" || type === "gallery" || type === "list"
+  const set = (change: BioBlockExtra, tag?: string) =>
+    update({ extra: withExtra(block, change) }, tag && `extra.${tag}`)
   const isCard = type !== "section" && type !== "social"
   const Widget = widgetFields(type)
   const parts = sections.filter(({ value }) =>
@@ -289,6 +310,14 @@ export function BlockPanel({
                   writeUrls={writeUrls}
                   onChange={update}
                 />
+                {block.direct_url && (
+                  <MessageField
+                    href={block.direct_url}
+                    onChange={(direct_url) =>
+                      update({ direct_url }, "direct_url")
+                    }
+                  />
+                )}
                 <Choice
                   label="Show as"
                   value={type}
@@ -353,7 +382,7 @@ export function BlockPanel({
                 hint={
                   type === "feed"
                     ? "An RSS or Atom feed, a YouTube channel or a blog. For GitHub, add .atom to the releases page of a repository."
-                    : "A YouTube video, something on Spotify or a Cal.com event. It loads only when a visitor opens it."
+                    : "YouTube, Vimeo, Twitch, Spotify, SoundCloud, Apple Music, Cal.com, Calendly, Google Maps, OpenStreetMap, CodePen, Figma or Google Slides. It loads only when a visitor opens it."
                 }
               >
                 {(id) => (
@@ -375,6 +404,19 @@ export function BlockPanel({
               </Field>
             )}
             {settledFeed && <FeedStatus url={settledFeed} />}
+            {type === "feed" && <FeedCount block={block} set={set} />}
+            {type === "event" && (
+              <EventFields
+                block={block}
+                set={set}
+                setStart={(event_at, extra) =>
+                  update(
+                    { event_at, extra: withExtra(block, extra) },
+                    "event_at"
+                  )
+                }
+              />
+            )}
             {type === "countdown" && (
               <>
                 <Field label="Date and time">
@@ -390,7 +432,7 @@ export function BlockPanel({
                 </Field>
                 <Field
                   label="Text when it ends"
-                  hint="To make the block disappear instead, set when it ends under “When to show”."
+                  hint="To make the block disappear instead, set when it ends under “When, for whom”."
                 >
                   {(id) => (
                     <Input
@@ -478,9 +520,19 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            {(type === "text" || isExperience) && (
+            {(type === "text" ||
+              type === "event" ||
+              type === "faq" ||
+              type === "list" ||
+              isExperience) && (
               <Field
-                label={isExperience ? "What you do there" : "Text"}
+                label={
+                  isExperience
+                    ? "What you do there"
+                    : type === "text"
+                      ? "Text"
+                      : "Introduction (optional)"
+                }
                 count={[block.content?.length ?? 0, 1000]}
               >
                 {(id) => (
@@ -495,7 +547,12 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            {(type === "image" || type === "countdown" || isExperience) && (
+            {isItems && <ItemsField block={block} set={set} />}
+            <KindSwitch block={block} set={set} />
+            {(type === "image" ||
+              type === "countdown" ||
+              type === "event" ||
+              isExperience) && (
               <Destination
                 block={block}
                 link={link}
@@ -510,23 +567,26 @@ export function BlockPanel({
         )}
 
         {shown === "visibility" && (
-          <AvailabilityField
-            kind="block"
-            canTurnOff
-            presets={["tonight", "weekend", "week"]}
-            off={!block.is_active}
-            value={blockAvailability(block)}
-            onChange={({ from, until, off }) =>
-              update(
-                {
-                  is_active: !off,
-                  starts_at: from?.toISOString() ?? null,
-                  ends_at: until?.toISOString() ?? null,
-                },
-                "visibility"
-              )
-            }
-          />
+          <>
+            <AvailabilityField
+              kind="block"
+              canTurnOff
+              presets={["tonight", "weekend", "week"]}
+              off={!block.is_active}
+              value={blockAvailability(block)}
+              onChange={({ from, until, off }) =>
+                update(
+                  {
+                    is_active: !off,
+                    starts_at: from?.toISOString() ?? null,
+                    ends_at: until?.toISOString() ?? null,
+                  },
+                  "visibility"
+                )
+              }
+            />
+            <AudienceFields block={block} page={page} set={set} />
+          </>
         )}
 
         {shown === "content" && page.translation && (

@@ -1,3 +1,4 @@
+import { sameLanguage } from "./bio-language"
 import { windowState } from "./link-access"
 import { isLookupableShortCode, isSafeHref } from "./validations"
 
@@ -28,5 +29,20 @@ export function selectVisibleBlocks<
       (b.href == null || isSafeHref(b.href)) &&
       (b.url_id == null ||
         (!!b.short_code && isLookupableShortCode(b.short_code)))
+  )
+}
+
+/** Blocks made for the version of the page that this visitor asked for. */
+export function selectForVisitor<
+  T extends { extra?: { contexts?: string[]; lang?: string } | null },
+>(
+  blocks: readonly T[],
+  { via, lang }: { via: string | null; lang: string }
+): T[] {
+  return blocks.filter(
+    ({ extra }) =>
+      (!extra?.contexts?.length ||
+        (via !== null && extra.contexts.includes(via))) &&
+      (!extra?.lang || sameLanguage(extra.lang, lang))
   )
 }

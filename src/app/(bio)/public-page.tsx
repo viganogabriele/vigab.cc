@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { headers } from "next/headers"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { after } from "next/server"
 import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
@@ -9,25 +9,34 @@ import { PageTransitions } from "@/components/bio/page-transitions"
 import { preloadPictures } from "@/components/bio/pictures"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
-import { getBioPageCached } from "@/lib/bio-cache"
+import {
+  getBioPageCached,
+  getBioPagesCached,
+  getPublicBioCached,
+} from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { loadBioLiveData } from "@/lib/bio-live"
-import { bioMetadata, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
+import { bioMetadata, bioPath, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
+import { bioService } from "@/lib/bio-service"
 import { bioViewFrom } from "@/lib/bio-view"
-import { selectVisibleBlocks } from "@/lib/bio-visibility"
-import { isPageLoad, isVisit } from "@/lib/request-ip"
+import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
+import { isPageLoad, isPreviewCrawler, isVisit } from "@/lib/request-ip"
+import type { RootBioPage } from "@/lib/schemas"
+import { isIgnoredVisitor } from "@/lib/visits"
+import { LockedPage } from "./locked-page"
+import { hasOpened } from "./opened"
 
 export type SearchParams = Promise<
   Record<string, string | string[] | undefined>
 >
 
-/** The page in the language of this visitor. `null` is the main page. */
-async function loadPage(slug: string | null, searchParams: SearchParams) {
-  const data = await getBioPageCached(slug)
-  if (!data) return null
-  const { lang } = await searchParams
-  const asked = typeof lang === "string" ? lang : null
+const text = (value: string | string[] | undefined) =>
+  typeof value === "string" ? value : null
+
+/** In the language of this visitor. */
+async function localize(data: RootBioPage, searchParams: SearchParams) {
   const accepted = (await headers()).get("accept-language")
+  const asked = text((await searchParams).lang)
   return localizeBio(data, pickLanguage(data.page, accepted, asked))
 }
 
@@ -35,12 +44,34 @@ export async function publicMetadata(
   slug: string | null,
   searchParams: SearchParams
 ): Promise<Metadata> {
-  const data = await loadPage(slug, searchParams)
-  if (!data) return {}
+  const open = await getBioPageCached(slug)
+  const { draft } = await searchParams
+  // Nothing about a page behind a password, or not published yet, may leak
+  // into a chat or a search engine.
+  if (!open || draft)
+    return { title: env.DOMAIN, robots: { index: false, follow: false } }
+  const data = await localize(open, searchParams)
   const langInUrl =
     data.page.other_lang !== null &&
     (await searchParams).lang === data.page.lang
-  return bioMetadata(data.page, env.DOMAIN, langInUrl)
+  return {
+    ...bioMetadata(data.page, env.DOMAIN, langInUrl),
+    ...(open.visibility === "unlisted" && {
+      robots: { index: false, follow: false },
+    }),
+  }
+}
+
+/** The menu between the pages that asked to be in it. */
+async function menuOf(slug: string | null, label: string) {
+  if (!label) return undefined
+  return (await getBioPagesCached())
+    .filter((page) => page.menu && (page.listed || page.slug === slug))
+    .map((page) => ({
+      label: page.menu,
+      href: bioPath(page.slug),
+      current: page.slug === slug,
+    }))
 }
 
 export async function PublicBioPage({
@@ -50,21 +81,33 @@ export async function PublicBioPage({
   slug: string | null
   searchParams: SearchParams
 }) {
-  const data = await loadPage(slug, searchParams)
-  if (!data) notFound()
-
+  const { src, utm_source, via: asked, draft } = await searchParams
   const h = await headers()
+  const token = text(draft)
+  const preview = token ? await bioService.getDraftByToken(slug, token) : null
+  if (token && !preview) notFound()
+  const open = preview ? null : await getPublicBioCached(slug)
+  if (!preview && !open) notFound()
+  if (open?.takeover && !isPreviewCrawler(h)) redirect(open.takeover.url)
+  if (open?.lock && !(await hasOpened(open.page.id, open.lock)))
+    return <LockedPage slug={slug} italian={open.page.lang.startsWith("it")} />
+  const data = await localize((preview ?? open) as RootBioPage, searchParams)
+  const via = text(asked)?.toLowerCase() ?? null
+
   const pageLoad = isPageLoad(h)
   // `PageTransitions` counts the pages opened from another one.
-  if (pageLoad && isVisit(h)) {
-    const { src, utm_source } = await searchParams
-    const view = bioViewFrom(h, data.page.id, [src, utm_source])
+  if (!preview && pageLoad && isVisit(h) && !isIgnoredVisitor(h)) {
+    const view = bioViewFrom(h, data.page.id, [src, utm_source, asked])
     after(() => analyticsService.recordBioViewSafely(view))
   }
 
-  const blocks = selectVisibleBlocks(data.blocks, new Date())
+  const blocks = selectForVisitor(
+    selectVisibleBlocks(data.blocks, new Date()),
+    { via, lang: data.page.lang }
+  )
   // Another page is named after its subject, not after its owner.
-  const main = slug ? (await loadPage(null, searchParams))?.page : null
+  const owner = slug ? await getBioPageCached(null) : null
+  const main = owner && (await localize(owner, searchParams)).page
   // A page prepared for later brings its pictures too, so it opens complete.
   if (!pageLoad) preloadPictures(data.page.layout_mode, blocks)
   const live = loadBioLiveData(blocks)
@@ -81,9 +124,24 @@ export async function PublicBioPage({
           ),
         }}
       />
-      <BioPageView page={data.page} blocks={blocks} live={await live.data} />
-      <PageTransitions pageId={data.page.id} />
-      <ClickTracker key={data.page.lang} />
+      <BioPageView
+        page={data.page}
+        blocks={blocks}
+        live={await live.data}
+        menu={await menuOf(slug, data.page.style.menu)}
+      />
+      {preview ? (
+        <p className="fixed inset-x-0 top-0 z-50 bg-black/80 py-1.5 text-center text-xs text-white">
+          {data.page.lang.startsWith("it")
+            ? "Anteprima privata: non ancora pubblicata"
+            : "Private preview: not published yet"}
+        </p>
+      ) : (
+        <>
+          <PageTransitions pageId={data.page.id} byServer={pageLoad} />
+          <ClickTracker key={data.page.lang} />
+        </>
+      )}
     </div>
   )
 }

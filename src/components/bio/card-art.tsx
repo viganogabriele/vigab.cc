@@ -23,6 +23,25 @@ export function EmbedArt({ shape }: { shape: BioEmbed["shape"] }) {
         ))}
       </span>
     )
+  if (shape === "board") return null
+  if (shape === "map")
+    return (
+      <svg
+        aria-hidden="true"
+        className={styles.branches}
+        viewBox="0 0 200 120"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+      >
+        <path d="M-4 96 62 58l58 20 84-44M40 124 62 58 48-4M120 78l22 46M120 78 150-4" />
+        <path
+          d="M96 66c-13-15-20-25-20-35a20 20 0 0 1 40 0c0 10-7 20-20 35z"
+          fill="var(--art-fill)"
+        />
+        <circle cx="96" cy="31" r="7" />
+      </svg>
+    )
   return (
     <span aria-hidden="true" className={styles.record}>
       <span className={styles.disc} />

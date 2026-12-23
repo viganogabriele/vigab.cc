@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { describeAvailability } from "@/lib/availability"
 import { copyToClipboard } from "@/lib/clipboard"
+import type { NewLink } from "@/lib/new-link"
 import { URLRecord, type UrlRecord } from "@/lib/schemas"
 import { displayUrl, makeShortUrl } from "@/lib/utils"
 import { useDomain } from "./domain-provider"
@@ -20,6 +21,8 @@ import { Button } from "./ui/button"
 
 interface CreateUrlDialogProps {
   open: boolean
+  /** What the first link of this dialog begins with. */
+  start?: NewLink
   onOpenChange: (open: boolean) => void
   /** Called for every new link; the dialog stays open to copy it. */
   onSuccess: () => void
@@ -88,11 +91,12 @@ function Created({
 
 export function CreateUrlDialog({
   open,
+  start,
   onOpenChange,
   onSuccess,
 }: CreateUrlDialogProps) {
-  const domain = useDomain()
   const [created, setCreated] = useState<UrlRecord | null>(null)
+  const [used, setUsed] = useState<NewLink>()
   const change = (next: boolean) => {
     if (next) setCreated(null)
     onOpenChange(next)
@@ -128,7 +132,10 @@ export function CreateUrlDialog({
         {created ? (
           <Created
             link={created}
-            onAnother={() => setCreated(null)}
+            onAnother={() => {
+              setUsed(start)
+              setCreated(null)
+            }}
             onDone={() => change(false)}
           />
         ) : (
@@ -140,6 +147,7 @@ export function CreateUrlDialog({
               </DialogDescription>
             </DialogHeader>
             <LinkForm
+              start={used === start ? undefined : start}
               submitLabel="Create"
               submittingLabel="Creating…"
               onSubmit={create}

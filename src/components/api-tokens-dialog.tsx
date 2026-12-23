@@ -35,6 +35,7 @@ const SCOPE_LABELS: Record<ApiScope, string> = {
   "urls:write": "Create, change and delete links",
   "bio:read": "Read the bio page",
   "bio:write": "Change the bio page",
+  "conversions:write": "Report conversions, for example from your shop",
 }
 const EXPIRY = { "30 days": 30, "90 days": 90, "1 year": 365, Never: 0 }
 

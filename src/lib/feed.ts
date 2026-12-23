@@ -66,8 +66,8 @@ function link(xml: string) {
   return (own && attribute(own, "href")) || text(xml, "link")
 }
 
-/** The newest entry of an RSS or Atom document, or null when it has none. */
-export function newestFeedItem(xml: string, baseUrl: string): FeedItem | null {
+/** The entries of an RSS or Atom document, newest first. */
+export function feedItems(xml: string, baseUrl: string, limit = 1): FeedItem[] {
   const name = /<entry[\s>]/i.test(xml) ? "entry" : "item"
   const items: FeedItem[] = []
   let at = 0
@@ -93,12 +93,10 @@ export function newestFeedItem(xml: string, baseUrl: string): FeedItem | null {
       published: Number.isNaN(+date) ? null : date.toISOString(),
     })
   }
-  // Feeds are not always sorted; without dates the first one is the newest.
-  return items.reduce<FeedItem | null>(
-    (best, item) =>
-      !best || (item.published ?? "") > (best.published ?? "") ? item : best,
-    null
-  )
+  // Feeds are not always sorted; entries without a date keep their order.
+  return items
+    .sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""))
+    .slice(0, limit)
 }
 
 type Fetch = typeof safeFetch
@@ -137,18 +135,19 @@ export function feedLinkOf(html: string, baseUrl: string): string | null {
   return null
 }
 
-/** Read the newest entry of a feed, or of the page that declares one. */
-export async function fetchLatestItem(
+/** Read the newest entries of a feed, or of the page that declares one. */
+export async function fetchFeed(
   url: string,
+  limit = 1,
   fetch: Fetch = safeFetch
-): Promise<FeedItem> {
+): Promise<FeedItem[]> {
   let page = await read(url, fetch)
   if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(page.body.slice(0, 2000))) {
     const declared = feedLinkOf(page.body, page.url)
     if (!declared) throw new FeedError("No RSS or Atom feed found there.")
     page = await read(declared, fetch)
   }
-  const item = newestFeedItem(page.body, page.url)
-  if (!item) throw new FeedError("This feed has no entries yet.")
-  return item
+  const items = feedItems(page.body, page.url, limit)
+  if (!items.length) throw new FeedError("This feed has no entries yet.")
+  return items
 }

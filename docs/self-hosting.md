@@ -57,6 +57,11 @@ variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, and `DB_NAME`) are also
 supported. `DOMAIN` is the value used when displaying and encoding short URLs. It
 is read when the server runs, so a prebuilt image works with any domain.
 
+`EXTRA_DOMAINS` (`go.example.com,example.org`) names other domains that point to
+the same deployment. They open every short link; the dashboard and the bio pages
+stay on `DOMAIN`. A link can also be made for one of them only: the same code
+then leads elsewhere on the others.
+
 The database connection is **not encrypted** unless you ask for it. When the
 database is on another host, add `?sslmode=verify-full` to `DB_URL`, or set
 `PGSSLMODE=verify-full` with the component variables. The server certificate
@@ -165,6 +170,13 @@ The redirect handler uses the Next.js Data Cache for successful lookups.
 Changes made through the app invalidate the affected codes. GET requests
 schedule counters and analytics after the response. HEAD requests return
 the same redirect without recording a visit.
+
+## Conversions
+
+A link that tracks conversions adds `?vgb=<code>` to its destination. Your site
+then calls `POST /api/conversions` with
+`{"ref": "<value of vgb>", "event": "signup"}` and an API token that can do only
+that.
 
 ## Security and privacy notes
 

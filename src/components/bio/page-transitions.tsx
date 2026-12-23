@@ -19,7 +19,7 @@ const PATIENCE_MS = 250
 // next lives here.
 let arrived: (() => void) | null = null
 let transition: ViewTransition | null = null
-/** The last address whose view was counted. The server counts the first one. */
+/** The last address whose view was counted. The server counts page loads. */
 let counted: string | null = null
 /** The event we send again ourselves, once the old page has been captured. */
 let replayed: Event | null = null
@@ -138,11 +138,12 @@ function arrive(here: string) {
 }
 
 /** Links, Back and Forward: all of them loaded, and counted, a page before. */
-function countView(pageId: number, here: string) {
+function countView(pageId: number, here: string, byServer: boolean) {
   const first = counted === null
   if (counted === here) return
   counted = here
-  if (first) return
+  // A page behind a password arrives after the one that asked for it.
+  if (first && byServer) return
   // The names in the address say where the visit came from (`?src=cv`).
   const asked = new URLSearchParams(here.split("?")[1])
   const marks = new URLSearchParams()
@@ -162,7 +163,14 @@ function forgetScroll() {
  * Opens the other bio pages without loading the site again: they are fetched
  * ahead of time and follow each other in one short animation.
  */
-export function PageTransitions({ pageId }: { pageId: number }) {
+export function PageTransitions({
+  pageId,
+  byServer,
+}: {
+  pageId: number
+  /** Whether the server counted this view, because it was a page load. */
+  byServer: boolean
+}) {
   const router = useRouter()
   const path = usePathname()
   const query = useSearchParams().toString()
@@ -171,7 +179,7 @@ export function PageTransitions({ pageId }: { pageId: number }) {
 
   useLayoutEffect(() => arrive(here), [here])
 
-  useEffect(() => countView(pageId, here), [pageId, here])
+  useEffect(() => countView(pageId, here, byServer), [pageId, here, byServer])
 
   useEffect(() => {
     const targetOf = (event: Event) => {

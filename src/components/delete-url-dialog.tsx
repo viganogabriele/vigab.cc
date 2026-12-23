@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import type { UrlRecord } from "@/lib/schemas"
+import { displayUrl, makeAliasUrl } from "@/lib/utils"
 import { useDomain } from "./domain-provider"
 import { Button } from "./ui/button"
 import {
@@ -29,9 +30,12 @@ export function DeleteUrlDialog({
   const handleDelete = async (shortCode: string) => {
     setDeleting(true)
     try {
-      const response = await fetch(`/api/urls/${shortCode}`, {
-        method: "DELETE",
-      })
+      const response = await fetch(
+        `/api/urls/${encodeURIComponent(shortCode)}`,
+        {
+          method: "DELETE",
+        }
+      )
       if (response.ok) {
         toast.success("Link deleted")
         onDeleted()
@@ -57,15 +61,16 @@ export function DeleteUrlDialog({
             <DialogTitle>Delete this link?</DialogTitle>
             <DialogDescription>
               {url.aliases.length > 0
-                ? `The link and its ${url.aliases.length === 1 ? "alias" : `${url.aliases.length} aliases`} will stop working, and the click history will be lost.`
-                : "It will stop working, and its click history will be lost."}{" "}
-              This cannot be undone.
+                ? `The link and its ${url.aliases.length === 1 ? "alias" : `${url.aliases.length} aliases`} will stop working, and the detailed statistics will be lost.`
+                : "It will stop working, and its detailed statistics will be lost."}{" "}
+              The history can bring the link back. To only hide it from the
+              list, archive it instead.
             </DialogDescription>
           </DialogHeader>
           <ul className="max-h-48 overflow-y-auto rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm">
             {[url.short_code, ...url.aliases].map((code) => (
               <li key={code} className="truncate">
-                {domain}/{code}
+                {displayUrl(makeAliasUrl(domain, code))}
               </li>
             ))}
           </ul>

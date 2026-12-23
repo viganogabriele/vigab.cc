@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache"
 import { z } from "zod"
 import { env } from "@/env"
 import { calendar } from "./contributions"
-import { type FeedItem, fetchLatestItem } from "./feed"
+import { type FeedItem, fetchFeed } from "./feed"
 import { githubRepository } from "./repository"
 import { safeFetch } from "./safe-fetch"
 import type { BioBlock } from "./schemas"
@@ -16,7 +16,7 @@ export type BioLiveData = Record<
     stats?: { label: string; value: number }[]
     releases?: { name: string; date: string }[]
     contributions?: ReturnType<typeof calendar>
-    item?: FeedItem
+    items?: FeedItem[]
     repository?: RepositoryFacts
   }
 >
@@ -51,9 +51,11 @@ async function fetchRepository(path: string): Promise<RepositoryFacts> {
 const cachedRepository = unstable_cache(fetchRepository, ["bio-repository"], {
   revalidate: 6 * HOUR,
 })
-const cachedItem = unstable_cache(
-  (url: string) => fetchLatestItem(url),
-  ["bio-feed"],
+/** Entries read from every feed: as many as a card can show. */
+const MAX_ENTRIES = 6
+const cachedItems = unstable_cache(
+  (url: string) => fetchFeed(url, MAX_ENTRIES),
+  ["bio-feed-v2"],
   { revalidate: HOUR }
 )
 
@@ -75,60 +77,61 @@ async function quietly<T>(key: string, load: () => Promise<T>) {
 
 /** Load what the blocks need. `done` settles when everything is cached. */
 export function loadBioLiveData(
-  blocks: readonly (Pick<BioBlock, "id" | "block_type" | "direct_url"> & {
-    title?: string
-    content?: string | null
-    look?: BioBlock["look"]
-  })[]
+  blocks: readonly (Pick<BioBlock, "id" | "block_type" | "direct_url"> &
+    Partial<Pick<BioBlock, "extra" | "title" | "content" | "look">>)[]
 ): { data: Promise<BioLiveData>; done: Promise<unknown> } {
   const data: BioLiveData = {}
   const done = Promise.all(
-    blocks.map(async ({ id, block_type, direct_url, title, content, look }) => {
-      if (
-        block_type === "activity" &&
-        content &&
-        repositoryName.test(content)
-      ) {
-        const path = `repos/${content}/releases?per_page=3`
-        const releases = await quietly(path, () => publicData(path))
-        if (Array.isArray(releases)) data[id] = { releases }
+    blocks.map(
+      async ({ id, block_type, direct_url, extra, title, content, look }) => {
+        if (
+          block_type === "activity" &&
+          content &&
+          repositoryName.test(content)
+        ) {
+          const path = `repos/${content}/releases?per_page=3`
+          const releases = await quietly(path, () => publicData(path))
+          if (Array.isArray(releases)) data[id] = { releases }
+        }
+        if (block_type === "stats" && content && validStats(content)) {
+          const rows = await Promise.all(
+            entries(content).map(async ({ label, value }) => {
+              if (/^\d+$/.test(value)) return { label, value: Number(value) }
+              if (value === "clicks" && !look?.publish_clicks) return null
+              const path = value.startsWith("repos:")
+                ? `users/${value.slice(6)}`
+                : `repos/${value.slice(6)}`
+              const n =
+                value === "clicks"
+                  ? await quietly("clicks", async () =>
+                      (
+                        await import("./url-service")
+                      ).urlService.totalBioClicks()
+                    )
+                  : await quietly(path, () => publicData(path))
+              return typeof n === "number" ? { label, value: n } : null
+            })
+          )
+          data[id] = { stats: rows.filter((r) => r !== null) }
+        }
+        if (block_type === "contributions" && title && env.GITHUB_TOKEN) {
+          const contributions = await quietly(`calendar:${title}`, () =>
+            cachedCalendar(title)
+          )
+          if (contributions) data[id] = { contributions }
+        }
+        if (!direct_url) return
+        if (block_type === "feed") {
+          const items = await quietly(direct_url, () => cachedItems(direct_url))
+          if (items) data[id] = { items: items.slice(0, extra?.count ?? 1) }
+        }
+        const path = block_type === "link" && githubRepository(direct_url)
+        if (path) {
+          const repository = await quietly(path, () => cachedRepository(path))
+          if (repository) data[id] = { repository }
+        }
       }
-      if (block_type === "stats" && content && validStats(content)) {
-        const rows = await Promise.all(
-          entries(content).map(async ({ label, value }) => {
-            if (/^\d+$/.test(value)) return { label, value: Number(value) }
-            if (value === "clicks" && !look?.publish_clicks) return null
-            const path = value.startsWith("repos:")
-              ? `users/${value.slice(6)}`
-              : `repos/${value.slice(6)}`
-            const n =
-              value === "clicks"
-                ? await quietly("clicks", async () =>
-                    (await import("./url-service")).urlService.totalBioClicks()
-                  )
-                : await quietly(path, () => publicData(path))
-            return typeof n === "number" ? { label, value: n } : null
-          })
-        )
-        data[id] = { stats: rows.filter((r) => r !== null) }
-      }
-      if (block_type === "contributions" && title && env.GITHUB_TOKEN) {
-        const contributions = await quietly(`calendar:${title}`, () =>
-          cachedCalendar(title)
-        )
-        if (contributions) data[id] = { contributions }
-      }
-      if (!direct_url) return
-      if (block_type === "feed") {
-        const item = await quietly(direct_url, () => cachedItem(direct_url))
-        if (item) data[id] = { item }
-      }
-      const path = block_type === "link" && githubRepository(direct_url)
-      if (path) {
-        const repository = await quietly(path, () => cachedRepository(path))
-        if (repository) data[id] = { repository }
-      }
-    })
+    )
   )
   let timer: ReturnType<typeof setTimeout>
   const patience = new Promise<void>((resolve) => {

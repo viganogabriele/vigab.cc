@@ -2,17 +2,21 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+  Clock,
   Copy,
+  Download,
   Ellipsis,
   ExternalLink,
   Eye,
   EyeOff,
+  History,
   Loader2,
   Palette,
   Pencil,
   Plus,
   Redo2,
   Rows3,
+  Settings,
   Trash2,
   Undo2,
 } from "lucide-react"
@@ -20,6 +24,7 @@ import { useEffect, useReducer, useRef, useState } from "react"
 import { toast } from "sonner"
 import { bioFontVariables } from "@/app/bio-fonts"
 import type { DashboardProps } from "@/components/dashboard"
+import { useDomain } from "@/components/domain-provider"
 import { IconButton } from "@/components/icon-button"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,9 +40,11 @@ import {
   type BioPagePutInput,
   type BioPageWithBlocksApiResponse,
   BioPageWithBlocksResponse,
+  type StoredBioDocument,
 } from "@/lib/bio-contract"
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
+import { saveFile } from "@/lib/qr-files"
 import { cn } from "@/lib/utils"
 import type { BioScreen } from "../bio-presentation"
 import { AddDialog, type Placement } from "./add-dialog"
@@ -53,6 +60,7 @@ import {
   type Doc,
   documentBody,
   fingerprint,
+  fromDocument,
   historyReducer,
   moveBlock,
   newBlock,
@@ -64,12 +72,14 @@ import {
   withLook,
   withPhone,
 } from "./model"
+import { useSettings, WaitingDraft } from "./page-dialogs"
 import { type PageStep, Pages } from "./pages"
 import { Preview } from "./preview"
 import { ProfilePanel } from "./profile-panel"
 import { bioQuery, loadBio, on } from "./query"
 import { BioEditorSkeleton, editorColumns, editorFrame } from "./skeleton"
 import { Stats } from "./stats"
+import { exportDocument } from "./templates"
 import { useDrill } from "./use-drill"
 
 type Saved = { doc: Doc; revision: string | null }
@@ -175,6 +185,8 @@ function Editor({
   const [showPreview, setShowPreview] = useState(false)
   const [step, setStep] = useState<PageStep | null>(null)
   const root = useRef<HTMLDivElement>(null)
+  const domain = useDomain()
+  const { data: settings } = useSettings(slug, saved.revision !== null)
 
   // Publishing is an action of its own, never a pending change of the draft.
   const online = saved.doc.page.is_published
@@ -188,6 +200,26 @@ function Editor({
 
   const change = (doc: (doc: Doc) => Doc, tag?: string) =>
     dispatch({ type: "change", doc, tag, at: Date.now() })
+  const load = (document: StoredBioDocument) => {
+    // A card that is open closes by itself when the document has none like it.
+    change((doc) => fromDocument(document, { ...saved.doc, page: doc.page }))
+  }
+  const exportPage = () => {
+    const file = new Blob(
+      [
+        JSON.stringify(
+          exportDocument(draft, ({ url_id, short_code }) => {
+            const code = short_code ?? links.get(url_id ?? 0)?.short_code
+            return code ? `https://${domain}/${code}` : null
+          }),
+          null,
+          2
+        ),
+      ],
+      { type: "application/json" }
+    )
+    saveFile(file, `${slug ?? "bio"}.json`)
+  }
   const updatePage = (values: Partial<BioPagePutInput>, tag?: string) =>
     change((doc) => ({ ...doc, page: { ...doc.page, ...values } }), tag)
   const updateBlock = (key: string, values: Partial<Block>, tag?: string) =>
@@ -290,6 +322,8 @@ function Editor({
       client.setQueryData(bioQuery(readUrls, slug).queryKey, result)
       void client.invalidateQueries({ queryKey: ["bio-pages"] })
       void client.invalidateQueries({ queryKey: ["bio-block-clicks"] })
+      // Saving replaces a draft that was waiting.
+      void client.invalidateQueries({ queryKey: ["bio-settings", slug] })
       // The short links can be filtered by whether the bio uses them.
       void client.invalidateQueries({ queryKey: ["urls"] })
       toast.success(
@@ -353,9 +387,8 @@ function Editor({
     cameFrom.current = null
   }, [selected])
 
-  const save = (is_published = online) => {
-    if (!writeBio || saving.isPending) return
-    if (!dirty && is_published === online) return
+  /** Opens and explains what stops this page from being saved. */
+  const hasProblem = () => {
     const pageError = pageProblem(page)
     const broken = blocks.find(blockProblem)
     if (pageError || broken) {
@@ -367,8 +400,13 @@ function Editor({
           : "visibility"
       )
       toast.error(pageError ?? (broken && blockProblem(broken)))
-      return
+      return true
     }
+    return false
+  }
+  const save = (is_published = online) => {
+    if (!writeBio || saving.isPending) return
+    if ((!dirty && is_published === online) || hasProblem()) return
     saving.mutate({ ...draft, page: { ...page, is_published } })
   }
 
@@ -462,6 +500,10 @@ function Editor({
           step={step}
           setStep={setStep}
           go={go}
+          doc={draft}
+          saved={saved.doc}
+          load={load}
+          reset={() => dispatch({ type: "reset", doc: saved.doc })}
         />
         <output className="flex items-center gap-2 text-xs text-muted-foreground sm:ml-1">
           <span
@@ -478,9 +520,15 @@ function Editor({
             ? "Read-only"
             : dirty
               ? "Unsaved changes"
-              : online
-                ? "Online"
-                : "Draft"}
+              : !online
+                ? "Draft"
+                : settings?.takeover
+                  ? "Leads elsewhere"
+                  : settings?.has_password
+                    ? "Online, with a password"
+                    : settings?.visibility === "unlisted"
+                      ? "Online, unlisted"
+                      : "Online"}
         </output>
         <div className="ml-auto flex items-center gap-2">
           <div className="hidden gap-2 lg:flex">{historyButtons}</div>
@@ -514,8 +562,30 @@ function Editor({
               >
                 <Copy /> Copy link
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={exportPage}>
+                <Download /> Export as a file
+              </DropdownMenuItem>
               {writeBio && (
                 <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={!saved.revision || (online && !dirty)}
+                    onSelect={() => !hasProblem() && setStep("keep")}
+                  >
+                    <Clock /> Keep for later or schedule
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={!saved.revision}
+                    onSelect={() => setStep("versions")}
+                  >
+                    <History /> Earlier versions
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={!saved.revision}
+                    onSelect={() => setStep("settings")}
+                  >
+                    <Settings /> Page settings
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={dirty || !saved.revision}
@@ -551,6 +621,15 @@ function Editor({
           <div className="hidden gap-2 lg:flex">{saveButtons}</div>
         </div>
       </div>
+
+      {settings?.has_draft && (
+        <WaitingDraft
+          slug={slug}
+          settings={settings}
+          canWrite={writeBio}
+          load={load}
+        />
+      )}
 
       {/* On large screens the preview is always there, beside the two tabs. */}
       <Segmented

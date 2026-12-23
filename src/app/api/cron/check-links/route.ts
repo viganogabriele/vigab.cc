@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
-import { checkLinks } from "@/lib/link-checker"
+import { runDailyJobs } from "@/lib/daily-jobs"
 import { isPlaceholderSecret } from "@/lib/placeholder-secret"
 
 export const dynamic = "force-dynamic"
@@ -16,10 +16,10 @@ function isAuthorized(request: Request) {
   )
 }
 
-/** Daily job (see `vercel.json`): broken links and expired visitor hashes. */
+/** Daily job (see `vercel.json`): broken links, reminders and old data. */
 export async function GET(request: Request) {
   if (!isAuthorized(request))
     return Response.json({ error: "Unauthorized" }, { status: 401 })
   await analyticsService.purgeExpiredDedup()
-  return Response.json(await checkLinks())
+  return Response.json(await runDailyJobs())
 }

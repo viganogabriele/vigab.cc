@@ -1,5 +1,6 @@
 import { parseCsv, toCsv, unescapeFormula } from "./csv"
 import type { UrlRecord } from "./schemas"
+import { makeShortUrl } from "./utils"
 import { type CreateUrlInput, createUrlSchema } from "./validations"
 
 export const MAX_IMPORT_ROWS = 500
@@ -29,11 +30,18 @@ export function linksToCsv(links: readonly UrlRecord[], domain: string) {
       "og_description",
       "og_image",
       "targets",
+      "variants",
+      "notice",
+      "backup_url",
+      "project",
+      "notes",
+      "archived",
+      "track_conversions",
     ],
     links.map((link) => [
       link.short_code,
       link.original_url,
-      `https://${domain}/${link.short_code}`,
+      makeShortUrl(domain, link),
       link.aliases.join(LIST),
       link.tags.join(LIST),
       link.is_starred,
@@ -50,11 +58,19 @@ export function linksToCsv(links: readonly UrlRecord[], domain: string) {
       link.og_description,
       link.og_image,
       link.targets.length ? JSON.stringify(link.targets) : null,
+      link.variants.length ? JSON.stringify(link.variants) : null,
+      link.notice && JSON.stringify(link.notice),
+      link.backup_url,
+      link.project,
+      link.notes,
+      link.archived_at !== null,
+      link.track_conversions,
     ])
   )
 }
 
-// Column names we accept, compared without case, spaces, "_" and "-".
+// Column names we accept, compared without case, spaces, "_" and "-". The
+// second group is what Bitly, YOURLS, Short.io, Dub and Rebrandly call them.
 const COLUMNS: Record<string, keyof CreateUrlInput> = {
   url: "url",
   originalurl: "url",
@@ -74,6 +90,44 @@ const COLUMNS: Record<string, keyof CreateUrlInput> = {
   ogdescription: "og_description",
   ogimage: "og_image",
   targets: "targets",
+  variants: "variants",
+  notice: "notice",
+  backupurl: "backup_url",
+  project: "project",
+  notes: "notes",
+  archived: "archived",
+  trackconversions: "track_conversions",
+
+  keyword: "shortCode",
+  key: "shortCode",
+  slashtag: "shortCode",
+  path: "shortCode",
+  backhalf: "shortCode",
+  custombackhalf: "shortCode",
+  link: "shortCode",
+  shortlink: "shortCode",
+  shorturl: "shortCode",
+  bitlink: "shortCode",
+  longlink: "url",
+  originallink: "url",
+  destinationurl: "url",
+  target: "url",
+  labels: "tags",
+  folder: "project",
+  campaign: "project",
+  description: "notes",
+  comments: "notes",
+  title: "notes",
+}
+
+const TRUE = /^(true|vero|yes|s[iì]|1)$/i
+
+/** The code at the end of a short link: "https://bit.ly/abc" becomes "abc". */
+function codeFromLink(value: string): string {
+  const path = value
+    .replace(/^[a-z]+:\/\//i, "")
+    .match(/^[\w.-]+\.[a-z]{2,}\/(.+)$/i)
+  return (path?.[1] ?? value).replace(/^\/+|\/+$/g, "")
 }
 
 function parseJson(value: string): unknown {
@@ -99,6 +153,8 @@ export function parseLinksCsv(csv: string): ImportRow[] {
     name.toLowerCase().replace(/[\s_-]/g, "")
   )
   const fields = names.map((name) => COLUMNS[name])
+  // Our own files name every link both ways.
+  const foreign = !(names.includes("shortcode") && names.includes("url"))
   const hasPassword = names.indexOf("haspassword")
   const limitedClicks = names.indexOf("limitedclicks")
   if (!fields.includes("url"))
@@ -112,13 +168,19 @@ export function parseLinksCsv(csv: string): ImportRow[] {
       const cell = cells[index] ?? ""
       // Exports have no passwords, so an apostrophe there is part of one.
       const value = (field === "password" ? cell : unescapeFormula(cell)).trim()
-      if (!field || !value) continue
+      if (!field || !value || input[field] !== undefined) continue
       if (field === "aliases" || field === "tags")
         input[field] = value
-          .split(LIST)
+          // Other services separate tags with commas; names with a comma are
+          // only safe in our own files, which use the bar.
+          .split(foreign && !value.includes(LIST) ? "," : LIST)
           .map((item) => item.trim())
           .filter(Boolean)
-      else if (field === "targets") input[field] = parseJson(value)
+      else if (["targets", "variants", "notice"].includes(field))
+        input[field] = parseJson(value)
+      else if (field === "archived" || field === "track_conversions") {
+        if (TRUE.test(value)) input[field] = true
+      } else if (field === "shortCode") input[field] = codeFromLink(value)
       else input[field] = field === "max_clicks" ? Number(value) : value
     }
     const parsed = createUrlSchema.safeParse(input)

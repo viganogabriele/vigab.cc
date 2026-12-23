@@ -2,30 +2,55 @@
 
 import { ArrowUpToLine, Plus, TriangleAlert, X } from "lucide-react"
 import { useId, useState } from "react"
+import { useDebounce } from "use-debounce"
+import { useDuplicates } from "@/hooks/platform"
+import { splitCode } from "@/lib/codes"
 import {
   accessChanges,
   accessDraft,
   accessProblem,
   targetProblem,
+  variantsProblem,
 } from "@/lib/link-access-draft"
 import { readUtm, UTM_FIELDS } from "@/lib/redirect-url"
 import type { UrlRecord } from "@/lib/schemas"
+import {
+  displayCode,
+  displayUrl,
+  makeAliasUrl,
+  makeShortUrl,
+} from "@/lib/utils"
 import {
   destinationSchema,
   type LinkSettingsInput,
   newShortCodeValidator,
   tagSchema,
 } from "@/lib/validations"
-import { useDomain } from "./domain-provider"
+import { useDomain, useExtraDomains } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { LinkAccessFields, useAccessSummary } from "./link-access-fields"
-import { LinkPreviewFields, LinkTargetFields } from "./link-sharing-fields"
+import {
+  backupSummary,
+  LinkBackupFields,
+  LinkNotesFields,
+  LinkNoticeFields,
+  noticeMode,
+} from "./link-page-fields"
+import { LinkTargetFields, LinkVariantFields } from "./link-rules-fields"
+import { LinkPreviewFields } from "./link-sharing-fields"
 import { TagChip } from "./tag-chip"
 import { Button } from "./ui/button"
 import { DialogFooter } from "./ui/dialog"
 import { Disclosure } from "./ui/disclosure"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select"
 import { Switch } from "./ui/switch"
 import { UtmFields } from "./utm-fields"
 
@@ -50,22 +75,92 @@ function FieldError({ id, error }: { id: string; error?: string }) {
   )
 }
 
-/** Input for a short code, with the domain shown as a fixed prefix. */
-function CodeInput(props: React.ComponentProps<typeof Input>) {
+/**
+ * Input for a short code after its domain. Where there are other domains, the
+ * prefix chooses one: its codes are stored as "go.example.com:promo".
+ */
+function CodeInput({
+  value,
+  onValueChange,
+  ...props
+}: Omit<React.ComponentProps<typeof Input>, "value" | "onChange"> & {
+  value: string
+  onValueChange: (code: string) => void
+}) {
   const domain = useDomain()
+  const domains = useExtraDomains()
+  const { host, path } = splitCode(value)
   return (
     <div className="flex min-w-0 flex-1 items-center rounded-md border bg-input/30 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive">
-      <span className="shrink-0 pl-3 font-mono text-sm text-muted-foreground">
-        {domain}/
-      </span>
+      {domains.length ? (
+        <Select
+          value={host ?? domain}
+          onValueChange={(next) =>
+            onValueChange(next === domain ? path : `${next}:${path}`)
+          }
+        >
+          <SelectTrigger
+            aria-label="Domain"
+            className="h-8.5 max-w-44 shrink-0 border-0 bg-transparent pr-1 pl-3 font-mono text-muted-foreground shadow-none focus-visible:ring-0 dark:bg-transparent"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {[domain, ...domains].map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}/
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span className="shrink-0 pl-3 font-mono text-sm text-muted-foreground">
+          {domain}/
+        </span>
+      )}
       <Input
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
         {...props}
+        value={path}
+        onChange={(e) =>
+          onValueChange(host ? `${host}:${e.target.value}` : e.target.value)
+        }
         className="h-8.5 border-0 bg-transparent pl-0.5 font-mono shadow-none focus-visible:ring-0 dark:bg-transparent"
       />
     </div>
+  )
+}
+
+/** Links that already lead there, so nobody makes the same one twice. */
+function Duplicates({ destination }: { destination: string }) {
+  const domain = useDomain()
+  const [url] = useDebounce(destination, 500)
+  const valid = destinationSchema.safeParse(url).success
+  const { data: links = [] } = useDuplicates(valid ? url : null)
+  return (
+    // Always there, so a match never pushes the form down.
+    <p className="min-h-4 truncate text-xs text-muted-foreground">
+      {links.length > 0 && url === destination && (
+        <>
+          Already shortened as{" "}
+          {links.slice(0, 3).map((link, index) => (
+            <span key={link.id}>
+              {index > 0 && ", "}
+              <a
+                href={`${makeShortUrl(domain, link)}+`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-blue-400 hover:underline"
+              >
+                {displayCode(link.short_code)}
+              </a>
+            </span>
+          ))}
+        </>
+      )}
+    </p>
   )
 }
 
@@ -79,12 +174,15 @@ function firstError(result: {
 /** The fields shared by "create" and "edit"; pass `initial` when editing. */
 export function LinkForm({
   initial,
+  start,
   submitLabel,
   submittingLabel,
   onSubmit,
   onCancel,
 }: {
   initial?: UrlRecord
+  /** What a new link begins with, e.g. from a bookmarklet. */
+  start?: { url?: string; shortCode?: string; tags?: string[] }
   submitLabel: string
   submittingLabel: string
   /** Resolves to an error message to show, or null once saved. */
@@ -93,10 +191,12 @@ export function LinkForm({
 }) {
   const domain = useDomain()
   const id = useId()
-  const [url, setUrl] = useState(initial?.original_url ?? "")
-  const [shortCode, setShortCode] = useState(initial?.short_code ?? "")
+  const [url, setUrl] = useState(initial?.original_url ?? start?.url ?? "")
+  const [shortCode, setShortCode] = useState(
+    initial?.short_code ?? start?.shortCode ?? ""
+  )
   const [aliases, setAliases] = useState(initial?.aliases ?? [])
-  const [tags, setTags] = useState(initial?.tags ?? [])
+  const [tags, setTags] = useState(initial?.tags ?? start?.tags ?? [])
   const [savedAccess] = useState(() => accessDraft(initial))
   const [access, setAccess] = useState(savedAccess)
   const [aliasDraft, setAliasDraft] = useState("")
@@ -255,7 +355,7 @@ export function LinkForm({
     <>
       <Disclosure
         title="Aliases"
-        summary={finalAliases.map((item) => `/${item}`).join(", ") || "None"}
+        summary={finalAliases.map(displayCode).join(", ") || "None"}
         className="flex flex-col gap-1.5"
       >
         <p className="text-xs text-muted-foreground">
@@ -269,8 +369,7 @@ export function LinkForm({
                 className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-3"
               >
                 <span className="min-w-0 flex-1 truncate font-mono text-sm">
-                  <span className="text-muted-foreground">{domain}/</span>
-                  {alias}
+                  {displayUrl(makeAliasUrl(domain, alias))}
                 </span>
                 {initial && (
                   <Button
@@ -278,7 +377,7 @@ export function LinkForm({
                     variant="ghost"
                     size="sm"
                     onClick={() => makePrimary(alias)}
-                    aria-label={`Make /${alias} the primary link`}
+                    aria-label={`Make ${displayCode(alias)} the primary link`}
                     className="text-xs text-muted-foreground"
                   >
                     <ArrowUpToLine />
@@ -286,7 +385,7 @@ export function LinkForm({
                   </Button>
                 )}
                 <IconButton
-                  label={`Remove /${alias}`}
+                  label={`Remove ${displayCode(alias)}`}
                   onClick={() => {
                     setAliases(aliases.filter((item) => item !== alias))
                     setFormError(null)
@@ -302,8 +401,8 @@ export function LinkForm({
           <CodeInput
             {...fieldProps("alias")}
             value={aliasDraft}
-            onChange={(e) => {
-              setAliasDraft(e.target.value)
+            onValueChange={(code) => {
+              setAliasDraft(code)
               setError("alias")
             }}
             onKeyDown={addOnEnter(commitAlias)}
@@ -327,7 +426,7 @@ export function LinkForm({
         />
       </Disclosure>
       <Disclosure
-        title="By country and device"
+        title="Rules"
         summary={
           access.targets.length === 0
             ? "Same for everyone"
@@ -336,7 +435,39 @@ export function LinkForm({
               : `${access.targets.length} rules`
         }
       >
-        <LinkTargetFields draft={access} onChange={changeAccess} />
+        <LinkTargetFields
+          draft={access}
+          destination={destination}
+          onChange={changeAccess}
+        />
+      </Disclosure>
+      <Disclosure
+        title="Split test"
+        summary={
+          access.variants.length
+            ? access.variants.map(({ name }) => name).join(" / ")
+            : "One destination"
+        }
+      >
+        <LinkVariantFields
+          draft={access}
+          destination={destination}
+          onChange={changeAccess}
+        />
+      </Disclosure>
+      <Disclosure
+        title="Page before the redirect"
+        summary={
+          { none: "None", confirm: "Shown", look: "Only the password page" }[
+            noticeMode(access.notice)
+          ]
+        }
+      >
+        <LinkNoticeFields
+          draft={access}
+          destination={destination}
+          onChange={changeAccess}
+        />
       </Disclosure>
       <Disclosure
         title="Social preview"
@@ -348,6 +479,13 @@ export function LinkForm({
         }
       >
         <LinkPreviewFields draft={access} onChange={changeAccess} />
+      </Disclosure>
+      <Disclosure title="Backup and results" summary={backupSummary(access)}>
+        <LinkBackupFields
+          draft={access}
+          destination={destination}
+          onChange={changeAccess}
+        />
       </Disclosure>
     </>
   )
@@ -376,6 +514,7 @@ export function LinkForm({
           placeholder="https://example.com/page"
         />
         <FieldError id={`${id}-url-error`} error={errors.url} />
+        {!initial && !errors.url && <Duplicates destination={destination} />}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -386,8 +525,8 @@ export function LinkForm({
           <CodeInput
             {...fieldProps("shortCode")}
             value={shortCode}
-            onChange={(e) => {
-              setShortCode(e.target.value)
+            onValueChange={(code) => {
+              setShortCode(code)
               setError("shortCode")
             }}
             placeholder={initial ? undefined : "random, or a name"}
@@ -403,7 +542,10 @@ export function LinkForm({
             />
             <Label htmlFor={`${id}-keep`} className="font-normal">
               <span>
-                Keep <span className="font-mono">/{initial.short_code}</span>{" "}
+                Keep{" "}
+                <span className="font-mono">
+                  {displayCode(initial.short_code)}
+                </span>{" "}
                 working as an alias
               </span>
             </Label>
@@ -457,13 +599,23 @@ export function LinkForm({
           </div>
           <FieldError id={`${id}-tag-error`} error={errors.tag} />
         </Disclosure>
+        <Disclosure
+          title="Project and notes"
+          summary={
+            [access.project.trim(), access.notes.trim() && "Notes"]
+              .filter(Boolean)
+              .join(" · ") || "None"
+          }
+        >
+          <LinkNotesFields draft={access} onChange={changeAccess} />
+        </Disclosure>
         {/* A saved link shows all it has; a new one starts with little. */}
         {initial ? (
           more
         ) : (
           <Disclosure
             title="More options"
-            summary="Aliases, campaign, rules, preview"
+            summary="Aliases, campaign, rules, split, preview"
             className="ml-2 border-l pt-0 pl-4"
           >
             {more}
@@ -477,7 +629,7 @@ export function LinkForm({
           <span className="min-w-0 break-words">
             Will stop working when you save:{" "}
             <span className="font-mono">
-              {removed.map((item) => `/${item}`).join(", ")}
+              {removed.map(displayCode).join(", ")}
             </span>
           </span>
         </p>
@@ -499,7 +651,11 @@ export function LinkForm({
         </Button>
         <Button
           type="submit"
-          disabled={submitting || access.targets.some(targetProblem)}
+          disabled={
+            submitting ||
+            access.targets.some(targetProblem) ||
+            !!variantsProblem(access.variants)
+          }
         >
           {submitting ? submittingLabel : submitLabel}
         </Button>

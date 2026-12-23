@@ -1,5 +1,6 @@
 import { ANALYTICS_SCHEMA_SQL } from "./analytics-schema"
 import { BIO_SCHEMA_SQL } from "./bio-schema"
+import { PLATFORM_SCHEMA_SQL } from "./platform-schema"
 
 /**
  * Consolidated, idempotent database bootstrap DDL.
@@ -124,4 +125,5 @@ export const DATABASE_BOOTSTRAP_SQL = `
   UPDATE urls SET tag = NULL WHERE tag IS NOT NULL;
 
   ${ANALYTICS_SCHEMA_SQL}
+  ${PLATFORM_SCHEMA_SQL}
 `

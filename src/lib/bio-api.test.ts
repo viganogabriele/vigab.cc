@@ -308,6 +308,40 @@ describe("bio API permission matrix", () => {
     ).toBe(403)
   })
 
+  it("asks the same permission to publish clicks from a draft or a copy", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const stats = {
+      block_type: "stats",
+      content: "Total=clicks\nTwo=2",
+      look: { publish_clicks: true },
+    }
+    const page = bioPageSchema.strip().parse(FULL_PAGE)
+    const draft = (blocks: unknown[]) =>
+      callApi("PUT", "/bio/draft", { page, blocks, publish_at: null })
+
+    setCaller(["bio"])
+    expect((await draft([{ id: null, fields: stats }])).status).toBe(403)
+    expect(
+      (
+        await callApi("POST", "/bio/pages", {
+          slug: "copy",
+          document: { page, blocks: [{ id: null, fields: stats }] },
+        })
+      ).status
+    ).toBe(403)
+
+    setCaller(["admin"])
+    const { id } = await (await callApi("POST", "/bio/blocks", stats)).json()
+    setCaller(["bio"])
+    expect((await draft([{ id, fields: stats }])).status).toBe(200)
+    const { status } = await callApi("POST", "/bio/pages", {
+      slug: "copy",
+      from: null,
+    })
+    expect(status).toBe(403)
+  })
+
   it("checks the right to publish clicks on the locked page", async () => {
     await bioService.upsertBioPage(FULL_PAGE)
     const look = { publish_clicks: true }

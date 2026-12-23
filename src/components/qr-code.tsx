@@ -1,108 +1,52 @@
 "use client"
 
-import type { Options } from "qr-code-styling"
-import QRCodeStyling from "qr-code-styling"
-import type React from "react"
-import { useEffect, useMemo, useRef } from "react"
-import logo from "@/assets/logo.png"
-import { type QrOptions, qrColors } from "@/lib/qr-config"
+import { useEffect, useState } from "react"
+import type { QrStyle } from "@/lib/qr-config"
+import { logoData, svgSource } from "@/lib/qr-files"
+import { renderQr } from "@/lib/qr-render"
 import { cn } from "@/lib/utils"
 
-export type QrCodeProps = React.HTMLAttributes<HTMLDivElement> & {
-  url: string
-  options: QrOptions
-  size?: number
-  onImageData?: (data: Blob | null) => void
-}
+/** A checkerboard, so a transparent background can be told from a white one. */
+const CHECKS =
+  "bg-[repeating-conic-gradient(#d4d4d8_0_25%,#fafafa_0_50%)] bg-size-[16px_16px]"
 
-function qrSettings(url: string, options: QrOptions, size: number): Options {
-  const styled = options.style === "styled"
-  const { color, background } = qrColors(options)
-  return {
-    type: "canvas",
-    width: size,
-    height: size,
-    margin: size / 32,
-    data: url,
-    image: styled ? logo.src : undefined,
-    imageOptions: { margin: size / 64 },
-    qrOptions: {
-      typeNumber: 0,
-      mode: "Byte",
-      errorCorrectionLevel: styled ? "Q" : "M",
-    },
-    dotsOptions: { color, type: styled ? "extra-rounded" : "square" },
-    cornersDotOptions: { color },
-    cornersSquareOptions: { color, type: styled ? "extra-rounded" : "square" },
-    backgroundOptions: { color: background ?? "transparent" },
-  }
-}
-
-/** The same code as a scalable file for print. The logo is embedded. */
-export async function qrSvg(url: string, options: QrOptions): Promise<Blob> {
-  const qr = new QRCodeStyling({
-    ...qrSettings(url, options, 1024),
-    type: "svg",
-  })
-  return new Blob([(await qr.getRawData("svg")) as Blob], {
-    type: "image/svg+xml",
-  })
-}
-
+/** Draws a QR code as large as its box, whatever its shape. */
 export function QrCode({
   url,
-  options,
-  size = 256,
-  onImageData,
-  ...props
-}: QrCodeProps) {
-  const ref = useRef<HTMLDivElement>(null)
-
-  const settings = useMemo(
-    () => qrSettings(url, options, size),
-    [url, options, size]
-  )
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: manually updated externally
-  const qr = useMemo(() => new QRCodeStyling(settings), [])
-
+  style,
+  label,
+  className,
+}: {
+  url: string
+  style: QrStyle
+  label: string
+  className?: string
+}) {
+  const [logo, setLogo] = useState<{ name: string; data: string | null }>()
+  const { logo: name } = style
   useEffect(() => {
-    qr.update(settings)
-    qr.getRawData("png").then((data) => {
-      if (onImageData) {
-        let blob: Blob | null = null
-        if (data instanceof Blob) {
-          blob = data
-        } else if (data instanceof Buffer) {
-          blob = new Blob([new Uint8Array(data)], { type: "image/png" })
-        }
-        onImageData(blob)
-      }
-    })
+    if (!name) return
+    let current = true
+    logoData(name).then(
+      (data) => current && setLogo({ name, data }),
+      () => current && setLogo({ name, data: null })
+    )
     return () => {
-      if (onImageData) {
-        onImageData(null)
-      }
+      current = false
     }
-  }, [qr, settings, onImageData])
-
-  useEffect(() => {
-    if (ref.current) {
-      qr.append(ref.current)
-    }
-    return () => {
-      ref.current?.replaceChildren()
-    }
-  }, [qr])
-
+  }, [name])
+  const loaded = name && logo?.name === name ? logo.data : null
+  const { svg } = renderQr(url, style, { logo: loaded })
   return (
-    <div className="flex items-center justify-center border-2 border-dashed border-muted-foreground/25 rounded-lg p-4 overflow-hidden">
-      <div
-        {...props}
-        ref={ref}
-        id="qr-code-preview-container"
-        className={cn(`overflow-hidden bg-muted`, props.className)}
-      />
-    </div>
+    // biome-ignore lint/performance/noImgElement: drawn here, nothing to load
+    <img
+      src={svgSource(svg)}
+      alt={label}
+      className={cn(
+        "size-full rounded-md object-contain",
+        !style.background && CHECKS,
+        className
+      )}
+    />
   )
 }

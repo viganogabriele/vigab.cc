@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@/env", () => ({ env: { GITHUB_TOKEN: "test" } }))
 vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }))
-vi.mock("./feed", () => ({ fetchLatestItem: vi.fn() }))
+vi.mock("./feed", () => ({ fetchFeed: vi.fn() }))
 
 import { loadBioLiveData } from "./bio-live"
-import { type FeedItem, fetchLatestItem } from "./feed"
+import { type FeedItem, fetchFeed } from "./feed"
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -16,17 +16,27 @@ afterEach(() => {
 
 it("does not hold the page back for a site that hangs", async () => {
   const item = { title: "Post", url: "https://ok.example/1", published: null }
-  let answer = (_: FeedItem) => {}
-  vi.mocked(fetchLatestItem).mockImplementation((url) =>
+  let answer = (_: FeedItem[]) => {}
+  vi.mocked(fetchFeed).mockImplementation((url) =>
     url.includes("slow")
       ? new Promise((resolve) => {
           answer = resolve
         })
-      : Promise.resolve(item)
+      : Promise.resolve([item])
   )
   const live = loadBioLiveData([
-    { id: 1, block_type: "feed", direct_url: "https://ok.example/feed" },
-    { id: 2, block_type: "feed", direct_url: "https://slow.example/feed" },
+    {
+      id: 1,
+      block_type: "feed",
+      direct_url: "https://ok.example/feed",
+      extra: null,
+    },
+    {
+      id: 2,
+      block_type: "feed",
+      direct_url: "https://slow.example/feed",
+      extra: null,
+    },
   ])
   const shown = vi.fn()
   const finished = vi.fn()
@@ -36,11 +46,11 @@ it("does not hold the page back for a site that hangs", async () => {
   await vi.advanceTimersByTimeAsync(1199)
   expect(shown).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
-  expect(shown).toHaveBeenCalledExactlyOnceWith({ 1: { item } })
+  expect(shown).toHaveBeenCalledExactlyOnceWith({ 1: { items: [item] } })
 
   // The request goes on after the page was sent, so the cache gets filled.
   expect(finished).not.toHaveBeenCalled()
-  answer(item)
+  answer([item])
   await vi.advanceTimersByTimeAsync(0)
   expect(finished).toHaveBeenCalledOnce()
 })

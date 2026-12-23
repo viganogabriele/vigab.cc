@@ -4203,36 +4203,706 @@ button.socialLink {
   cursor: pointer;
 }
 
+/* The page as something to show: a sheet from below on phones, a card in the
+   middle elsewhere. */
+
 .shareDialog {
-  margin: auto;
-  max-width: min(320px, calc(100vw - 32px));
-  padding: 20px;
-  border: 1px solid var(--bio-border);
-  border-radius: var(--bio-radius);
-  background: var(--bio-surface);
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 24px);
+  margin: 0;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: var(--bio-background);
   color: var(--bio-text);
   text-align: center;
+  overscroll-behavior: contain;
+}
+
+.shareDialog > div {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  border: solid var(--bio-border);
+  border-width: 1px 0 0;
+  border-radius: inherit;
+  background: var(--bio-surface);
+  padding: 28px 20px max(24px, env(safe-area-inset-bottom));
 }
 
 .shareDialog::backdrop {
-  background: #000a;
+  background: rgb(0 0 0 / 0.62);
+  backdrop-filter: blur(6px);
 }
 
-/* A QR code needs a light quiet zone on every theme. */
-.qr {
+/* White on every theme, because that is what cameras read. */
+.shareCode {
+  inline-size: min(272px, 72vw, 46svh);
+  aspect-ratio: 1;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 24px 48px -20px rgb(0 0 0 / 0.45);
+  padding: 4px;
+}
+
+.shareCode img {
+  display: block;
+  border-radius: 20px;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.shareTitle {
+  margin-block-start: 18px;
+  font-family: var(--bio-heading-font);
+  font-size: 1.375rem;
+  font-weight: var(--bio-heading-weight);
+  letter-spacing: var(--bio-heading-tracking);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.shareAddress {
+  margin-block-start: 4px;
+  color: var(--bio-muted);
+  font-size: 0.9375rem;
+}
+
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  max-inline-size: 340px;
+  margin-block-start: 18px;
+}
+
+.shareMain,
+.shareButton {
   display: grid;
   place-items: center;
-  width: 256px;
-  max-width: 100%;
-  aspect-ratio: 1;
-  margin: 0 auto 12px;
-  border-radius: 8px;
-  background: #fff;
+  flex: 1 1 auto;
+  min-block-size: 46px;
+  border: 1px solid var(--bio-border);
+  border-radius: min(99px, calc(var(--bio-radius) * 4));
+  padding: 0 18px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.qr :is(svg, canvas) {
-  max-width: 100%;
-  height: auto;
+.shareMain {
+  flex-basis: 100%;
+  border-color: transparent;
+  background: var(--bio-accent);
+  color: var(--bio-on-accent);
+}
+
+.shareApps {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-block-start: 18px;
+  list-style: none;
+}
+
+.shareApps a,
+.shareClose {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.shareClose {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 14px;
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.shareClose::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  background: currentColor;
+  clip-path: polygon(
+    12% 0,
+    50% 38%,
+    88% 0,
+    100% 12%,
+    62% 50%,
+    100% 88%,
+    88% 100%,
+    50% 62%,
+    12% 100%,
+    0 88%,
+    38% 50%,
+    0 12%
+  );
+}
+
+@media (min-width: 640px) {
+  .shareDialog {
+    inset: 0;
+    inline-size: 400px;
+    block-size: fit-content;
+    margin: auto;
+    border-radius: 28px;
+  }
+
+  .shareDialog > div {
+    border-width: 1px;
+    padding: 36px 28px 28px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] .shareDialog {
+    transition:
+      opacity 260ms ease,
+      transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      overlay 340ms allow-discrete,
+      display 340ms allow-discrete;
+    opacity: 0;
+    transform: translateY(48px);
+  }
+
+  .page[data-motion="true"] .shareDialog[open] {
+    opacity: 1;
+    transform: none;
+  }
+
+  @starting-style {
+    .page[data-motion="true"] .shareDialog[open] {
+      opacity: 0;
+      transform: translateY(48px);
+    }
+  }
+
+  .page[data-motion="true"] .shareDialog::backdrop {
+    animation: appear 260ms ease;
+  }
+
+  .page[data-motion="true"] .shareCode img {
+    animation: appear 220ms ease;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The photo opens the sheet. A small mark says so; the rest stays a photo. */
+
+.photo {
+  position: relative;
+  margin-block-end: 12px;
+}
+
+.photo .avatar {
+  margin: 0;
+}
+
+.page .photoButton {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  cursor: pointer;
+}
+
+.page[data-avatar="squircle"] .photo .photoButton {
+  border-radius: 32%;
+}
+
+.page[data-avatar="circle"] .photo .photoButton {
+  border-radius: 50%;
+}
+
+.photoButton > span {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 11px;
+  background: var(--bio-accent);
+  box-shadow: 0 0 0 4px var(--bio-background);
+  color: var(--bio-on-accent);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.photoButton > span::before {
+  content: "";
+  inline-size: 18px;
+  block-size: 18px;
+  background: currentColor;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath fill-rule='evenodd' d='M2 0h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zm.2 2.2v3.6h3.6V2.2zM12 0h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zm.2 2.2v3.6h3.6V2.2zM2 10h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zm.2 2.2v3.6h3.6v-3.6zM10 10h3v3h-3zM15 10h3v3h-3zM12.500 12.500h3v3h-3zM10 15h3v3h-3zM15 15h3v3h-3z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+:is(.hero, .frame) .photoButton > span {
+  inset-block-end: 14px;
+  inset-inline-end: 14px;
+  box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.5);
+}
+
+@media (hover: hover) {
+  .page .photoButton:hover {
+    transform: none;
+  }
+
+  .photoButton:hover > span {
+    transform: scale(1.12) rotate(-4deg);
+  }
+
+  .page .shareDialog :is(a, button):hover {
+    transform: none;
+    border-color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  .shareApps a:hover,
+  .shareClose:hover {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+}
+
+/* The menu that joins the pages, and the search of this one */
+
+.menu {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  justify-self: center;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--bio-border);
+  border-radius: min(99px, calc(var(--bio-radius) * 3));
+  background: var(--bio-surface);
+  padding: 4px;
+}
+
+.menu a {
+  flex: none;
+  border-radius: inherit;
+  padding: 7px 14px;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.menu a[aria-current] {
+  background: var(--bio-accent);
+  color: var(--bio-on-accent);
+}
+
+.search {
+  display: grid;
+  gap: 12px;
+}
+
+.search input {
+  inline-size: 100%;
+  min-block-size: 48px;
+  border: 1px solid var(--bio-card-border);
+  border-radius: min(16px, var(--bio-radius));
+  background: var(--bio-surface);
+  padding: 0 16px 0 44px;
+  color: inherit;
+  /* Below 16 pixels phones zoom in when it gets the focus. */
+  font-size: 1rem;
+}
+
+.search input::placeholder {
+  color: var(--bio-muted);
+}
+
+.search::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: center;
+  z-index: 1;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-inline-start: 16px;
+  background: var(--bio-muted);
+  pointer-events: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7.500' cy='7.500' r='5.500'/%3E%3Cpath d='m12 12 4.500 4.500'/%3E%3C/svg%3E");
+}
+
+.search input {
+  grid-area: 1 / 1;
+}
+
+.searchEmpty {
+  color: var(--bio-muted);
+  text-align: center;
+}
+
+.searchEmpty:empty {
+  display: none;
+}
+
+.page .sections [data-miss] {
+  display: none;
+}
+
+/* A heading that opens its cards */
+
+.group > summary {
+  position: relative;
+  padding-inline-end: 48px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.group > summary::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 6px;
+  inline-size: 11px;
+  block-size: 11px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-75%) rotate(45deg);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.group[open] > summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+.group > .section {
+  padding-block-start: 16px;
+}
+
+/* One button that stays in sight */
+
+.sticky {
+  position: sticky;
+  z-index: 5;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: fit-content;
+  max-inline-size: min(calc(100% - 32px), 460px);
+  min-block-size: 56px;
+  margin: 0 auto 24px;
+  border: 1px solid transparent;
+  border-radius: min(99px, calc(var(--bio-radius) * 4));
+  background: var(--bio-accent);
+  box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.6);
+  padding: 8px 12px 8px 20px;
+  color: var(--bio-on-accent);
+  font-weight: 650;
+}
+
+.sticky .icon {
+  background: none;
+  color: inherit;
+}
+
+/* Cards that hold many things. They are as tall as what they hold. */
+
+.page .layout[data-layout]
+  .card:is(
+    [data-kind="faq"],
+    [data-kind="gallery"],
+    [data-kind="list"],
+    [data-kind="event"],
+    [data-kind="feed"]
+  ) {
+  --pad: clamp(16px, 2.8cqi, 24px);
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 14px;
+  min-block-size: 0;
+  grid-row: auto;
+  background-image: none;
+
+  .meta {
+    margin: 0;
+  }
+
+  .cardContent {
+    margin-block-start: 2px;
+  }
+}
+
+.questions details {
+  border-block-start: 1px solid
+    color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.questions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-block: 14px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A plus that loses its upright stroke. */
+.questions summary::after {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+  transition: background-size 200ms ease;
+}
+
+.questions details[open] > summary::after {
+  background-size:
+    100% 2px,
+    2px 0;
+}
+
+.questions p {
+  padding-block-end: 16px;
+  font-size: 0.9375rem;
+  opacity: 0.82;
+}
+
+.questions p a {
+  text-decoration: underline;
+}
+
+.gallery {
+  display: flex;
+  gap: 10px;
+  /* Pictures run under the edge of the card, so there is clearly more. */
+  margin-inline: calc(var(--pad) * -1);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--pad);
+  scrollbar-width: none;
+  padding-inline: var(--pad);
+  list-style: none;
+}
+
+.gallery li {
+  position: relative;
+  flex: none;
+  inline-size: min(64%, 260px);
+  aspect-ratio: 4 / 5;
+  overflow: clip;
+  border-radius: min(16px, var(--bio-radius));
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  scroll-snap-align: start;
+}
+
+.gallery img {
+  object-fit: cover;
+}
+
+.gallery li > a {
+  position: absolute;
+  inset: 0;
+}
+
+.gallery span {
+  position: absolute;
+  inset: auto 0 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
+  padding: 36px 14px 12px;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rows,
+.entries {
+  display: grid;
+  list-style: none;
+}
+
+.rows {
+  gap: 13px;
+}
+
+.rows li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.rows li > span:first-child {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.rows :is(a, b) {
+  font-weight: 600;
+}
+
+.rows a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rows small,
+.entries small {
+  font-size: 0.8125rem;
+  opacity: 0.72;
+}
+
+.rows i {
+  flex: 1 1 18px;
+  min-inline-size: 18px;
+  border-block-end: 2px dotted color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.rows li > span:last-child:not(:first-child) {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.entries a {
+  display: grid;
+  gap: 2px;
+  border-block-start: 1px solid
+    color-mix(in srgb, currentColor 14%, transparent);
+  padding-block: 11px;
+}
+
+.entries b {
+  font-weight: 600;
+}
+
+.page .layout[data-layout] .card[data-kind="event"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px 16px;
+
+  .meta {
+    display: none;
+  }
+
+  .event {
+    grid-column: 1 / -1;
+  }
+}
+
+.leaf {
+  display: grid;
+  align-content: center;
+  inline-size: 68px;
+  overflow: clip;
+  border-radius: min(14px, var(--bio-radius));
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  padding-block-end: 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.leaf > span:first-child {
+  background: var(--bio-accent);
+  padding-block: 3px;
+  color: var(--bio-on-accent);
+  letter-spacing: 0.06em;
+}
+
+.card[data-filled="true"] .leaf > span:first-child {
+  background: var(--on-fill);
+  color: var(--fill);
+}
+
+.leaf b {
+  margin-block-start: 4px;
+  font: var(--bio-heading-weight) 1.75rem / 1.1 var(--bio-card-font);
+}
+
+.event {
+  display: grid;
+  gap: 12px;
+}
+
+.event p {
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+
+.event > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.event a {
+  display: grid;
+  place-items: center;
+  min-block-size: 38px;
+  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+  border-radius: min(99px, calc(var(--bio-radius) * 3));
+  padding-inline: 14px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Inside a card only the words react, not the whole block. */
+@media (hover: hover) {
+  .page .card :is(.rows, .entries, .questions, .gallery, .event) a:hover,
+  .page .menu a:hover {
+    transform: none;
+  }
+
+  .entries a:hover b {
+    text-decoration: underline;
+  }
+
+  .event a:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
+/* What differs between a phone and a wide screen */
+
+@container bio-page (max-width: 639px) {
+  .page .layout .card[data-phone-order="first"] {
+    order: -1;
+  }
+
+  .page .layout .card[data-phone-order="last"] {
+    order: 1;
+  }
+}
+
+.embedFrame:is([data-shape="map"], [data-shape="board"]) {
+  aspect-ratio: 4 / 3;
+  max-block-size: 80svh;
 }
 
 .page:is(

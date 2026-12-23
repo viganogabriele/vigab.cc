@@ -29,6 +29,39 @@ export function deviceFromUserAgent(userAgent: string): Device {
   return "Unknown"
 }
 
+export const SYSTEMS = ["iOS", "Android", "Windows", "macOS", "Linux"] as const
+export type System = (typeof SYSTEMS)[number]
+
+/** Operating system behind a request, only to choose a destination. */
+export function systemFromUserAgent(userAgent: string): System | null {
+  if (/iphone|ipad|ipod/i.test(userAgent)) return "iOS"
+  if (/android/i.test(userAgent)) return "Android"
+  if (/windows/i.test(userAgent)) return "Windows"
+  if (/macintosh|mac os x/i.test(userAgent)) return "macOS"
+  if (/linux|x11|cros/i.test(userAgent)) return "Linux"
+  return null
+}
+
+/** Languages of an `Accept-Language` header, best first, without regions. */
+export function preferredLanguages(header: string | null): string[] {
+  const languages = (header ?? "")
+    .split(",")
+    .slice(0, 20)
+    .map((part) => {
+      const [tag, ...params] = part.trim().toLowerCase().split(";")
+      const quality = params.find((param) => param.trim().startsWith("q="))
+      return {
+        language: tag.split("-")[0],
+        quality: quality ? Number(quality.trim().slice(2)) || 0 : 1,
+      }
+    })
+    .filter(
+      ({ language, quality }) => /^[a-z]{2,3}$/.test(language) && quality > 0
+    )
+    .sort((a, b) => b.quality - a.quality)
+  return [...new Set(languages.map(({ language }) => language))]
+}
+
 /**
  * Where a visit of the bio page came from: the name its owner put in the
  * address (`?src=cv`), else the site that linked to it.

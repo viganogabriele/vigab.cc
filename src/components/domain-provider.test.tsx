@@ -41,6 +41,9 @@ const row = (
     url={url}
     canWrite
     onDelete={noop}
+    onHistory={noop}
+    onArchive={noop}
+    onProject={noop}
     onEdit={noop}
     onQrCode={noop}
     onToggleStar={noop}

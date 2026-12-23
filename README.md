@@ -62,12 +62,17 @@ single card its own look, on every screen or only on phones.
 The phone, the cube and the record are not images or WebGL. They are three of nine 3D
 objects drawn in CSS, with the cover of your link on them.
 
-- **Blocks for real content:** links, social icons, text, images, copy buttons,
-  countdowns, work experience, the newest entry of a feed, and YouTube, Spotify and
-  Cal.com embeds that contact the provider only after a click.
+- **Blocks for real content:** links, social icons, text, galleries, questions, price
+  lists, events with a calendar file, countdowns, work experience, the latest entries
+  of a feed, and players, calendars and maps that contact the provider only after a
+  click.
 - **More than one page:** a main one at `/` and others such as `/cv`, each in one or
-  two languages, with scheduled cards.
-- **Made to be shared:** a drawn preview image, a QR code and an optional contact card.
+  two languages, with a menu, a search, scheduled cards, and cards that only some
+  visitors see (`?via=stage`).
+- **Made to be shared:** press the photo to show the QR code of the page, in its
+  colors. There is also a drawn preview image and an optional contact card.
+- **Drafts and versions:** share a private preview, publish at a date, go back to an
+  older version, or start from a template. A page can be unlisted or have a password.
 
 ### Edit it while you look at it
 
@@ -89,12 +94,17 @@ nothing is public until you save.
 | **Aliases** | As many names as you want for one link, each with its own count. Promote one to primary at any time. |
 | **Availability** | Online for an hour, until tonight or between two dates. Type `tomorrow 18:00` or `+3d`. |
 | **Limits and passwords** | One-time links, click limits, passwords, and a fallback destination for when the link is closed. |
-| **Destination rules** | Send visitors elsewhere by country and device. |
+| **Destination rules** | Send visitors elsewhere by country, device, language, day and hour, or split them between versions. |
+| **Paths and domains** | Codes such as `/events/2027`, and more domains for the same links. |
+| **Projects and history** | Group links, change many at once, and undo any change or deletion for a year. |
 | **Social cards** | Your own title, description and image in chats and on social networks. |
-| **QR codes** | Plain or styled, in your colors, as PNG or SVG. Scans are counted apart. |
+| **QR codes** | 12 ready looks or your own, with frames, gradients and a logo, as PNG, SVG, PDF or sheets of labels. One code for each place, counted apart. Also for Wi-Fi, contacts and messages. |
 | **Preview** | Add `+` to any short URL to see where it goes before opening it. |
-| **Broken links** | A daily check marks destinations that stopped answering. |
-| **Import and export** | Links and statistics as CSV. |
+| **Broken links** | A daily check marks destinations that stopped answering, and can send visitors to a spare address. |
+| **Messages and webhooks** | Slack, Discord, Telegram, ntfy or signed JSON when a link breaks, ends or grows. |
+| **Reports and conversions** | Compare periods and projects, share a read-only report, and count what happens after the click. |
+| **Import and export** | Links and statistics as CSV, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. |
+| **From anywhere** | A browser extension, a command line, Raycast and phone shortcuts: see [`tools`](tools/README.md). |
 
 ### Statistics without surveillance
 
@@ -106,7 +116,7 @@ visits, and is deleted within 48 hours
 
 ## Built for agents and scripts
 
-The MCP server has 31 tools that cover links, statistics and bio pages. It signs in
+The MCP server has 48 tools that cover links, statistics and bio pages. It signs in
 through your own identity provider, so an agent gets exactly the role of the person
 using it.
 
@@ -149,9 +159,9 @@ Built-in features, checked in the public source code and documentation of each
 project in December 2026. ¹ As in Dub's own self-hosting guide. Something wrong or
 out of date? Please open an issue.
 
-**When to pick something else.** vigab.cc serves one domain and one owner or small
-team. Choose Dub for conversion tracking, A/B tests and large teams, Shlink or Kutt
-for many domains, and Sink to run entirely on Cloudflare.
+**When to pick something else.** vigab.cc is made for one owner or a small team.
+Choose Dub for large teams and marketing integrations, Shlink or Kutt for many
+domains with separate owners, and Sink to run entirely on Cloudflare.
 
 ## Quick start
 

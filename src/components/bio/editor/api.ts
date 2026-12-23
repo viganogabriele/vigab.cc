@@ -63,6 +63,18 @@ export async function uploadImage(
   throw Error("This image is too large, even after shrinking it.")
 }
 
+export const MAX_FILE_MB = 3
+
+/** Store a PDF and return the address it has here. */
+export async function uploadFile(file: File): Promise<{ url: string }> {
+  if (file.size > MAX_FILE_MB * MAX_BYTES)
+    throw Error(`The file is larger than ${MAX_FILE_MB} MB.`)
+  return request("files", "POST", {
+    filename: file.name,
+    data: await toBase64(file),
+  })
+}
+
 /** Copy the picture of a page, video or song, and return its path. */
 export async function fetchCover(url: string): Promise<string> {
   return (await request("bio/covers", "POST", { url })).url

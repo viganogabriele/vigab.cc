@@ -1,16 +1,28 @@
+import { createHash } from "node:crypto"
 import { nanoid } from "nanoid"
 import type { Pool, PoolClient } from "pg"
 import { ZodError } from "zod"
+import { actor } from "./actor"
 import {
   bioAssetType,
   keepAssets,
   MAX_IMAGE_SIDE,
   purgeUnusedAssets,
 } from "./bio-assets"
-import type { BioDocumentPutInput, BioPageSummary } from "./bio-contract"
+import {
+  type BioDocument,
+  type BioDocumentPutInput,
+  type BioPageSettings,
+  type BioPageSummary,
+  type BioVersion,
+  StoredBioDocument,
+} from "./bio-contract"
 import { sameLanguage } from "./bio-language"
 import { getPool } from "./db"
+import { hashPassword } from "./password"
+import { checkPassword } from "./password-gate"
 import {
+  type BioBlock,
   type BioBlockInput,
   type BioBlockPatch,
   BioBlockRecord,
@@ -23,6 +35,7 @@ import {
   BIO_MAX_BLOCKS,
   BIO_TOO_MANY_BLOCKS,
   type BioPagePatch,
+  type BioSettingsPatch,
   bioBlockPatchSchema,
   bioBlockSchema,
   bioIdSchema,
@@ -183,10 +196,6 @@ async function upsertPage(
   return BioPageRecord.parse(rows[0])
 }
 
-function images({ image_url, look }: BioBlockPatch) {
-  return [image_url, look?.second, look?.third, look?.phone_image]
-}
-
 /** What the person who saves is allowed to do. */
 type Rights = { publishClicks: boolean }
 const allRights: Rights = { publishClicks: true }
@@ -197,9 +206,9 @@ const allRights: Rights = { publishClicks: true }
  * block as the locked page has it: someone may have just turned it off.
  */
 function checkPublishing(
-  { look }: BioBlockPatch,
+  { look }: { look?: { publish_clicks?: boolean } | null },
   { publishClicks }: Rights,
-  row?: BlockRow
+  row?: Pick<BlockRow, "look">
 ) {
   if (look?.publish_clicks && !publishClicks && !row?.look?.publish_clicks)
     throw new BioError(403, "Insufficient permissions for this operation")
@@ -208,13 +217,13 @@ function checkPublishing(
 async function insertBlock(
   db: Db,
   pageId: number,
-  input: BioBlockInput,
+  fields: ReturnType<typeof storedBioBlockSchema.parse>,
   position: number,
   rights: Rights
 ) {
-  checkPublishing(input, rights)
+  checkPublishing(fields, rights)
   const c = columns({
-    ...bioBlockSchema.parse(input),
+    ...fields,
     page_id: pageId,
     position,
   })
@@ -236,7 +245,7 @@ type BlockRow = {
 async function patchBlock(
   db: Db,
   row: BlockRow | undefined,
-  patch: BioBlockPatch,
+  patch: StoredBioDocument["blocks"][number]["fields"],
   rights: Rights,
   position?: number
 ) {
@@ -244,10 +253,7 @@ async function patchBlock(
   checkPublishing(patch, rights, row)
   const current = storedBioBlockPatchSchema.parse(row)
   const c = columns({
-    ...storedBioBlockSchema.parse({
-      ...current,
-      ...bioBlockPatchSchema.parse(patch),
-    }),
+    ...storedBioBlockSchema.parse({ ...current, ...patch }),
     position: position ?? row.position,
   })
   const result = await db.query(
@@ -266,6 +272,182 @@ async function patchBlock(
     [row.id]
   )
   return BioBlockRecord.parse(dated.rows[0])
+}
+
+/** The page on its own, as versions and copies keep it. */
+export function toDocument({ page, blocks }: RootBioPage): StoredBioDocument {
+  return {
+    page: storedBioPageSchema.parse(page),
+    blocks: blocks.map((block) => ({
+      id: block.id,
+      fields: storedBioBlockPatchSchema.parse(block),
+    })),
+  }
+}
+
+/** The pictures of a document must survive while it is kept. */
+const picturesOf = (value: unknown) => [JSON.stringify(value)]
+
+const NO_DRAFT = { draft: null, publish_at: null, draft_token: null }
+
+/** Versions kept for each page. */
+const MAX_VERSIONS = 50
+
+/**
+ * Keep the page as it is now, before a change. Small changes that follow each
+ * other, like those of an assistant, share one version.
+ */
+async function keepVersion(db: Db, pageId: number, always: boolean) {
+  if (!always) {
+    const { rows } = await db.query(
+      `SELECT 1 FROM bio_versions
+       WHERE page_id = $1 AND saved_at > now() - interval '10 minutes' LIMIT 1`,
+      [pageId]
+    )
+    if (rows.length) return
+  }
+  const { rows } = await db.query("SELECT slug FROM bio_pages WHERE id = $1", [
+    pageId,
+  ])
+  const root = rows[0] && (await readPage(db, rows[0].slug, false))
+  if (!root?.blocks.length) return
+  await db.query(
+    "INSERT INTO bio_versions (page_id, actor, document) VALUES ($1, $2, $3)",
+    [pageId, actor.getStore() || null, JSON.stringify(toDocument(root))]
+  )
+  await db.query(
+    `DELETE FROM bio_versions WHERE page_id = $1 AND id <= (
+       SELECT id FROM bio_versions WHERE page_id = $1
+       ORDER BY id DESC OFFSET ${MAX_VERSIONS} LIMIT 1)`,
+    [pageId]
+  )
+}
+
+/** Write a document over the page and its blocks. */
+async function writeBlocks(
+  db: Db,
+  pageId: number,
+  blocks: StoredBioDocument["blocks"],
+  rights = allRights
+) {
+  const keep = blocks.flatMap(({ id }) => (id ? [id] : []))
+  if (new Set(keep).size !== keep.length)
+    throw new BioError(400, "Include each block at most once")
+  await db.query(
+    "DELETE FROM bio_blocks WHERE page_id=$1 AND NOT (id = ANY($2::int[]))",
+    [pageId, keep]
+  )
+  const stored = await db.query<BlockRow>(
+    "SELECT * FROM bio_blocks WHERE page_id=$1",
+    [pageId]
+  )
+  const byId = new Map(stored.rows.map((row) => [row.id, row]))
+  for (const [position, { id, fields }] of blocks.entries()) {
+    if (id) await patchBlock(db, byId.get(id), fields, rights, position)
+    else
+      await insertBlock(
+        db,
+        pageId,
+        storedBioBlockSchema.parse(fields),
+        position,
+        rights
+      )
+  }
+}
+
+/** Blocks of a draft have no id until they are saved. */
+const DRAFT_IDS = 2_000_000_000
+
+/** The page as it would be if this document were saved now. */
+async function renderDocument(
+  db: Db,
+  page: BioPage,
+  document: StoredBioDocument
+): Promise<RootBioPage> {
+  const { rows } = await db.query<BlockRow>(
+    "SELECT * FROM bio_blocks WHERE page_id = $1",
+    [page.id]
+  )
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const merged = document.blocks.flatMap(({ id, fields }, position) => {
+    const before = id ? byId.get(id) : undefined
+    const block = storedBioBlockSchema.safeParse({
+      ...(before && storedBioBlockPatchSchema.parse(before)),
+      ...fields,
+    })
+    // A link that was deleted since then takes its card with it.
+    if (!block.success) return []
+    return [{ ...block.data, id: before?.id ?? DRAFT_IDS + position, position }]
+  })
+  const links = await db.query(
+    `SELECT u.id, u.short_code, u.active_from, u.expires_at, u.fallback_url
+     FROM urls u WHERE u.id = ANY($1::int[])`,
+    [merged.flatMap(({ url_id }) => url_id ?? [])]
+  )
+  const linkOf = new Map(links.rows.map((row) => [row.id, row]))
+  const now = new Date()
+  return {
+    page: { ...page, ...document.page },
+    blocks: merged.flatMap((block) => {
+      const link = block.url_id === null ? null : linkOf.get(block.url_id)
+      if (link === undefined) return []
+      const onlyLink =
+        link &&
+        link.fallback_url === null &&
+        (block.block_type === "link" || block.block_type === "social")
+      return [
+        {
+          ...block,
+          page_id: page.id,
+          created_at: now,
+          updated_at: now,
+          short_code: link?.short_code ?? null,
+          link_window: onlyLink
+            ? { from: link.active_from, until: link.expires_at }
+            : null,
+        } as BioBlock,
+      ]
+    }),
+  }
+}
+
+type SettingsRow = Omit<BioPageSettings, "has_password" | "has_draft"> & {
+  id: number
+  password_hash: string | null
+  draft: unknown
+}
+const SETTINGS =
+  "id, visibility, password_hash, takeover, project, draft, publish_at, draft_token"
+
+const toSettings = ({
+  id: _id,
+  password_hash,
+  draft,
+  takeover,
+  ...row
+}: SettingsRow): BioPageSettings => ({
+  ...row,
+  takeover: takeover && {
+    url: takeover.url,
+    until: takeover.until && new Date(takeover.until),
+  },
+  has_password: password_hash !== null,
+  has_draft: draft !== null,
+})
+
+/** What the browser keeps after the right password; it changes with it. */
+const lockOf = (hash: string | null) =>
+  hash && createHash("sha256").update(`bio-page:${hash}`).digest("base64url")
+
+/** Everything the public address of a page needs to answer. */
+export type PublicBio = {
+  /** Null while only the scheduled version exists. */
+  live: RootBioPage | null
+  /** Replaces the page at a moment that no deployment has to be awake for. */
+  next: (RootBioPage & { at: Date }) | null
+  visibility: BioPageSettings["visibility"]
+  lock: string | null
+  takeover: BioPageSettings["takeover"]
 }
 
 export class BioService {
@@ -302,15 +484,213 @@ export class BioService {
     }
   }
 
+  /** What visitors get, also after a scheduled change. */
+  async getPublicPage(slug: Slug): Promise<PublicBio | null> {
+    const { rows } = await this.pool.query<SettingsRow>(
+      `SELECT ${SETTINGS} FROM bio_pages WHERE ${BY_SLUG} $1
+         AND (is_published OR (publish_at IS NOT NULL AND draft IS NOT NULL))`,
+      [slug ?? null]
+    )
+    if (!rows[0]) return null
+    const { takeover, visibility } = toSettings(rows[0])
+    const { draft, publish_at, password_hash } = rows[0]
+    const document = publish_at && StoredBioDocument.safeParse(draft)
+    let next: PublicBio["next"] = null
+    if (document?.success) {
+      const current = await readPage(this.pool, slug, false)
+      if (current)
+        next = {
+          at: publish_at as Date,
+          ...(await renderDocument(
+            this.pool,
+            // Its preview image has to be drawn again at that moment.
+            { ...current.page, updated_at: publish_at as Date },
+            document.data
+          )),
+        }
+    }
+    return {
+      live: await readPage(this.pool, slug, true),
+      next,
+      visibility,
+      lock: lockOf(password_hash),
+      takeover,
+    }
+  }
+
+  /** The draft behind its secret address, or null. */
+  async getDraftByToken(
+    slug: Slug,
+    token: string
+  ): Promise<RootBioPage | null> {
+    const { rows } = await this.pool.query(
+      `SELECT draft FROM bio_pages
+       WHERE ${BY_SLUG} $1 AND draft_token = $2 AND draft IS NOT NULL`,
+      [slug ?? null, token]
+    )
+    const document = StoredBioDocument.safeParse(rows[0]?.draft)
+    const root = document.success && (await readPage(this.pool, slug, false))
+    return root && document.success
+      ? renderDocument(this.pool, root.page, document.data)
+      : null
+  }
+
+  checkPassword(pageId: number, password: string, visitor: string) {
+    return checkPassword(this.pool, "page", pageId, password, visitor)
+  }
+
+  async getSettings(slug?: Slug): Promise<BioPageSettings | null> {
+    const { rows } = await this.pool.query<SettingsRow>(
+      `SELECT ${SETTINGS} FROM bio_pages WHERE ${BY_SLUG} $1`,
+      [slug ?? null]
+    )
+    return rows[0] ? toSettings(rows[0]) : null
+  }
+
+  private async updateSettings(slug: Slug, values: Record<string, unknown>) {
+    const c = columns(values)
+    // Not a change of the page itself, so an open editor stays valid.
+    const { rows } = await this.pool.query<SettingsRow>(
+      `UPDATE bio_pages SET (${c.names}) = ROW(${c.params})
+       WHERE ${BY_SLUG} $${c.values.length + 1} RETURNING ${SETTINGS}`,
+      [...c.values, slug ?? null]
+    )
+    if (!rows[0]) throw notFound()
+    return toSettings(rows[0])
+  }
+
+  async patchSettings({ password, ...patch }: BioSettingsPatch, slug?: Slug) {
+    const values = {
+      ...patch,
+      ...(password !== undefined && {
+        password_hash: password && (await hashPassword(password)),
+      }),
+    }
+    if (!Object.keys(values).length)
+      throw new BioError(400, "Nothing to change")
+    return this.updateSettings(slug, values)
+  }
+
+  async getDraft(slug?: Slug): Promise<StoredBioDocument | null> {
+    const { rows } = await this.pool.query(
+      `SELECT draft FROM bio_pages WHERE ${BY_SLUG} $1`,
+      [slug ?? null]
+    )
+    return rows[0]?.draft ? StoredBioDocument.parse(rows[0].draft) : null
+  }
+
+  async putDraft(
+    document: BioDocument,
+    publishAt: string | null,
+    slug?: Slug,
+    rights = allRights
+  ): Promise<BioPageSettings> {
+    assertTwoLanguages(document.page)
+    if (publishAt && +new Date(publishAt) <= Date.now())
+      throw new BioError(400, "Choose a moment in the future")
+    if (!rights.publishClicks) {
+      const now = await readPage(this.pool, slug, false)
+      const looks = new Map(now?.blocks.map((block) => [block.id, block]))
+      for (const { id, fields } of document.blocks)
+        checkPublishing(fields, rights, looks.get(id ?? 0))
+    }
+    await keepAssets(this.pool, picturesOf(document))
+    const { draft_token } = (await this.getSettings(slug)) ?? {}
+    return this.updateSettings(slug, {
+      draft: JSON.stringify({
+        ...document,
+        // A schedule is a promise to go online.
+        page: {
+          ...document.page,
+          is_published: document.page.is_published || publishAt !== null,
+        },
+      }),
+      publish_at: publishAt,
+      draft_token: draft_token ?? nanoid(24),
+    })
+  }
+
+  async deleteDraft(slug?: Slug): Promise<void> {
+    await this.updateSettings(slug, NO_DRAFT)
+  }
+
+  /**
+   * Save the scheduled drafts whose moment has come. Visitors already see
+   * them: this only makes the page what they see. Returns their slugs.
+   */
+  async publishDue(): Promise<(string | null)[]> {
+    const { rows } = await this.pool.query(
+      "SELECT id, slug FROM bio_pages WHERE publish_at <= now() AND draft IS NOT NULL"
+    )
+    const done: (string | null)[] = []
+    for (const { id, slug } of rows)
+      await this.transaction(async (client) => {
+        const { rows: due } = await client.query(
+          "SELECT draft FROM bio_pages WHERE id = $1 AND publish_at <= now() FOR UPDATE",
+          [id]
+        )
+        const document = StoredBioDocument.safeParse(due[0]?.draft)
+        if (!document.success) return
+        const current = await readPage(client, slug, false)
+        if (!current) return
+        await keepVersion(client, id, true)
+        // The same blocks that visitors got, without what no longer works.
+        const shown = await renderDocument(client, current.page, document.data)
+        const blocks = toDocument(shown).blocks.map(({ id, fields }) => ({
+          id: id && id >= DRAFT_IDS ? null : id,
+          fields,
+        }))
+        await upsertPage(client, document.data.page, slug)
+        await writeBlocks(client, id, blocks)
+        const c = columns(NO_DRAFT)
+        await client.query(
+          `UPDATE bio_pages SET (${c.names}) = ROW(${c.params}) WHERE id = $${c.values.length + 1}`,
+          [...c.values, id]
+        )
+        done.push(slug)
+      })
+    return done
+  }
+
+  async listVersions(slug?: Slug): Promise<BioVersion[]> {
+    const { rows } = await this.pool.query(
+      `SELECT v.id, v.saved_at, v.actor,
+         jsonb_array_length(v.document->'blocks') AS blocks
+       FROM bio_versions v JOIN bio_pages p ON p.id = v.page_id
+       WHERE p.${BY_SLUG} $1 ORDER BY v.id DESC`,
+      [slug ?? null]
+    )
+    return rows
+  }
+
+  async getVersion(id: number): Promise<StoredBioDocument | null> {
+    const { rows } = await this.pool.query(
+      "SELECT document FROM bio_versions WHERE id = $1",
+      [id]
+    )
+    return rows[0] ? StoredBioDocument.parse(rows[0].document) : null
+  }
+
   /** Every page with its views over the last 30 days, the main one first. */
   async listPages(): Promise<BioPageSummary[]> {
     const { rows } = await this.pool.query(
-      `SELECT id, slug, display_name, is_published, updated_at,
+      `SELECT id, slug, display_name, is_published, updated_at, visibility, project,
+ password_hash IS NOT NULL AS has_password, draft IS NOT NULL AS has_draft,
+ publish_at, COALESCE(style->>'menu', '') AS menu,
  (SELECT COALESCE(SUM(views_count), 0)::int FROM bio_page_views v
  WHERE v.page_id = p.id AND bucket_date > (now() AT TIME ZONE 'UTC')::date - 30) AS views
  FROM bio_pages p ORDER BY NOT is_root, slug`
     )
     return rows
+  }
+
+  /** Whether visitors can open the page, before a change. */
+  async isOnline(slug?: Slug): Promise<boolean> {
+    const { rows } = await this.pool.query(
+      `SELECT is_published FROM bio_pages WHERE ${BY_SLUG} $1`,
+      [slug ?? null]
+    )
+    return !!rows[0]?.is_published
   }
 
   /** Whether a page has this address, published or not. */
@@ -322,26 +702,45 @@ export class BioService {
     return rows.length > 0
   }
 
-  /** A new draft that already looks like the main page. */
-  async createPage(slug: string) {
-    try {
-      await assertFreeSlug(this.pool, slug)
-      const main = await readPage(this.pool, null, false)
+  /**
+   * A new page, offline: with the look of the main one and nothing on it, a
+   * copy of another page, or what a document says.
+   */
+  createPage(
+    slug: string,
+    { from, document }: { from?: string | null; document?: BioDocument } = {},
+    rights = allRights
+  ): Promise<BioPage> {
+    return this.transaction(async (client) => {
+      await assertFreeSlug(client, slug)
+      const source = await readPage(client, from, false)
+      if (from && !source) throw notFound()
+      const { page, blocks } = document ??
+        (source && toDocument(source)) ?? {
+          page: { display_name: "Your name" },
+          blocks: [],
+        }
       const c = columns({
-        ...storedBioPageSchema.parse(
-          main?.page ?? { display_name: "Your name" }
-        ),
+        ...storedBioPageSchema.parse(page),
         is_published: false,
         slug,
       })
-      const { rows } = await this.pool.query(
+      const { rows } = await client.query(
         `INSERT INTO bio_pages (${c.names}) VALUES (${c.params}) RETURNING *`,
         c.values
       )
-      return BioPageRecord.parse(rows[0])
-    } catch (error) {
-      throw toBioError(error)
-    }
+      const created = BioPageRecord.parse(rows[0])
+      if (document || from !== undefined) {
+        await keepAssets(client, picturesOf([page, blocks]))
+        await writeBlocks(
+          client,
+          created.id,
+          blocks.map(({ fields }) => ({ id: null, fields })),
+          rights
+        )
+      }
+      return created
+    })
   }
 
   async renamePage(slug: string, next: string) {
@@ -370,7 +769,12 @@ export class BioService {
   async patchBioPage(input: BioPagePatch, slug?: Slug) {
     return this.transaction(async (client) => {
       const patch = bioPagePatchSchema.parse(input)
-      await keepAssets(this.pool, [patch.avatar_url])
+      await keepAssets(client, [patch.avatar_url])
+      const { rows: before } = await client.query(
+        `SELECT id FROM bio_pages WHERE ${BY_SLUG} $1 FOR UPDATE`,
+        [slug ?? null]
+      )
+      if (before[0]) await keepVersion(client, before[0].id, false)
       // Column names come from the strict schema, never from request keys.
       const set = Object.keys(patch).map((key, i) =>
         key === "style"
@@ -411,6 +815,7 @@ export class BioService {
         throw "blockId" in where
           ? new BioError(404, "Bio block not found")
           : notFound()
+      await keepVersion(client, rows[0].id, false)
       const result = await fn(client, rows[0].id)
       await client.query(
         "UPDATE bio_pages SET updated_at=clock_timestamp() WHERE id=$1",
@@ -428,19 +833,30 @@ export class BioService {
       )
       if (rows[0].total >= BIO_MAX_BLOCKS)
         throw new BioError(400, BIO_TOO_MANY_BLOCKS)
-      await keepAssets(client, images(input))
-      return insertBlock(client, pageId, input, rows[0].next, rights)
+      await keepAssets(client, picturesOf(input))
+      return insertBlock(
+        client,
+        pageId,
+        bioBlockSchema.parse(input),
+        rows[0].next,
+        rights
+      )
     })
   }
 
   updateBlock(id: number, patch: BioBlockPatch, rights = allRights) {
     return this.mutate({ blockId: id }, async (client, pageId) => {
-      await keepAssets(client, images(patch))
+      await keepAssets(client, picturesOf(patch))
       const { rows } = await client.query<BlockRow>(
         "SELECT * FROM bio_blocks WHERE page_id=$1 AND id=$2",
         [pageId, bioIdSchema.parse(id)]
       )
-      return patchBlock(client, rows[0], patch, rights)
+      return patchBlock(
+        client,
+        rows[0],
+        bioBlockPatchSchema.parse(patch),
+        rights
+      )
     })
   }
 
@@ -460,34 +876,26 @@ export class BioService {
       const expected = input.revision ? +new Date(input.revision) : null
       if (current !== expected) throw stale()
 
-      await keepAssets(client, [
-        input.page.avatar_url,
-        ...input.blocks.flatMap(({ fields }) => images(fields)),
-      ])
+      await keepAssets(client, picturesOf([input.page, input.blocks]))
+      if (rows.length) await keepVersion(client, rows[0].id, true)
       const page = await upsertPage(client, input.page, slug, !rows.length)
-      const keep = input.blocks.flatMap(({ id }) => (id ? [id] : []))
-      if (new Set(keep).size !== keep.length)
-        throw new BioError(400, "Include each block at most once")
+      await writeBlocks(
+        client,
+        page.id,
+        input.blocks.map(({ id, fields }) => ({
+          id,
+          fields: id
+            ? bioBlockPatchSchema.parse(fields)
+            : bioBlockSchema.parse(fields),
+        })),
+        rights
+      )
+      // What was put aside is either in here or no longer wanted.
+      const c = columns(NO_DRAFT)
       await client.query(
-        "DELETE FROM bio_blocks WHERE page_id=$1 AND NOT (id = ANY($2::int[]))",
-        [page.id, keep]
+        `UPDATE bio_pages SET (${c.names}) = ROW(${c.params}) WHERE id = $${c.values.length + 1}`,
+        [...c.values, page.id]
       )
-      const stored = await client.query<BlockRow>(
-        "SELECT * FROM bio_blocks WHERE page_id=$1",
-        [page.id]
-      )
-      const byId = new Map(stored.rows.map((row) => [row.id, row]))
-      for (const [position, { id, fields }] of input.blocks.entries()) {
-        if (id) await patchBlock(client, byId.get(id), fields, rights, position)
-        else
-          await insertBlock(
-            client,
-            page.id,
-            bioBlockSchema.parse(fields),
-            position,
-            rights
-          )
-      }
       const root = await readPage(client, slug, false)
       if (!root) throw notFound()
       return root

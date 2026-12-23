@@ -8,15 +8,23 @@ import {
 } from "react"
 import { useDomain } from "@/components/domain-provider"
 import { Segmented } from "@/components/ui/segmented"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { parseEmbed } from "@/lib/bio-embeds"
 import { localizeBio } from "@/lib/bio-language"
-import { selectVisibleBlocks } from "@/lib/bio-visibility"
+import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
 import { cn } from "@/lib/utils"
+import type { BioItem } from "@/lib/validations"
 import { BioPageView } from "../bio-page-view"
 import type { BioScreen } from "../bio-presentation"
 import { blockNames } from "./block-panel"
 import { type BioLinks, linkWindow } from "./links"
-import { type Block, type Doc, normalizeDestination } from "./model"
+import { type Block, type Doc, emptyItem, normalizeDestination } from "./model"
 
 const devices = [
   {
@@ -34,6 +42,8 @@ const devices = [
     Icon: Monitor,
   },
 ] as const
+/** The version without `?via=`; no context can have this name. */
+const EVERYONE = "*"
 /** Room for the phone's edge or the browser's address bar. */
 const FRAME = 24
 const BAR = 36
@@ -44,6 +54,12 @@ const samples: Partial<Record<Block["block_type"], string>> = {
   social: "https://example.invalid",
   feed: "https://example.invalid",
   embed: "https://youtu.be/00000000000",
+}
+const isFilled = (item: BioItem) => Object.values(item).some(Boolean)
+const itemSamples: Partial<Record<Block["block_type"], BioItem[]>> = {
+  faq: [{ ...emptyItem, title: "Your question?" }],
+  gallery: [{ ...emptyItem, title: "Your pictures" }],
+  list: [{ ...emptyItem, title: "Your first row", detail: "€ 12" }],
 }
 const tomorrow = new Date(Date.now() + 86_400_000)
 
@@ -68,7 +84,20 @@ export function previewBlock(b: Block, position: number) {
         ? b.subtitle || blockNames[b.block_type]
         : ""),
     direct_url: needsTarget ? sample : direct_url,
-    event_at: b.block_type === "countdown" ? (b.event_at ?? tomorrow) : null,
+    event_at:
+      b.block_type === "countdown" || b.block_type === "event"
+        ? (b.event_at ?? tomorrow)
+        : null,
+    extra:
+      itemSamples[b.block_type] && !b.extra?.items?.some(isFilled)
+        ? { ...b.extra, items: itemSamples[b.block_type] }
+        : b.extra && {
+            ...b.extra,
+            items: b.extra.items?.map((item) => ({
+              ...item,
+              url: normalizeDestination(item.url ?? ""),
+            })),
+          },
   }
 }
 
@@ -100,6 +129,10 @@ export function Preview({
   const frameRef = useRef<HTMLDivElement>(null)
   const [translated, setTranslated] = useState(false)
   const [dark, setDark] = useState(true)
+  const [via, setVia] = useState(EVERYONE)
+  const contexts = [
+    ...new Set(doc.blocks.flatMap(({ extra }) => extra?.contexts ?? [])),
+  ]
   const [hovered, setHovered] = useState<string | null>(null)
 
   useEffect(() => {
@@ -162,13 +195,17 @@ export function Preview({
     { page: doc.page, blocks: doc.blocks },
     translation && translated ? translation.lang : lang
   )
-  const blocks = selectVisibleBlocks(
+  const visible = selectVisibleBlocks(
     shown.blocks.map((block, position) => ({
       ...previewBlock(block, position),
       link_window: linkWindow(block, links),
     })),
     new Date()
   )
+  const blocks = selectForVisitor(visible, {
+    via: contexts.includes(via) ? via : null,
+    lang: translation && translated ? translation.lang : lang,
+  })
   const outline = (id: string, color: string) =>
     `[data-bio-preview] [data-block-id="${id}"]{outline:3px solid ${color};outline-offset:3px}`
 
@@ -206,6 +243,24 @@ export function Preview({
             ]}
             onChange={(value) => setTranslated(value === "second")}
           />
+        )}
+        {contexts.length > 0 && (
+          <Select
+            value={contexts.includes(via) ? via : EVERYONE}
+            onValueChange={setVia}
+          >
+            <SelectTrigger aria-label="Version to preview" className="w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={EVERYONE}>Everyone</SelectItem>
+              {contexts.map((name) => (
+                <SelectItem key={name} value={name}>
+                  ?via={name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
         <div className="ml-auto">{children}</div>
       </div>

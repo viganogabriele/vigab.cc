@@ -1,7 +1,9 @@
 import { BIO_BENTO_SIZES, BIO_THEMES } from "./validations"
 
 const blockTypes = `'link', 'section', 'text', 'social', 'copy', 'image',
-       'embed', 'countdown', 'feed', 'contributions', 'location', 'stats', 'now', 'tech', 'activity', 'terminal', 'experience'`
+       'embed', 'countdown', 'feed', 'contributions', 'location', 'stats', 'now', 'tech',
+       'activity', 'terminal', 'experience',
+       'faq', 'gallery', 'list', 'event'`
 const quoted = (names: readonly string[]) =>
   names.map((name) => `'${name}'`).join(", ")
 const themes = quoted(BIO_THEMES)
@@ -167,5 +169,5 @@ ALTER TABLE bio_blocks ADD CONSTRAINT bio_blocks_type_chk
 ALTER TABLE bio_blocks DROP CONSTRAINT IF EXISTS bio_blocks_extra_types_chk;
 ALTER TABLE bio_blocks ADD CONSTRAINT bio_blocks_extra_types_chk CHECK (
   (block_type NOT IN ('embed', 'feed') OR (direct_url IS NOT NULL AND url_id IS NULL))
-  AND (block_type = 'countdown') = (event_at IS NOT NULL));
+  AND (block_type IN ('countdown', 'event')) = (event_at IS NOT NULL));
 `

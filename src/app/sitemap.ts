@@ -7,7 +7,7 @@ import { bioPath } from "@/lib/bio-seo"
 export const dynamic = "force-dynamic"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const pages = await getBioPagesCached()
+  const pages = (await getBioPagesCached()).filter(({ listed }) => listed)
   return Promise.all(
     pages.map(async ({ slug, updated_at }) => {
       const url = `https://${env.DOMAIN}${bioPath(slug)}`

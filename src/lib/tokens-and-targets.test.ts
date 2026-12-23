@@ -31,7 +31,7 @@ import {
   PATCH,
   POST,
 } from "@/app/api/[...ts-rest]/route"
-import { accessChanges, accessDraft } from "./link-access-draft"
+import { accessChanges, accessDraft, newTarget } from "./link-access-draft"
 import { linksToCsv, parseLinksCsv } from "./links-csv"
 import { pickDestination } from "./redirect-url"
 import { resetDatabase } from "./test-postgres"
@@ -227,6 +227,7 @@ it("round-trips the settings through the form and the CSV", async () => {
     ogTitle: "Title",
     targets: [
       {
+        ...newTarget(),
         key: "a",
         countries: "it, ch",
         devices: ["Mobile" as const],

@@ -39,7 +39,12 @@ export function EmbedCard({
       <iframe
         className={classes.frame}
         data-shape={embed.shape}
-        src={embed.src}
+        // Twitch plays only where it is told who the page is.
+        src={
+          embed.provider === "Twitch"
+            ? `${embed.src}&parent=${window.location.hostname}`
+            : embed.src
+        }
         title={title}
         allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"
         referrerPolicy="strict-origin-when-cross-origin"

@@ -106,7 +106,7 @@ async function drawCached(page: BioPage, lang: string): Promise<Drawing> {
         withoutPhoto = png
         throw photoFailed
       },
-      ["bio-preview", String(PREVIEW_VERSION), page.slug ?? "", lang],
+      ["bio-preview", previewVersion(page), page.slug ?? "", lang],
       { tags: [BIO_CACHE_TAG], revalidate: 3600 }
     )()
   } catch (error) {
