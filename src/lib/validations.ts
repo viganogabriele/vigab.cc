@@ -1278,10 +1278,38 @@ export const bioMoveSchema = z
       .nullable()
       .optional()
       .describe(
-        "Slug of the page of that project to put them before, in the order given; null puts them last. Without it they are sorted by address"
+        "Slug of the page of that project to put them before, in the order given; null puts them last. Both need a project that is already there. Without it they are sorted by address"
       ),
   })
   .strict()
+export const bioFolderSchema = z
+  .object({
+    name: projectName,
+    slugs: z
+      .array(z.string().min(1).max(25))
+      .max(500)
+      .optional()
+      .describe("Pages to put in it, in this order"),
+  })
+  .strict()
+export const bioFolderMoveSchema = z
+  .object({
+    name: projectName,
+    before: projectName
+      .nullable()
+      .describe("Folder to put it before; null puts it last"),
+  })
+  .strict()
+export const bioFolderNameSchema = z.object({ name: projectName }).strict()
+/** What removing a folder answers, and what puts it back. */
+export const removedFolderSchema = z
+  .object({
+    name: projectName,
+    before: projectName.nullable(),
+    pages: z.array(bioIdSchema),
+  })
+  .strict()
+export type RemovedFolder = z.infer<typeof removedFolderSchema>
 export const bioFoldersSchema = z
   .object({
     names: z

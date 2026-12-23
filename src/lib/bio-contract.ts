@@ -9,6 +9,9 @@ import {
   bioBlockTranslationSchema,
   bioDocumentBlocksSchema,
   bioFeedUrlSchema,
+  bioFolderMoveSchema,
+  bioFolderNameSchema,
+  bioFolderSchema,
   bioFoldersSchema,
   bioIdSchema,
   bioMoveSchema,
@@ -20,6 +23,7 @@ import {
   bioSlugSchema,
   isSafeHttpUrl,
   projectName,
+  removedFolderSchema,
   storedBioBlockLookSchema,
   storedBioBlockPatchSchema,
   storedBioPageSchema,
@@ -297,6 +301,44 @@ export const bioContract = c.router({
     responses: { 204: z.void(), 400: APIError },
     summary:
       "Set the order of the projects of the bio pages. New names make empty projects, and empty ones left out are removed",
+  },
+  createFolder: {
+    method: "POST",
+    path: "/bio/folders",
+    body: bioFolderSchema,
+    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    summary:
+      "Make a project for bio pages and put pages in it, in one step. One that is there already is kept",
+  },
+  moveFolder: {
+    method: "PATCH",
+    path: "/bio/folders",
+    body: bioFolderMoveSchema,
+    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    summary: "Put a project of the bio pages before another one, or last",
+  },
+  sortFolder: {
+    method: "POST",
+    path: "/bio/folders/sort",
+    body: bioFolderNameSchema,
+    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    summary: "Sort the bio pages of a project by address",
+  },
+  removeFolder: {
+    method: "POST",
+    path: "/bio/folders/remove",
+    body: bioFolderNameSchema,
+    responses: { 200: removedFolderSchema, 400: APIError, 404: APIError },
+    summary:
+      "Take all bio pages out of a project and remove it from the list. The answer can be sent to /bio/folders/restore",
+  },
+  restoreFolder: {
+    method: "POST",
+    path: "/bio/folders/restore",
+    body: removedFolderSchema,
+    responses: { 204: z.void(), 400: APIError },
+    summary:
+      "Undo the removal of a project. Pages that are in another one by now stay there",
   },
   renamePage: {
     method: "PATCH",

@@ -12,7 +12,6 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
-import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownAZ,
   ChevronDown,
@@ -54,6 +53,7 @@ import {
 import { useProjects } from "@/hooks/platform"
 import type { BioPageSummary } from "@/lib/bio-contract"
 import { cn } from "@/lib/utils"
+import type { RemovedFolder } from "@/lib/validations"
 import { request } from "./api"
 import {
   dropAt,
@@ -67,10 +67,10 @@ import {
   type SubPage,
   toFolders,
 } from "./page-folders"
-import { foldersKey, pagesKey, usePageOrder } from "./use-page-order"
+import { usePageOrder } from "./use-page-order"
 
 const row =
-  "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+  "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
 /** Half a row, so that every place between two rows can be reached. */
 const STEP = 18
 /** A closed folder opens when something is held over it. */
@@ -241,7 +241,8 @@ export function PagePicker({
   const onEscape = useRef<(() => void) | null>(null)
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // Not modal: that would block the "Undo" of the notices.
+    <Popover modal={false} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -254,6 +255,11 @@ export function PagePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        onInteractOutside={(event) => {
+          // The notices are about the list, which stays to show the result.
+          if ((event.target as Element).closest("[data-sonner-toaster]"))
+            event.preventDefault()
+        }}
         onEscapeKeyDown={(event) => {
           // Escape first leaves what is going on in the list.
           if (!onEscape.current) return
@@ -303,7 +309,6 @@ function PageList({
   onEscape: RefObject<(() => void) | null>
   go: (slug: string | null) => void
 }) {
-  const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const arrange = usePageOrder()
   const { data: projects } = useProjects()
@@ -389,7 +394,10 @@ function PageList({
     setBusy(true)
     // In line with what was dragged just before, or that could win.
     const moved = await arrange({}, () =>
-      patchPages([...(picked ?? [])], name || null)
+      request("bio/pages", "PATCH", {
+        slugs: [...(picked ?? [])],
+        project: name || null,
+      })
     )
     setBusy(false)
     if (!moved) return
@@ -399,17 +407,10 @@ function PageList({
     setProject("")
   }
 
-  const saveFolders = (names: string[]) =>
-    request("bio/folders", "PUT", { names })
-  const patchPages = (
-    slugs: string[],
-    project: string | null,
-    before?: string | null
-  ) =>
-    slugs.length
-      ? request("bio/pages", "PATCH", { slugs, project, before })
-      : Promise.resolve()
-
+  /*
+   * Each request says what was done, never how the whole list should be: with
+   * another tab open, that would undo what was done there.
+   */
   const drop = (id: string, at: Mark) => {
     const to = dropAt(all, id, at)
     if (!to) return
@@ -417,7 +418,12 @@ function PageList({
     if (to.type === "page")
       return arrange(
         { pages: (pages) => movePage(pages, id, to.project, to.before) },
-        () => patchPages([id], to.project, to.before)
+        () =>
+          request("bio/pages", "PATCH", {
+            slugs: [id],
+            project: to.project,
+            before: to.before,
+          })
       )
     const name = folderOf(id) ?? ""
     const others = names.filter((other) => other !== name)
@@ -426,7 +432,9 @@ function PageList({
       0,
       name
     )
-    return arrange({ folders: next }, () => saveFolders(next))
+    return arrange({ folders: next }, () =>
+      request("bio/folders", "PATCH", { name, before: to.before })
+    )
   }
 
   const typed = naming?.name.trim() ?? ""
@@ -455,21 +463,22 @@ function PageList({
                 : page
             ),
         },
-        () => request("projects/rename", "POST", { from, to: typed })
+        () =>
+          request("projects/rename", "POST", { from, to: typed, merge: false })
       )
     }
     setFolder(typed, true)
     setFresh(typed)
-    const next = [...names, typed]
     return arrange(
       {
-        folders: next,
+        folders: [...names, typed],
         pages: slug ? (pages) => movePage(pages, slug, typed, null) : undefined,
       },
-      async () => {
-        await saveFolders(next)
-        if (slug) await patchPages([slug], typed, null)
-      }
+      () =>
+        request("bio/folders", "POST", {
+          name: typed,
+          slugs: slug ? [slug] : [],
+        })
     )
   }
 
@@ -482,47 +491,35 @@ function PageList({
           ...inside.toSorted((a, b) => a.slug.localeCompare(b.slug)),
         ],
       },
-      () =>
-        patchPages(
-          inside.map((page) => page.slug),
-          name
-        )
+      () => request("bio/folders/sort", "POST", { name })
     )
-  const removeFolder = ({ name, pages: inside }: PageFolder) => {
-    const slugs = inside.map((page) => page.slug)
-    const put =
-      (slugs: string[], project: string | null) => (pages: BioPageSummary[]) =>
-        slugs.reduce(
-          (pages, slug) => movePage(pages, slug, project, null),
-          pages
-        )
-    const left = names.filter((other) => other !== name)
-    void arrange({ pages: put(slugs, null), folders: left }, async () => {
-      await patchPages(slugs, null, null)
-      await saveFolders(left)
-    })
+  const removeFolder = async ({ name, pages: inside }: PageFolder) => {
+    let removed: RemovedFolder | undefined
+    const saved = await arrange(
+      {
+        pages: (pages) =>
+          inside.reduce(
+            (pages, page) => movePage(pages, page.slug, null, null),
+            pages
+          ),
+        folders: names.filter((other) => other !== name),
+      },
+      async () => {
+        removed = await request("bio/folders/remove", "POST", { name })
+      }
+    )
+    if (!saved || !removed) return
     toast(`${name} removed`, {
-      description: slugs.length
+      description: removed.pages.length
         ? "Its pages are still there, without a folder."
         : undefined,
       action: {
         label: "Undo",
-        onClick: () => {
-          // Folders and pages can have changed since: keep what is there now.
-          const now = client.getQueryData<string[]>(foldersKey) ?? left
-          const next = now.includes(name)
-            ? now
-            : now.toSpliced(names.indexOf(name), 0, name)
-          const loose = client
-            .getQueryData<BioPageSummary[]>(pagesKey)
-            ?.filter((page) => !page.project)
-            .map((page) => page.slug)
-          const back = slugs.filter((slug) => loose?.includes(slug))
-          void arrange({ pages: put(back, name), folders: next }, async () => {
-            await saveFolders(next)
-            await patchPages(back, name, null)
-          })
-        },
+        // The server knows what became of its pages since.
+        onClick: () =>
+          void arrange({}, () =>
+            request("bio/folders/restore", "POST", removed)
+          ),
       },
     })
   }

@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg"
 import { ZodError } from "zod"
 import { beginAsActor } from "./actor"
 import { keepAssets } from "./bio-assets"
+import { lockFolders } from "./bio-folders"
 import { LINK_ONLY, toBioError } from "./bio-service"
 import { splitCode } from "./codes"
 import { getPool } from "./db"
@@ -650,11 +651,31 @@ export class UrlService {
     return rows
   }
 
-  /** Rename a project, merge it into another one, or empty it with `null`. */
-  async renameProject(from: string, to: string | null): Promise<boolean> {
+  /**
+   * Rename a project, merge it into another one, or empty it with `null`.
+   * Without `merge` a name that is in use changes nothing.
+   */
+  async renameProject(
+    from: string,
+    to: string | null,
+    merge = true
+  ): Promise<boolean | "taken"> {
     const client = await this.pool.connect()
     try {
       await beginAsActor(client)
+      await lockFolders(client)
+      if (!merge && to !== from) {
+        const { rows } = await client.query(
+          `SELECT 1 FROM urls WHERE project = $1
+           UNION ALL SELECT 1 FROM bio_pages WHERE project = $1
+           UNION ALL SELECT 1 FROM bio_folders WHERE name = $1 LIMIT 1`,
+          [to]
+        )
+        if (rows.length) {
+          await client.query("ROLLBACK")
+          return "taken"
+        }
+      }
       const links = await client.query(
         "UPDATE urls SET project = $2 WHERE project = $1",
         [from, to]

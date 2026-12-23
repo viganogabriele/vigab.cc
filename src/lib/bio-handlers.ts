@@ -170,6 +170,56 @@ export function createBioHandlers(service: BioService = bioService) {
       return { status: 204, body: undefined }
     },
 
+    createFolder: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        await service.createFolder(body.name, body.slugs)
+        return { status: 204, body: undefined }
+      } catch (error) {
+        return mapBioError(error, [404])
+      }
+    },
+
+    moveFolder: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        await service.moveFolder(body.name, body.before)
+        return { status: 204, body: undefined }
+      } catch (error) {
+        return mapBioError(error, [404])
+      }
+    },
+
+    sortFolder: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        await service.sortFolder(body.name)
+        return { status: 204, body: undefined }
+      } catch (error) {
+        return mapBioError(error, [404])
+      }
+    },
+
+    removeFolder: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        return { status: 200, body: await service.removeFolder(body.name) }
+      } catch (error) {
+        return mapBioError(error, [404])
+      }
+    },
+
+    restoreFolder: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      await service.restoreFolder(body)
+      return { status: 204, body: undefined }
+    },
+
     renamePage: async ({ params, body }) => {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response

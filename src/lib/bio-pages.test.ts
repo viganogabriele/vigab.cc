@@ -75,7 +75,10 @@ describe("bio pages", () => {
     expect((await order())[0]).toEqual(["aa", null])
 
     await bio.setFolders(["Zoo", "Art"])
-    await bio.movePages(["bb"], "Work", null)
+    await expect(bio.movePages(["bb"], "Work", null)).rejects.toMatchObject({
+      status: 404,
+    })
+    await bio.createFolder("Work", ["bb"])
     expect(await bio.listFolders()).toEqual(["Zoo", "Art", "Work"])
     expect((await urls.getProjects()).find((p) => p.name === "Zoo")).toEqual({
       name: "Zoo",
@@ -94,6 +97,49 @@ describe("bio pages", () => {
     expect(await urls.renameProject("Nothing", "Art")).toBe(false)
     await bio.setFolders(["Work"])
     expect(await bio.listFolders()).toEqual(["Work"])
+  })
+
+  it("changes one folder, whatever happened to the others", async () => {
+    for (const slug of ["aa", "bb", "cc"]) await bio.createPage(slug)
+    const inside = async (name: string | null) =>
+      (await bio.listPages())
+        .filter((page) => page.slug && page.project === name)
+        .map((page) => page.slug)
+    const gone = { status: 404 }
+
+    await bio.createFolder("One", ["cc", "aa"])
+    for (const name of ["Two", "Three"]) await bio.createFolder(name)
+    // Making it again neither moves nor empties it.
+    await bio.createFolder("One", ["bb"])
+    expect(await bio.listFolders()).toEqual(["One", "Two", "Three"])
+    expect(await inside("One")).toEqual(["cc", "aa", "bb"])
+    await expect(bio.createFolder("Four", ["zz"])).rejects.toMatchObject(gone)
+
+    await bio.moveFolder("Three", "One")
+    expect(await bio.listFolders()).toEqual(["Three", "One", "Two"])
+    await bio.moveFolder("Three", null)
+    expect(await bio.listFolders()).toEqual(["One", "Two", "Three"])
+    await expect(bio.moveFolder("Four", null)).rejects.toMatchObject(gone)
+    await expect(bio.moveFolder("One", "Four")).rejects.toMatchObject(gone)
+
+    const removed = await bio.removeFolder("One")
+    expect(await inside(null)).toEqual(["cc", "aa", "bb"])
+    await expect(bio.removeFolder("One")).rejects.toMatchObject(gone)
+    // Before the undo: another folder, a page that left and a new address.
+    await bio.createFolder("Four", ["aa"])
+    await bio.renamePage("cc", "dd")
+    await bio.restoreFolder(removed)
+    expect(await bio.listFolders()).toEqual(["One", "Two", "Three", "Four"])
+    expect(await inside("One")).toEqual(["dd", "bb"])
+    expect(await inside("Four")).toEqual(["aa"])
+
+    await bio.sortFolder("One")
+    expect(await inside("One")).toEqual(["bb", "dd"])
+    await expect(bio.sortFolder("Five")).rejects.toMatchObject(gone)
+
+    expect(await urls.renameProject("One", "Two", false)).toBe("taken")
+    expect(await urls.renameProject("One", "Uno", false)).toBe(true)
+    expect(await bio.listFolders()).toEqual(["Uno", "Two", "Three", "Four"])
   })
 
   it("keeps a folder when its last page is deleted or moved", async () => {

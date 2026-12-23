@@ -1133,6 +1133,40 @@ describe("PUT /bio/document", () => {
     ])
   })
 
+  it("changes folders only for those who can edit", async () => {
+    poolHolder.current = await resetDatabase()
+    const { id } = await bioService.createPage("cv")
+    const calls = [
+      ["POST", "/bio/folders", { name: "A", slugs: ["cv"] }, 204],
+      ["POST", "/bio/folders", { name: "B" }, 204],
+      ["POST", "/bio/folders", { name: "C", slugs: ["gone"] }, 404],
+      ["PATCH", "/bio/folders", { name: "B", before: "A" }, 204],
+      ["PATCH", "/bio/folders", { name: "C", before: null }, 404],
+      ["POST", "/bio/folders/sort", { name: "A" }, 204],
+      ["POST", "/bio/folders/remove", { name: "A" }, 200],
+      ["POST", "/bio/folders/remove", { name: "A" }, 404],
+      [
+        "POST",
+        "/bio/folders/restore",
+        { name: "A", before: null, pages: [id] },
+        204,
+      ],
+    ] as const
+    for (const [method, path, body, status] of calls) {
+      setCaller(["viewer"])
+      expect((await callApi(method, path, body)).status).toBe(403)
+      setCaller(["bio"])
+      expect((await callApi(method, path, body)).status).toBe(status)
+    }
+    expect(await bioService.listFolders()).toEqual(["B", "A"])
+    setCaller(["admin"])
+    const rename = (merge?: boolean) =>
+      callApi("POST", "/projects/rename", { from: "A", to: "B", merge })
+    expect((await rename(false)).status).toBe(409)
+    expect((await rename()).status).toBe(204)
+    expect(await bioService.listFolders()).toEqual(["B"])
+  })
+
   it("reads the blocks once, and refuses a block of another page", async () => {
     const pool = await resetDatabase()
     poolHolder.current = pool
