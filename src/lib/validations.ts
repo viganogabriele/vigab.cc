@@ -2,8 +2,10 @@ import { z } from "zod"
 import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
+import { cityCoordinates, validZone } from "./city"
 import { type Device, SYSTEMS } from "./click-dimensions"
 import { splitCode } from "./codes"
+import { githubLogin } from "./contributions"
 import { QR_DOTS, qrStyleSchema } from "./qr-config"
 
 /** Longest code that fits the database, with its domain and its path. */
@@ -541,10 +543,45 @@ export const BIO_THEMES = [
   "tide",
   "eclipse",
   "spectrum",
+  "hologram",
+  "cosmos",
+  "orbit",
+  "keycap",
 ] as const
 /** Things that show the picture of a card in 3D. */
-export const BIO_OBJECTS = ["screen", "phone", "cube", "record"] as const
-export const BIO_BENTO_SIZES = ["1x1", "2x1", "1x2", "2x2", "4x1"] as const
+export const BIO_OBJECTS = [
+  "screen",
+  "phone",
+  "laptop",
+  "cube",
+  "record",
+  "book",
+  "coin",
+  "stack",
+  "globe",
+] as const
+/** Columns by rows; "x0" is a thin strip, half a row. */
+export const BIO_BENTO_SIZES = [
+  "1x1",
+  "2x1",
+  "1x2",
+  "2x2",
+  "4x1",
+  "2x0",
+  "4x0",
+] as const
+/** What a card does by itself, to be noticed. */
+export const BIO_EFFECTS = ["float", "pulse", "wiggle", "shine"] as const
+/** How the cards come in when the page opens. */
+export const BIO_ENTRANCES = [
+  "rise",
+  "zoom",
+  "flip",
+  "deal",
+  "slide",
+  "scroll",
+  "none",
+] as const
 
 const cardStyle = z
   .enum([
@@ -562,11 +599,28 @@ const cardStyle = z
     "fill",
     "neon",
     "hairline",
+    "holo",
+    "beam",
+    "keycap",
   ])
   .default("auto")
 const cardCorners = z
   .enum(["auto", "sharp", "soft", "round", "extra"])
   .default("auto")
+
+const cardObject = z.enum(["auto", ...BIO_OBJECTS]).default("auto")
+
+/** What a card does differently on a phone. "auto" does what it does elsewhere. */
+export const bioPhoneLookSchema = z
+  .object({
+    size: z.enum(["auto", ...BIO_BENTO_SIZES]).default("auto"),
+    cards: cardStyle,
+    corners: cardCorners,
+    /** "none" keeps a card flat on phones that is in 3D elsewhere. */
+    object: z.enum(["auto", "none", ...BIO_OBJECTS]).default("auto"),
+  })
+  .strict()
+export type BioPhoneLook = z.infer<typeof bioPhoneLookSchema>
 
 /** What one card does differently. "auto" does what the page does. */
 export const bioBlockLookSchema = z
@@ -574,10 +628,18 @@ export const bioBlockLookSchema = z
     cards: cardStyle,
     corners: cardCorners,
     /** Shows the picture, or the icon, on something in 3D. */
-    object: z.enum(["auto", ...BIO_OBJECTS]).default("auto"),
+    object: cardObject,
+    effect: z.enum(["auto", ...BIO_EFFECTS]).default("auto"),
+    /** The screens that show the card. Phones are narrower than 640px. */
+    show: z.enum(["all", "desktop", "phone"]).default("all"),
+    phone: bioPhoneLookSchema.nullable().default(null),
   })
   .strict()
 export type BioBlockLook = z.infer<typeof bioBlockLookSchema>
+/** Like `storedBioPageSchema`: leaves out what a newer release added. */
+export const storedBioBlockLookSchema = bioBlockLookSchema
+  .extend({ phone: bioPhoneLookSchema.strip().nullable().default(null) })
+  .strip()
 
 /** Look options on top of the theme. "auto" keeps the theme's own choice. */
 export const bioStyleSchema = z.object({
@@ -601,6 +663,9 @@ export const bioStyleSchema = z.object({
       "corona",
       "equalizer",
       "blueprint",
+      "tunnel",
+      "orbit",
+      "stars",
       "dots",
       "grid",
     ])
@@ -632,6 +697,12 @@ export const bioStyleSchema = z.object({
   socials: z.enum(["labels", "icons"]).default("labels"),
   profile: z.enum(["side", "top"]).default("side"),
   motion: z.boolean().default(true),
+  entrance: z.enum(BIO_ENTRANCES).default("rise"),
+  /**
+   * A page in two languages always follows the device of the visitor; "switch"
+   * also shows a button to change it.
+   */
+  language: z.enum(["switch", "auto"]).default("switch"),
   /**
    * "light" and "dark" keep every theme on that side, "auto" follows the device
    * of the visitor, and "theme" leaves the choice to the theme.
@@ -787,9 +858,7 @@ const bioExtraFields = z.object({
   /** Words that find the card in the search of the page. */
   keywords: z.string().max(200).optional(),
   /** Another size, place or presence on narrow screens. */
-  phone_size: z.enum(BIO_BENTO_SIZES).optional(),
   phone_order: z.enum(["first", "last"]).optional(),
-  hide_on: z.enum(["phone", "desktop"]).optional(),
   /** Headings: the cards below stay closed until they are asked for. */
   collapse: z.boolean().optional(),
   /** Links: a button that stays at the bottom of the screen. */
@@ -835,6 +904,8 @@ const storedBioBlockFields = z
       "embed",
       "countdown",
       "feed",
+      "contributions",
+      "location",
       "experience",
       "event",
       ...BIO_ITEM_BLOCKS,
@@ -878,7 +949,7 @@ export const bioBlockPatchSchema = storedBioBlockFields
 /** Like `storedBioPageSchema`: leaves out what a newer release added. */
 export const bioBlockRecordFields = storedBioBlockFields
   .extend({
-    look: bioBlockLookSchema.strip().nullable().default(null),
+    look: storedBioBlockLookSchema.nullable().default(null),
     translation: bioBlockTranslationSchema.strip().nullable().default(null),
     extra: storedExtra,
   })
@@ -928,6 +999,20 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         block_type: z.literal("event"),
         event_at: timestamp,
         period: unused,
+      }),
+      prose.extend({
+        block_type: z.literal("contributions"),
+        title: z.string().regex(githubLogin),
+        subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
+      }),
+      prose.extend({
+        block_type: z.literal("location"),
+        title: z.string().trim().min(1).max(80),
+        subtitle: z
+          .string()
+          .refine(cityCoordinates)
+          .transform((v) => cityCoordinates(v)?.join(",") ?? v),
+        content: z.string().max(80).refine(validZone),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       prose.extend({ block_type: z.literal("faq") }),

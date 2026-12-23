@@ -1,8 +1,12 @@
-import { BIO_THEMES } from "./validations"
+import { BIO_BENTO_SIZES, BIO_THEMES } from "./validations"
 
 const blockTypes = `'link', 'section', 'text', 'social', 'copy', 'image',
-       'embed', 'countdown', 'feed', 'experience', 'faq', 'gallery', 'list', 'event'`
-const themes = BIO_THEMES.map((name) => `'${name}'`).join(", ")
+       'embed', 'countdown', 'feed', 'contributions', 'location', 'experience',
+       'faq', 'gallery', 'list', 'event'`
+const quoted = (names: readonly string[]) =>
+  names.map((name) => `'${name}'`).join(", ")
+const themes = quoted(BIO_THEMES)
+const sizes = quoted(BIO_BENTO_SIZES)
 
 export const BIO_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bio_pages (
@@ -44,7 +48,7 @@ CREATE TABLE IF NOT EXISTS bio_blocks (
     CONSTRAINT bio_blocks_type_chk CHECK (block_type IN
       (${blockTypes})),
   bento_size  VARCHAR(4) NOT NULL DEFAULT '2x1'
-    CONSTRAINT bio_blocks_size_chk CHECK (bento_size IN ('1x1', '2x1', '1x2', '2x2', '4x1')),
+    CONSTRAINT bio_blocks_size_chk CHECK (bento_size IN (${sizes})),
   position    INTEGER NOT NULL,
   is_active   BOOLEAN NOT NULL DEFAULT TRUE,
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -146,7 +150,7 @@ ALTER TABLE bio_pages ADD CONSTRAINT bio_pages_theme_chk CHECK (theme_preset IN
   (${themes}));
 ALTER TABLE bio_blocks DROP CONSTRAINT IF EXISTS bio_blocks_size_chk;
 ALTER TABLE bio_blocks ADD CONSTRAINT bio_blocks_size_chk
-  CHECK (bento_size IN ('1x1', '2x1', '1x2', '2x2', '4x1'));
+  CHECK (bento_size IN (${sizes}));
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS slug VARCHAR(25);
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS translation JSONB;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ;

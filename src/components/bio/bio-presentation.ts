@@ -508,6 +508,78 @@ export const BIO_THEME_DETAILS: Record<ThemeName, Theme> = {
       depth: "flat",
     },
   },
+  hologram: {
+    label: "Hologram",
+    group: "depth",
+    accent: "#7df9ff",
+    background: "#0b0720",
+    surface: "#1b1440",
+    border: "#3f337a",
+    text: "#f5f3ff",
+    muted: "#c9c2ee",
+    look: {
+      header: "classic",
+      background: "tunnel",
+      cards: "holo",
+      corners: "round",
+      font: "wide",
+      depth: "tilt",
+    },
+  },
+  cosmos: {
+    label: "Cosmos",
+    group: "depth",
+    accent: "#b9a7ff",
+    background: "#05060f",
+    surface: "#14162b",
+    border: "#2e3258",
+    text: "#f3f2ff",
+    muted: "#bdbfe0",
+    look: {
+      header: "classic",
+      background: "stars",
+      cards: "glass",
+      corners: "extra",
+      font: "grotesk",
+      depth: "tilt",
+    },
+  },
+  orbit: {
+    label: "Orbit",
+    group: "depth",
+    accent: "#ffd166",
+    background: "#0a0a0c",
+    surface: "#17161a",
+    border: "#34313a",
+    text: "#fbf7ee",
+    muted: "#c4beb0",
+    look: {
+      header: "classic",
+      background: "orbit",
+      cards: "beam",
+      corners: "round",
+      font: "technical",
+      depth: "tilt",
+    },
+  },
+  keycap: {
+    label: "Keyboard",
+    group: "bold",
+    accent: "#e8490f",
+    background: "#e7e5e0",
+    surface: "#f8f7f4",
+    border: "#c9c6bd",
+    text: "#1d1b17",
+    muted: "#4f4b43",
+    look: {
+      header: "classic",
+      background: "dots",
+      cards: "keycap",
+      corners: "soft",
+      font: "rounded",
+      depth: "flat",
+    },
+  },
 }
 
 /** Each theme again, dark if it is light and light if it is dark. */
@@ -720,6 +792,38 @@ export const BIO_OTHER_PALETTES: Record<ThemeName, Palette> = {
     text: "#0b1022",
     muted: "#4a5470",
   },
+  hologram: {
+    accent: "#0a6f86",
+    background: "#eef6ff",
+    surface: "#ffffff",
+    border: "#c6d3f0",
+    text: "#14103a",
+    muted: "#474078",
+  },
+  cosmos: {
+    accent: "#5b42d6",
+    background: "#f1f0ff",
+    surface: "#ffffff",
+    border: "#d2cff2",
+    text: "#15132e",
+    muted: "#4c4a74",
+  },
+  orbit: {
+    accent: "#8f5f00",
+    background: "#fbf6ea",
+    surface: "#ffffff",
+    border: "#e5dcc4",
+    text: "#211c10",
+    muted: "#5b533f",
+  },
+  keycap: {
+    accent: "#ff7a45",
+    background: "#151517",
+    surface: "#232327",
+    border: "#3b3b41",
+    text: "#f4f2ee",
+    muted: "#bdb9b1",
+  },
 }
 
 /** Colors people know these places by, dark enough for a white icon. */
@@ -849,6 +953,7 @@ export function resolveBioLook(
       "data-avatar": style.avatar_shape,
       "data-socials": style.socials,
       "data-motion": style.motion,
+      "data-entrance": style.entrance,
       "data-spacing": style.spacing,
     },
   }
@@ -883,6 +988,54 @@ export function getBioHref(
     : null
 }
 
+export type BioScreen = "desktop" | "phone"
+
+/** One way a card is drawn, and the screens that get it: all when unset. */
+export type CardVariant<T> = { screen?: BioScreen; block: T }
+
+/**
+ * A card as each kind of screen shows it. It is drawn once unless phones show
+ * it differently; then both are drawn and the stylesheet keeps one of them.
+ */
+export function cardVariants<T extends Pick<BioBlock, "bento_size" | "look">>(
+  block: T
+): CardVariant<T>[] {
+  const { look } = block
+  if (!look) return [{ block }]
+  const { phone, show } = look
+  const size =
+    phone && phone.size !== "auto" ? phone.size : (block.bento_size as string)
+  const cards = phone && phone.cards !== "auto" ? phone.cards : look.cards
+  const corners =
+    phone && phone.corners !== "auto" ? phone.corners : look.corners
+  const object =
+    !phone || phone.object === "auto"
+      ? look.object
+      : phone.object === "none"
+        ? "auto"
+        : phone.object
+  const same =
+    size === block.bento_size &&
+    cards === look.cards &&
+    corners === look.corners &&
+    object === look.object
+  const small = same
+    ? block
+    : {
+        ...block,
+        bento_size: size as T["bento_size"],
+        look: { ...look, cards, corners, object },
+      }
+  if (show === "desktop") return [{ screen: "desktop", block }]
+  if (show === "phone") return [{ screen: "phone", block: small }]
+  return same
+    ? [{ block }]
+    : [
+        { screen: "desktop", block },
+        { screen: "phone", block: small },
+      ]
+}
+
 /** Split cards at each heading, preserving the input order. */
 export function splitBioSections<T extends Pick<BioBlock, "block_type">>(
   blocks: readonly T[]
@@ -901,4 +1054,34 @@ export function splitBioSections<T extends Pick<BioBlock, "block_type">>(
 
   if (current.heading || current.cards.length) sections.push(current)
   return sections
+}
+
+/**
+ * How many rows of small cards the desktop grid of four columns needs. Cards
+ * keep their order, so a wide one leaves a hole when it does not fit.
+ */
+export function bentoRows(
+  cards: readonly Pick<BioBlock, "bento_size" | "look">[]
+) {
+  const taken = new Set<number>()
+  let cursor = 0
+  let rows = 0
+  for (const card of cards) {
+    const { screen, block } = cardVariants(card)[0]
+    if (screen === "phone") continue
+    const [width, height] = block.bento_size.split("x").map(Number)
+    const lines = Math.max(1, height)
+    const cells = (start: number) =>
+      Array.from({ length: width * lines }, (_, i) => {
+        return start + (i % width) + Math.floor(i / width) * 4
+      })
+    while (
+      (cursor % 4) + width > 4 ||
+      cells(cursor).some((cell) => taken.has(cell))
+    )
+      cursor++
+    for (const cell of cells(cursor)) taken.add(cell)
+    rows = Math.max(rows, Math.floor(cursor / 4) + lines)
+  }
+  return rows
 }

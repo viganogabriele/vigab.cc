@@ -315,35 +315,82 @@ describe("feeds", () => {
   })
 })
 
-it("describes the person without leaving the script element", () => {
-  const data = personJsonLd(
-    {
-      display_name: "</script><b>",
-      bio: "",
-      avatar_url: "/bio-assets/a.png",
-      lang: "it",
-      slug: "cv",
-      vcard: null,
-    },
-    [
-      {
-        block_type: "social",
-        url_id: null,
-        direct_url: "https://github.com/a",
-      },
-      { block_type: "social", url_id: null, direct_url: "mailto:a@b.it" },
-      { block_type: "social", url_id: 1, direct_url: null, short_code: "x" },
-    ],
-    "a.it"
-  )
-  expect(data).toMatchObject({
-    url: "https://a.it/p/cv",
-    mainEntity: {
-      image: "https://a.it/bio-assets/a.png",
-      sameAs: ["https://github.com/a"],
-    },
+describe("data for search engines", () => {
+  const main = {
+    display_name: "Ada",
+    bio: "Notes on engines",
+    avatar_url: "/bio-assets/a.png",
+    lang: "it",
+    slug: null,
+    vcard: { title: "Analyst", organization: "Engines" },
+  } as Parameters<typeof personJsonLd>[0]
+  const projects = {
+    display_name: "</script><b>",
+    bio: "By Ada",
+    avatar_url: "/bio-assets/b.png",
+    lang: "it",
+    slug: "projects",
+    vcard: null,
+  }
+  const social = (direct_url: string) => ({
+    block_type: "social" as const,
+    url_id: null,
+    direct_url,
   })
-  expect(jsonLdScript(data)).not.toContain("<")
+  const blocks = [
+    social("https://github.com/a"),
+    social("https://github.com/a"),
+    social("mailto:a@b.it"),
+    social("https://a.it/"),
+    social("https://www.a.it/links"),
+    { ...social(""), url_id: 1, direct_url: null, short_code: "x" },
+  ]
+  const ada = {
+    "@type": "Person",
+    "@id": "https://a.it/#person",
+    name: "Ada",
+    url: "https://a.it",
+    description: "Notes on engines",
+    image: "https://a.it/bio-assets/a.png",
+    jobTitle: "Analyst",
+    worksFor: { "@type": "Organization", name: "Engines" },
+    sameAs: ["https://github.com/a"],
+  }
+
+  it("names the person of the main page", () => {
+    expect(personJsonLd(main, blocks, "a.it")).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      url: "https://a.it/",
+      inLanguage: "it",
+      mainEntity: ada,
+    })
+  })
+
+  it("names the same person on another page, which keeps its title", () => {
+    const data = personJsonLd(projects, blocks, "a.it", main)
+    expect(data).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      url: "https://a.it/p/projects",
+      inLanguage: "it",
+      name: "</script><b>",
+      mainEntity: ada,
+    })
+    expect(jsonLdScript(data)).not.toContain("<")
+  })
+
+  it("invents no person while the main page is offline", () => {
+    const data = personJsonLd(projects, blocks, "a.it", null)
+    expect(data).toMatchObject({ "@type": "ProfilePage", name: "</script><b>" })
+    expect(data.mainEntity).toBeUndefined()
+  })
+
+  it("leaves out profiles when all links stay on the site", () => {
+    const data = personJsonLd(main, [social("https://a.it/")], "a.it")
+    expect(data.mainEntity).toBeDefined()
+    expect(data.mainEntity?.sameAs).toBeUndefined()
+  })
 })
 
 it("gives chats and social networks a complete card", () => {

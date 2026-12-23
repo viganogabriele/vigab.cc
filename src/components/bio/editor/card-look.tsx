@@ -1,16 +1,24 @@
-import { ImageDown, Loader2 } from "lucide-react"
+import { ImageDown, Loader2, Monitor, Smartphone } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Segmented } from "@/components/ui/segmented"
 import type { BioPagePutInput } from "@/lib/bio-contract"
+import { cn } from "@/lib/utils"
 import {
   BIO_BENTO_SIZES,
+  BIO_EFFECTS,
   BIO_OBJECTS,
   type BioBlockLook,
+  type BioPhoneLook,
   isAllowedImageUrl,
 } from "@/lib/validations"
-import { resolveBioLook, resolveBioTheme } from "../bio-presentation"
+import {
+  type BioScreen,
+  resolveBioLook,
+  resolveBioTheme,
+} from "../bio-presentation"
 import { CardObject } from "../card-object"
 import { fetchCover } from "./api"
 import { CornerArt, lookOptions } from "./design-panel"
@@ -25,7 +33,13 @@ import {
   SwitchField,
 } from "./fields"
 import { MiniPage } from "./mini-page"
-import { type Block, pictureSource, withLook } from "./model"
+import {
+  type Block,
+  phoneLook,
+  pictureSource,
+  withLook,
+  withPhone,
+} from "./model"
 
 const sizeNames: Record<Block["bento_size"], string> = {
   "1x1": "Small",
@@ -33,32 +47,81 @@ const sizeNames: Record<Block["bento_size"], string> = {
   "1x2": "Tall",
   "2x2": "Large",
   "4x1": "Full",
+  "2x0": "Thin",
+  "4x0": "Thin full",
 }
 
 const objectNames: Record<BioBlockLook["object"], string> = {
   auto: "Flat",
   screen: "Screen",
   phone: "Phone",
+  laptop: "Laptop",
   cube: "Cube",
   record: "Record",
+  book: "Book",
+  coin: "Coin",
+  stack: "Prints",
+  globe: "Globe",
 }
 
+const effectNames: Record<BioBlockLook["effect"], string> = {
+  auto: "Still",
+  float: "Float",
+  pulse: "Pulse",
+  wiggle: "Wiggle",
+  shine: "Shine",
+}
+
+/** The place a card takes in the grid; "x0" is half a row. */
 function SizeArt({ size }: { size: string }) {
   const [columns, rows] = size.split("x").map(Number)
   return (
-    <span aria-hidden="true" className="grid grid-cols-4 gap-0.5">
-      {Array.from({ length: 8 }, (_, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed drawing
-          key={i}
-          className={
-            i % 4 < columns && Math.floor(i / 4) < rows
-              ? "size-1.5 rounded-[2px] bg-foreground"
-              : "size-1.5 rounded-[2px] bg-foreground/20"
-          }
-        />
-      ))}
+    <span aria-hidden="true" className="grid h-3.5 grid-cols-4 gap-0.5">
+      {Array.from({ length: 8 }, (_, i) => {
+        const on = i % 4 < columns && Math.floor(i / 4) < (rows || 1)
+        if (!rows && i >= 4) return null
+        return (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed drawing
+            key={i}
+            className={cn(
+              "w-1.5 rounded-[2px]",
+              rows ? "h-1.5" : "h-[3px]",
+              on ? "bg-foreground" : "bg-foreground/20"
+            )}
+          />
+        )
+      })}
     </span>
+  )
+}
+
+/** Whether the look being changed is the one of large screens or of phones. */
+function ScreenSwitch({
+  screen,
+  setScreen,
+}: {
+  screen: BioScreen
+  setScreen: (screen: BioScreen) => void
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Segmented
+        label="Which screens to change"
+        className="w-full"
+        value={screen}
+        options={[
+          { value: "desktop", label: "Desktop", icon: <Monitor /> },
+          { value: "phone", label: "Phone", icon: <Smartphone /> },
+        ]}
+        onChange={setScreen}
+      />
+      <p className="text-xs text-muted-foreground">
+        {screen === "phone"
+          ? "Only for phones. What you leave as “Desktop” follows the other side."
+          : "For every screen, unless you choose otherwise under Phone."}
+      </p>
+    </div>
   )
 }
 
@@ -69,6 +132,15 @@ type Props = {
   destination?: string
   update: (change: Partial<Block>, tag?: string) => void
 }
+
+type ScreenProps = {
+  screen: BioScreen
+  setScreen: (screen: BioScreen) => void
+}
+
+/** A list has one width, so only the height of a card can be chosen. */
+const listHeight = (size: BioPhoneLook["size"]) =>
+  size === "auto" ? size : size.endsWith("x0") ? "2x0" : "2x1"
 
 /** One thing in 3D, still, with what this card would show on it. */
 function ObjectArt({
@@ -117,7 +189,9 @@ export function CardPicture({
   destination,
   update,
   onCover,
-}: Props & { onCover: (url: string) => void }) {
+  screen,
+  setScreen,
+}: Props & ScreenProps & { onCover: (url: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const source = pictureSource(block, destination)
@@ -137,18 +211,54 @@ export function CardPicture({
 
   return (
     <div className="space-y-5">
-      <Choice<BioBlockLook["object"]>
-        label="Show it as"
-        value={block.look?.object ?? "auto"}
-        options={(["auto", ...BIO_OBJECTS] as const).map((object) => ({
-          value: object,
-          label: objectNames[object],
-          art: <ObjectArt object={object} block={block} page={page} />,
-        }))}
-        onChange={(object) => {
-          update({ look: withLook(block, { object }) })
-        }}
-      />
+      <ScreenSwitch screen={screen} setScreen={setScreen} />
+      {screen === "desktop" ? (
+        <Choice<BioBlockLook["object"]>
+          label="Show it as"
+          value={block.look?.object ?? "auto"}
+          columns={5}
+          options={(["auto", ...BIO_OBJECTS] as const).map((object) => ({
+            value: object,
+            label: objectNames[object],
+            art: <ObjectArt object={object} block={block} page={page} />,
+          }))}
+          onChange={(object) => update({ look: withLook(block, { object }) })}
+        />
+      ) : (
+        <Choice<BioPhoneLook["object"]>
+          label="Show it on phones as"
+          value={phoneLook(block).object}
+          columns={5}
+          options={(["auto", "none", ...BIO_OBJECTS] as const).map(
+            (object) => ({
+              value: object,
+              label:
+                object === "auto"
+                  ? "Desktop"
+                  : objectNames[object === "none" ? "auto" : object],
+              art: (
+                <ObjectArt
+                  object={
+                    object === "auto"
+                      ? (block.look?.object ?? "auto")
+                      : object === "none"
+                        ? "auto"
+                        : object
+                  }
+                  block={block}
+                  page={page}
+                />
+              ),
+            })
+          )}
+          onChange={(object) => update({ look: withPhone(block, { object }) })}
+        />
+      )}
+      {block.bento_size.endsWith("x0") && (
+        <p className="text-xs text-muted-foreground">
+          Thin cards have no room for things in 3D.
+        </p>
+      )}
       <ImageField
         label="Picture"
         value={block.image_url}
@@ -209,29 +319,71 @@ export function CardLook({
   block,
   page,
   update,
-}: Pick<Props, "block" | "page" | "update">) {
+  screen,
+  setScreen,
+}: Pick<Props, "block" | "page" | "update"> & ScreenProps) {
   const type = block.block_type
-  const cards = block.look?.cards ?? "auto"
-  const corners = block.look?.corners ?? "auto"
+  const onPhone = screen === "phone"
+  const phone = phoneLook(block)
+  const show = block.look?.show ?? "all"
+  const other = onPhone ? "desktop" : "phone"
+  const cards = onPhone ? phone.cards : (block.look?.cards ?? "auto")
+  const corners = onPhone ? phone.corners : (block.look?.corners ?? "auto")
+  const set = (change: Partial<Pick<BioPhoneLook, "cards" | "corners">>) =>
+    update({
+      look: onPhone ? withPhone(block, change) : withLook(block, change),
+    })
+  // "auto" is the page on large screens, and those screens on phones.
+  const inherited = onPhone ? "Desktop" : "Page"
+
   return (
     <div className="space-y-5">
-      {page.layout_mode === "bento" && (
-        <Choice
+      <ScreenSwitch screen={screen} setScreen={setScreen} />
+      <SwitchField
+        label={onPhone ? "Show on phones" : "Show on large screens"}
+        checked={show !== other}
+        onChange={(on) =>
+          update({ look: withLook(block, { show: on ? "all" : other }) })
+        }
+      />
+      {page.layout_mode === "bento" ? (
+        <Choice<BioPhoneLook["size"]>
           label="Size"
-          value={block.bento_size}
-          options={BIO_BENTO_SIZES.map((value) => ({
-            value,
-            label: sizeNames[value],
-            art: <SizeArt size={value} />,
-          }))}
-          onChange={(bento_size) => update({ bento_size })}
+          columns={4}
+          value={onPhone ? phone.size : block.bento_size}
+          options={[
+            ...(onPhone ? [{ value: "auto" as const, label: "Desktop" }] : []),
+            ...BIO_BENTO_SIZES.map((value) => ({
+              value,
+              label: sizeNames[value],
+              art: <SizeArt size={value} />,
+            })),
+          ]}
+          onChange={(size) => {
+            if (onPhone) update({ look: withPhone(block, { size }) })
+            else if (size !== "auto") update({ bento_size: size })
+          }}
+        />
+      ) : (
+        <Choice<BioPhoneLook["size"]>
+          label="Height"
+          value={listHeight(onPhone ? phone.size : block.bento_size)}
+          options={[
+            ...(onPhone ? [{ value: "auto" as const, label: "Desktop" }] : []),
+            { value: "2x1", label: "Regular" },
+            { value: "2x0", label: "Thin" },
+          ]}
+          onChange={(size) => {
+            if (onPhone) update({ look: withPhone(block, { size }) })
+            else if (size !== "auto") update({ bento_size: size })
+          }}
         />
       )}
       <Choice<BioBlockLook["cards"]>
         label="Style of this card"
-        columns={5}
+        columns={6}
         value={cards}
-        options={[["auto", "Page"] as const, ...lookOptions.cards].map(
+        options={[["auto", inherited] as const, ...lookOptions.cards].map(
           ([value, label]) => ({
             value,
             label,
@@ -243,7 +395,13 @@ export function CardLook({
                   {
                     ...block,
                     bento_size: "2x1",
-                    look: withLook(block, { cards: value, object: "auto" }),
+                    look: withLook(block, {
+                      cards: value,
+                      object: "auto",
+                      effect: "auto",
+                      show: "all",
+                      phone: null,
+                    }),
                     // Without the art of players, which would cover the style.
                     ...(canHavePicture(type) && {
                       block_type: "link",
@@ -255,52 +413,61 @@ export function CardLook({
                   },
                 ]}
                 only="cards"
-                height={54}
+                height={46}
               />
             ),
           })
         )}
-        onChange={(value) =>
-          update({ look: withLook(block, { cards: value }) })
-        }
+        onChange={(value) => set({ cards: value })}
       />
       <Choice<BioBlockLook["corners"]>
         label="Corners"
         value={corners}
         options={[
-          { value: "auto", label: "Page" },
+          { value: "auto", label: inherited },
           ...lookOptions.corners.map(([value, label]) => ({
             value,
             label,
             art: <CornerArt value={value} />,
           })),
         ]}
-        onChange={(value) =>
-          update({ look: withLook(block, { corners: value }) })
-        }
+        onChange={(value) => set({ corners: value })}
       />
-      {type !== "image" && (
-        <ColorField
-          label="Card color"
-          value={block.color}
-          fallback={
-            resolveBioTheme(page.theme_preset, page.accent_color).accent
-          }
-          resetLabel="Use the theme color"
-          onChange={(color) => update({ color }, "color")}
-        />
+      {!onPhone && (
+        <>
+          <Choice<BioBlockLook["effect"]>
+            label="Movement"
+            value={block.look?.effect ?? "auto"}
+            options={(["auto", ...BIO_EFFECTS] as const).map((value) => ({
+              value,
+              label: effectNames[value],
+            }))}
+            onChange={(effect) => update({ look: withLook(block, { effect }) })}
+          />
+          {type !== "image" && (
+            <ColorField
+              label="Card color"
+              value={block.color}
+              fallback={
+                resolveBioTheme(page.theme_preset, page.accent_color).accent
+              }
+              resetLabel="Use the theme color"
+              onChange={(color) => update({ color }, "color")}
+            />
+          )}
+          <SwitchField
+            label="Featured"
+            hint={
+              type === "image"
+                ? "Adds a star."
+                : "Adds a star and makes the card stand out."
+            }
+            checked={block.is_featured}
+            onChange={(is_featured) => update({ is_featured })}
+          />
+          <IconPart block={block} update={update} />
+        </>
       )}
-      <SwitchField
-        label="Featured"
-        hint={
-          type === "image"
-            ? "Adds a star."
-            : "Adds a star and makes the card stand out."
-        }
-        checked={block.is_featured}
-        onChange={(is_featured) => update({ is_featured })}
-      />
-      <IconPart block={block} update={update} />
     </div>
   )
 }

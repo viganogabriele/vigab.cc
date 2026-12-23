@@ -7,14 +7,18 @@ import type {
 } from "@/lib/bio-contract"
 import { parseEmbed } from "@/lib/bio-embeds"
 import { BIO_ICON_KEYS, type BioIconKey } from "@/lib/bio-icon-keys"
+import { cityCoordinates, validZone } from "@/lib/city"
+import { githubLogin } from "@/lib/contributions"
 import type { BioBlock } from "@/lib/schemas"
 import {
   BIO_ITEM_BLOCKS,
   type BioBlockExtra,
   type BioBlockLook,
   type BioItem,
+  type BioPhoneLook,
   bioBlockLookSchema,
   bioFeedUrlSchema,
+  bioPhoneLookSchema,
   isSafeHref,
   isSafeHttpUrl,
   storedBioPageSchema,
@@ -232,6 +236,14 @@ export function blockProblem(b: Block): string | null {
       .success
   )
     return "Add the web address of a feed."
+  if (b.block_type === "contributions" && !githubLogin.test(b.title))
+    return "Add a GitHub username."
+  if (b.block_type === "location") {
+    if (!b.title.trim()) return "Add a city."
+    if (!cityCoordinates(b.subtitle ?? ""))
+      return "Add latitude and longitude, like 45.5, 9.2."
+    if (!validZone(b.content ?? "")) return "Add a time zone, like Europe/Rome."
+  }
   if (["countdown", "event"].includes(b.block_type) && !b.event_at)
     return "Choose a date."
   if (
@@ -306,15 +318,37 @@ export function applyCover(doc: Doc, original: Block, image_url: string): Doc {
   }
 }
 
+const plainLook = bioBlockLookSchema.parse({})
+const plainPhone = bioPhoneLookSchema.parse({})
+
 /** One change of the look; without any left, the card is like the page. */
 export function withLook(b: Block, change: Partial<BioBlockLook>) {
-  const look = { ...bioBlockLookSchema.parse(b.look ?? {}), ...change }
-  return Object.values(look).every((value) => value === "auto") ? null : look
+  const look = { ...plainLook, ...b.look, ...change }
+  const plain = Object.entries(look).every(
+    ([key, value]) => value === plainLook[key as keyof BioBlockLook]
+  )
+  return plain ? null : look
+}
+
+/** What phones do differently with a card. */
+export const phoneLook = (b: Block): BioPhoneLook => ({
+  ...plainPhone,
+  ...b.look?.phone,
+})
+
+/** One change of the look on phones. */
+export function withPhone(b: Block, change: Partial<BioPhoneLook>) {
+  const phone = { ...phoneLook(b), ...change }
+  const same = Object.values(phone).every((value) => value === "auto")
+  return withLook(b, { phone: same ? null : phone })
 }
 
 /** Whether a card ignores the card style of the page. */
 export const hasOwnStyle = ({ look }: Block) =>
-  !!look && (look.cards !== "auto" || look.corners !== "auto")
+  !!look &&
+  [look, look.phone].some(
+    (part) => !!part && (part.cards !== "auto" || part.corners !== "auto")
+  )
 
 /** Tell a link, an email or a phone number from words typed to search. */
 export function looksLikeLink(raw: string) {

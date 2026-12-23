@@ -30,7 +30,7 @@ import {
   relativeTime,
 } from "@/lib/utils"
 import { useDomain } from "./domain-provider"
-import { LinkStatus } from "./link-status"
+import { LinkLimits, LinkStatus } from "./link-status"
 import { TagChip } from "./tag-chip"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -60,9 +60,6 @@ function IconButton({
     />
   )
 }
-
-/** Aliases named in a row; the others are summed up as "+N". */
-const VISIBLE_ALIASES = 2
 
 export type UrlRecordRowProps = {
   url: UrlRecord
@@ -118,11 +115,10 @@ function AccessBadges({ url }: { url: UrlRecord }) {
       {isBroken(url) && (
         <Badge
           variant="destructive"
-          title={`Checked ${url.checked_at?.toLocaleString()}`}
+          title={`${url.check_error}. Checked ${url.checked_at?.toLocaleString()}`}
         >
           <Unlink className="h-3 w-3" />
-          {url.check_error}
-          {url.check_status !== null && ` (${url.check_status})`}
+          {url.check_status ?? "Broken"}
         </Badge>
       )}
     </>
@@ -219,52 +215,63 @@ function Tags({ url, onTag, onBio, onProject }: UrlRecordRowProps) {
 function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
   const domain = useDomain()
   const query = search?.toLowerCase()
-  const matches = (alias: string) =>
-    Number(Boolean(query) && alias.toLowerCase().includes(query as string))
-  const aliases = url.aliases.toSorted((a, b) => matches(b) - matches(a))
-  const hidden = aliases.length - VISIBLE_ALIASES
+  const { aliases } = url
+  // Only the number fits in one line, unless an alias is why the link is here.
+  const found =
+    query && aliases.find((alias) => alias.toLowerCase().includes(query))
+  const others = aliases.length - (found ? 1 : 0)
   const { host, path } = splitCode(url.short_code)
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-1">
-        <a
-          href={makeShortUrl(domain, url)}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={makeShortUrl(domain, url)}
-          className="truncate font-mono text-blue-400 hover:underline"
-        >
-          <span className="opacity-60">{host ?? domain}/</span>
-          {path}
-        </a>
-        <IconButton
-          label="Copy short link"
-          onClick={() => copyToClipboard(makeShortUrl(domain, url))}
-        >
-          <Copy />
-        </IconButton>
-      </div>
+    <div className="flex min-w-0 items-center gap-1">
+      <LinkStatus
+        compact
+        url={url}
+        canWrite={canWrite}
+        // The dot lines up with the edge of the column.
+        className="-ml-2.5 max-sm:-ml-3.5"
+      />
+      <a
+        href={makeShortUrl(domain, url)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={makeShortUrl(domain, url)}
+        className="min-w-12 truncate font-mono text-blue-400 hover:underline"
+      >
+        <span className="opacity-60">
+          <span className="max-xl:hidden">{host ?? domain}</span>/
+        </span>
+        {path}
+      </a>
+      <IconButton
+        label="Copy short link"
+        onClick={() => copyToClipboard(makeShortUrl(domain, url))}
+      >
+        <Copy />
+      </IconButton>
       {aliases.length > 0 && (
         <button
           type="button"
           onClick={() => onAnalytics(url)}
-          title="Clicks, copy and QR code of every alias"
-          className="flex w-fit max-w-full items-center gap-1.5 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2"
+          title={`Also ${aliases.map(displayCode).join(", ")}. Press for clicks, copy and QR codes`}
+          className="flex min-w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2"
         >
           <CornerDownRight className="size-3 shrink-0" />
-          <span className="shrink-0">
-            {aliases.length === 1 ? "Alias" : "Aliases"}
-          </span>
-          <span className="truncate font-mono text-foreground/80">
-            {aliases.slice(0, VISIBLE_ALIASES).map(displayCode).join(", ")}
-          </span>
-          {hidden > 0 && <span className="shrink-0">+{hidden} more</span>}
+          {found && (
+            <span className="max-w-24 truncate font-mono">
+              {displayCode(found)}
+            </span>
+          )}
+          {others > 0 && (
+            <span>
+              {found && "+"}
+              {others}
+              <span className="sr-only"> aliases</span>
+            </span>
+          )}
         </button>
       )}
-      <div className="flex flex-wrap items-center gap-1">
-        <LinkStatus url={url} canWrite={canWrite} />
-        <AccessBadges url={url} />
-      </div>
+      <LinkLimits url={url} />
+      <AccessBadges url={url} />
     </div>
   )
 }
@@ -351,7 +358,7 @@ export function MobileRow(props: UrlRecordRowProps) {
   const { url } = props
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
-      <div className="flex min-w-0 items-start gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
           <ShortLink {...props} />
         </div>

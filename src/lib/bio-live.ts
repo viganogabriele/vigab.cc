@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache"
 import { env } from "@/env"
+import { calendar } from "./contributions"
 import { type FeedItem, fetchFeed } from "./feed"
 import { githubRepository } from "./repository"
 import { safeFetch } from "./safe-fetch"
@@ -9,7 +10,11 @@ export type RepositoryFacts = { stars: number; language: string | null }
 /** What other sites say about a block, by block id. */
 export type BioLiveData = Record<
   number,
-  { items?: FeedItem[]; repository?: RepositoryFacts }
+  {
+    contributions?: ReturnType<typeof calendar>
+    items?: FeedItem[]
+    repository?: RepositoryFacts
+  }
 >
 
 const HOUR = 3600
@@ -68,14 +73,18 @@ async function quietly<T>(key: string, load: () => Promise<T>) {
 
 /** Load what the blocks need. `done` settles when everything is cached. */
 export function loadBioLiveData(
-  blocks: readonly Pick<
-    BioBlock,
-    "id" | "block_type" | "direct_url" | "extra"
-  >[]
+  blocks: readonly (Pick<BioBlock, "id" | "block_type" | "direct_url"> &
+    Partial<Pick<BioBlock, "extra" | "title">>)[]
 ): { data: Promise<BioLiveData>; done: Promise<unknown> } {
   const data: BioLiveData = {}
   const done = Promise.all(
-    blocks.map(async ({ id, block_type, direct_url, extra }) => {
+    blocks.map(async ({ id, block_type, direct_url, extra, title }) => {
+      if (block_type === "contributions" && title && env.GITHUB_TOKEN) {
+        const contributions = await quietly(`calendar:${title}`, () =>
+          cachedCalendar(title)
+        )
+        if (contributions) data[id] = { contributions }
+      }
       if (!direct_url) return
       if (block_type === "feed") {
         const items = await quietly(direct_url, () => cachedItems(direct_url))
@@ -100,3 +109,28 @@ export function loadBioLiveData(
     }),
   }
 }
+
+/** The calendar needs a token: GraphQL refuses anonymous requests. */
+const cachedCalendar = unstable_cache(
+  async (login: string) => {
+    const response = await safeFetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        "user-agent": "bio-page",
+        "content-type": "application/json",
+        authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      },
+      body: JSON.stringify({
+        query:
+          "query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}",
+        variables: { login },
+      }),
+      timeoutMs: 5000,
+      maxBytes: 128 * 1024,
+    })
+    if (response.status !== 200) throw Error("Calendar unavailable")
+    return calendar(JSON.parse(String(response.body)))
+  },
+  ["bio-calendar"],
+  { revalidate: 4 * HOUR }
+)

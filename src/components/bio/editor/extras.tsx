@@ -206,7 +206,7 @@ export function Extras({
         </Field>
         <Field
           label="Second language"
-          hint="Visitors get the language of their browser, and can switch."
+          hint="Visitors get the language of their device."
         >
           {(id) => (
             <Select
@@ -244,6 +244,19 @@ export function Extras({
             </Select>
           )}
         </Field>
+        {translation && (
+          <Choice
+            label="Button to change language"
+            value={page.style.language}
+            options={[
+              { value: "auto", label: "Automatic only" },
+              { value: "switch", label: "Show the button" },
+            ]}
+            onChange={(language) =>
+              update({ style: { ...page.style, language } })
+            }
+          />
+        )}
       </More>
     </section>
   )

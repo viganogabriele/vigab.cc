@@ -1,442 +1,252 @@
-# vigab.cc
+<p align="center">
+  <a href="https://vigab.cc">
+    <img src="docs/media/hero.webp" alt="The vigab.cc dashboard, a bio page on desktop and another one on a phone" width="100%">
+  </a>
+</p>
 
-> A self-hosted URL shortener with an authenticated dashboard, first-class
-> aliases, QR codes, and privacy-conscious click analytics.
+<p align="center">
+  <b>The self-hosted URL shortener that is also your link-in-bio.</b><br>
+  Every card on your page is a short link you control: change it once, and it changes everywhere.
+</p>
 
-`vigab.cc` turns long URLs into short, memorable links and provides the tools to
-manage them over time. It is intentionally small in scope, but built as a
-production-minded full-stack application: typed API contracts, runtime
-validation, PostgreSQL persistence, OpenID Connect authentication, and generated
-API documentation all live in one codebase.
+<p align="center">
+  <a href="https://github.com/viganogabriele/vigab.cc/actions/workflows/test.yml"><img src="https://github.com/viganogabriele/vigab.cc/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/viganogabriele/vigab.cc/actions/workflows/build.yml"><img src="https://github.com/viganogabriele/vigab.cc/actions/workflows/build.yml/badge.svg?branch=main" alt="Container image"></a>
+</p>
 
-## Highlights
+<p align="center">
+  <a href="https://vigab.cc"><b>See it live</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#how-it-compares"><b>Comparison</b></a> ·
+  <a href="docs/self-hosting.md"><b>Self-hosting</b></a> ·
+  <a href="https://vigab.cc/api"><b>API docs</b></a>
+</p>
 
-- Create generated or custom short codes and keep multiple aliases for a link.
-- Organise links with tags and stars; manage everything from a responsive
-  dashboard.
-- Track clicks, last activity, and aggregated analytics without cookies.
-- Produce downloadable plain or styled QR codes directly in the browser.
-- Publish a typed REST API with live Scalar docs at `/api` and OpenAPI JSON at
-  `/openapi.json`.
-- Run it with PostgreSQL locally or as a small standalone Docker image.
+## Why it is different
 
-## Why this project
+Most people run two services: one shortens links, the other hosts the page in
+their profile. Neither knows about the other, so you update every address twice
+and never see the whole picture.
 
-This is a practical exercise in shipping and evolving a focused product rather
-than a demo. The application keeps its data model explicit, owns its SQL, and
-uses a single API contract to drive validation, handlers, and documentation.
-That makes the codebase easy to inspect, change, and operate.
+In vigab.cc they are the same thing. A card on your bio page points to a short
+link, not to a pasted URL:
 
-### Technical decisions at a glance
+- **Change a destination once.** The card, every alias and every printed QR code
+  follow.
+- **Let a link expire.** Its card leaves the page by itself, unless you gave the link
+  a fallback.
+- **Look at one number.** Clicks from the page, from QR codes and from each alias
+  are counted apart, and add up in one place.
+- **Ask your agent.** Claude, Codex or VS Code can do all of this through the
+  built-in MCP server, with your own permissions.
 
-| Area | Choice | Why |
-| --- | --- | --- |
-| Front end | Next.js 15, React 19, TypeScript | A modern, typed full-stack application with App Router. |
-| API | ts-rest + Zod | One contract for request validation, responses, and OpenAPI output. |
-| Data | PostgreSQL + `pg` | Direct SQL and a transparent schema—no ORM or migration framework required. |
-| Auth | OpenID Connect (`openid-client` + `iron-session`) | Standards-based PKCE sign-in (Pocket ID / OpenIddict) with encrypted session cookies and role mapping. |
-| UI | Tailwind CSS, shadcn/ui, TanStack Query | Accessible primitives and responsive, cache-aware client interactions. |
-| Analytics | Server-side, aggregated events | Useful link insights without cookie-based tracking. |
+All of it is one Next.js app and one PostgreSQL database. No Redis, no analytics
+vendor, no per-click pricing.
 
-## Features
+## A page people remember
 
-- **Short links and aliases** — Resolve a primary short code or any alias to
-  the same destination; clicks are counted on the owning link.
-- **Link management** — Create, rename, delete, tag, star, and search links
-  from the authenticated dashboard. Group them in projects, write notes, archive
-  what is over, change many at once, copy a link with all its options, and find
-  links that lead to the same address.
-- **Paths and domains** — Codes can have a path (`/events/2027`), and the links
-  can also open from other domains (`EXTRA_DOMAINS`), for all links or for one.
-- **History** — Every change and deletion is kept for a year with its author,
-  and can be undone. The dashboard also lists the addresses people asked for
-  that do not exist, ready to become links.
-- **Availability and access** — Click the status of a link to extend it, turn it
-  off or bring it back; keep it online until tonight, for a week or between two
-  dates; limit its clicks (1 makes a one-time link), protect it with a password
-  and choose where it goes when it is not available.
-- **Analytics** — See click volume, recent activity, and per-route aggregates.
-  **Insights** compares all links with the period before, by project, and makes
-  read-only reports to share without an account. You can leave your own visits
-  out.
-- **Conversions** — A link that tracks them adds `?vgb=<code>` to its
-  destination. Your site then calls `POST /api/conversions` with
-  `{"ref": "<value of vgb>", "event": "signup"}` and an API token that can do
-  only that.
-- **QR codes** — 12 ready looks, or your own: shapes, gradients, frames with a
-  sentence, logo or photo, transparent background. As PNG, SVG or PDF, also on
-  sheets of labels to cut. One link can have a code for each place, counted
-  apart from the others and from clicks. The dashboard warns when a look is hard
-  to scan. Codes without a link (Wi-Fi, contact, message) are made too.
-- **Query strings and UTM** — `/code?utm_source=cv` reaches the destination, and
-  the dashboard edits UTM parameters for you.
-- **Link preview** — Add `+` to a short URL to see where it goes.
-- **Social preview** — Choose the title, description and image that chats show
-  for a link.
-- **Destination rules** — Send visitors elsewhere by country, device, language,
-  day and hour. Split them between several versions, show a page before the
-  redirect, and name a spare address for when the destination breaks.
-- **Bio pages** — A main page at `/` and others such as `/cv`, in one or two
-  languages. Blocks include links, countdowns, the newest entry of a feed, and
-  YouTube, Spotify and Cal.com embeds that load only when pressed. 19 styles, from
-  plain to glass and 3D, whose parts can be mixed. Every card can have its own
-  style, and show the cover of its link on a screen, a phone, a cube or a record
-  in 3D. Pressing the photo shows the QR code of the page, in its colors.
-  Galleries, questions, lists, events with a calendar file, maps, booking and PDF
-  cards; a search, a menu and sections that open; cards for some visitors only
-  (`?via=stage`).
-- **Bio drafts and versions** — Work on a page without changing what visitors
-  see, share a private preview, publish at a date, and go back to an older
-  version. Start from a template, a copy or a file. A page can be unlisted,
-  behind a password, or lead somewhere else for a while.
-- **Messages and webhooks** — Slack, Discord, Telegram, ntfy or signed JSON when
-  a link breaks, is about to end, or passes a round number of clicks, and a
-  summary every week. Failed deliveries are tried again.
-- **Everywhere else** — A bookmarklet, the share menu of Android, a browser
-  extension, Raycast, a command line and an iPhone shortcut: see
-  [`tools`](tools/README.md). `/badge/<code>.svg` is a badge for a README.
-- **API tokens** — Give scripts limited, revocable access to the REST API.
-- **Broken links** — A daily job finds destinations that stopped answering and
-  marks them in the dashboard.
-- **CSV** — Export links and daily statistics, and import up to 500 links at a
-  time, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. Exports do not contain passwords, so the import skips links that had one
-  until you fill in a `password` column, and links with no clicks left. Text cells that start like a
-  spreadsheet formula (`=`, `+`, `-`, `@`) are exported with a leading
-  apostrophe, which the import removes.
-- **API-first design** — Browse and try the REST API at `/api`; consume its
-  generated OpenAPI document at `/openapi.json`.
+30 themes that differ in structure, not only in color. Each one is a starting
+point: mix 21 backgrounds, 16 card styles, 11 fonts and 4 header layouts, or give a
+single card its own look, on every screen or only on phones.
 
-## Architecture
+<p align="center">
+  <img src="docs/media/themes-reel.webp" alt="The same bio page in ten themes, one after the other" width="100%">
+</p>
 
-```text
-Browser dashboard ──► Next.js routes / ts-rest handler ──► UrlService ──► PostgreSQL
-        │                         │                              │
-        └── TanStack Query        └── OpenAPI + Scalar docs      └── URLs, aliases, tags, analytics
+<details>
+<summary><b>See 20 of the themes side by side</b></summary>
+<br>
+<img src="docs/media/themes.webp" alt="Twenty themes: Prism, Hologram, Liquid glass, Ticket, Vinyl, Orbit, Helix, Tide, Cosmos, Eclipse, Brutal, Keyboard, Headline, 3D, Pearl, Spectrum, Bento, Synthwave, Gabriele and Editorial" width="100%">
+</details>
 
-Short-link request ──► /[shortCode] ──► resolve code or alias ──► 307 redirect ──► count click after response
-```
+The phone, the cube and the record are not images or WebGL. They are three of nine 3D
+objects drawn in CSS, with the cover of your link on them.
 
-`src/lib/contract.ts` is the API source of truth. `UrlService` owns database
-access, while Zod validates data at API and database boundaries. Database setup
-and compatible schema updates run on application startup.
+- **Blocks for real content:** links, social icons, text, galleries, questions, price
+  lists, events with a calendar file, countdowns, work experience, the latest entries
+  of a feed, and players, calendars and maps that contact the provider only after a
+  click.
+- **More than one page:** a main one at `/` and others such as `/cv`, each in one or
+  two languages, with a menu, a search, scheduled cards, and cards that only some
+  visitors see (`?via=stage`).
+- **Made to be shared:** press the photo to show the QR code of the page, in its
+  colors. There is also a drawn preview image and an optional contact card.
+- **Drafts and versions:** share a private preview, publish at a date, go back to an
+  older version, or start from a template. A page can be unlisted or have a password.
 
-## Getting started
+### Edit it while you look at it
 
-### Prerequisites
+Click anything on the preview to change it. Undo and redo cover every step, and
+nothing is public until you save.
 
-- Node.js 24+
-- pnpm 10+
-- PostgreSQL
-- An OpenID Connect provider (such as [Pocket ID](https://pocket-id.org)) for dashboard sign-in
+<p align="center">
+  <img src="docs/media/editor.webp" alt="The bio editor: themes on the left, a live preview of the page on the right" width="100%">
+</p>
 
-### Install and run
+## Links that do more than redirect
+
+<p align="center">
+  <img src="docs/media/controls.webp" alt="Three dialogs: the options of a link, its statistics, and its QR code" width="100%">
+</p>
+
+| | |
+| --- | --- |
+| **Aliases** | As many names as you want for one link, each with its own count. Promote one to primary at any time. |
+| **Availability** | Online for an hour, until tonight or between two dates. Type `tomorrow 18:00` or `+3d`. |
+| **Limits and passwords** | One-time links, click limits, passwords, and a fallback destination for when the link is closed. |
+| **Destination rules** | Send visitors elsewhere by country, device, language, day and hour, or split them between versions. |
+| **Paths and domains** | Codes such as `/events/2027`, and more domains for the same links. |
+| **Projects and history** | Group links, change many at once, and undo any change or deletion for a year. |
+| **Social cards** | Your own title, description and image in chats and on social networks. |
+| **QR codes** | 12 ready looks or your own, with frames, gradients and a logo, as PNG, SVG, PDF or sheets of labels. One code for each place, counted apart. Also for Wi-Fi, contacts and messages. |
+| **Preview** | Add `+` to any short URL to see where it goes before opening it. |
+| **Broken links** | A daily check marks destinations that stopped answering, and can send visitors to a spare address. |
+| **Messages and webhooks** | Slack, Discord, Telegram, ntfy or signed JSON when a link breaks, ends or grows. |
+| **Reports and conversions** | Compare periods and projects, share a read-only report, and count what happens after the click. |
+| **Import and export** | Links and statistics as CSV, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. |
+| **From anywhere** | A browser extension, a command line, Raycast and phone shortcuts: see [`tools`](tools/README.md). |
+
+### Statistics without surveillance
+
+You see clicks, estimated unique visitors, countries, referring sites and devices.
+Visitors get no cookies and no fingerprinting. IP addresses and User-Agents are never
+written to the database: a keyed hash that changes every day recognizes repeat
+visits, and is deleted within 48 hours
+([details](docs/self-hosting.md#security-and-privacy-notes)).
+
+## Built for agents and scripts
+
+The MCP server has 47 tools that cover links, statistics and bio pages. It signs in
+through your own identity provider, so an agent gets exactly the role of the person
+using it.
 
 ```bash
-git clone <repository-url>
+claude mcp add --transport http --scope user vigab https://<your-domain>/api/mcp
+```
+
+Then ask in plain words:
+
+> *Shorten this PDF as `/menu`, keep it online until Sunday, and put it first on my
+> bio page.*
+
+[Setup for Claude, Codex, VS Code, Antigravity and OpenCode](docs/mcp.md)
+
+For everything else there is a typed REST API, with interactive docs at `/api`, an
+OpenAPI document at `/openapi.json`, and tokens limited to the scopes you choose:
+
+```bash
+curl https://<your-domain>/api/urls \
+  -H "Authorization: Bearer $VIGAB_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/menu.pdf", "shortCode": "menu", "max_clicks": 100}'
+```
+
+## How it compares
+
+| | vigab.cc | [Dub](https://github.com/dubinc/dub) | [Shlink](https://github.com/getshlink/shlink) | [Kutt](https://github.com/thedevs-network/kutt) | [Sink](https://github.com/miantiao-me/Sink) | [LinkStack](https://github.com/LinkStackOrg/LinkStack) |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Short links | ✅ | ✅ | ✅ | ✅ | ✅ | – |
+| Bio pages | ✅ | – | – | – | – | ✅ |
+| Expiry dates | ✅ | ✅ | ✅ | ✅ | ✅ | – |
+| Click limits | ✅ | – | ✅ | – | – | – |
+| Passwords | ✅ | ✅ | – | ✅ | ✅ | – |
+| Country and device rules | ✅ | ✅ | ✅ | – | ✅ | – |
+| Custom social cards | ✅ | ✅ | – | – | ✅ | – |
+| MCP server | ✅ | ✅ | – | – | ✅ | – |
+| Runs on | Node.js, PostgreSQL | Vercel, PlanetScale, Upstash, Tinybird¹ | PHP, SQL database | Node.js, SQL database | Cloudflare | PHP |
+
+Built-in features, checked in the public source code and documentation of each
+project in December 2026. ¹ As in Dub's own self-hosting guide. Something wrong or
+out of date? Please open an issue.
+
+**When to pick something else.** vigab.cc is made for one owner or a small team.
+Choose Dub for large teams and marketing integrations, Shlink or Kutt for many
+domains with separate owners, and Sink to run entirely on Cloudflare.
+
+## Quick start
+
+Try the whole app on your machine, without an identity provider. You need Docker,
+Node.js 24+ and pnpm 10+.
+
+```bash
+git clone https://github.com/viganogabriele/vigab.cc.git
 cd vigab.cc
 pnpm install
-```
 
-Create `.env.local`:
+docker run -d --name vigab-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_PASSWORD=vigab -e POSTGRES_DB=vigab postgres:17-alpine
 
-```env
-NODE_ENV=development
-PORT=6111
+cat > .env.local <<'EOF'
 DOMAIN=localhost:6111
+DB_URL=postgresql://postgres:vigab@localhost:5432/vigab
+ALLOW_ANONYMOUS_LOCAL_ADMIN=true
+EOF
 
-DB_URL=postgresql://user:password@localhost:5432/vigab
-
-OIDC_URL=https://auth.vigab.cc
-OIDC_CLIENT_ID=...
-# Optional: omit for public PKCE clients, set for confidential clients
-OIDC_CLIENT_SECRET=...
-# Required for sign-in. Generate each secret with: openssl rand -base64 48
-SESSION_SECRET=
-SESSION_TTL_DAYS=1
-# Optional: a different secret for the visitor hashes of the analytics
-ANALYTICS_HASH_SECRET=
-
-# Daily job (broken links, expired visitor hashes), sent by Vercel Cron as a
-# bearer token
-CRON_SECRET=
-
-# Optional: a token without scopes, for more GitHub requests (stars on the bio)
-# GITHUB_TOKEN=
-```
-
-Then start the development server:
-
-```bash
 pnpm dev
 ```
 
-Open `http://localhost:6111`. The development server listens only on this
-machine; to reach it from the local network, run `pnpm dev -H 0.0.0.0`. With a
-valid database configuration, the application creates and updates its required
-tables on startup.
+Open [localhost:6111/admin](http://localhost:6111/admin) and create your first link.
+The tables are created on startup. The sign-in bypass works only in development and
+is ignored in production.
 
-`DATABASE_URL` can be used instead of `DB_URL`; component-based PostgreSQL
-variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, and `DB_NAME`) are also
-supported. `DOMAIN` is the value used when displaying and encoding short URLs. It
-is read when the server runs, so a prebuilt image works with any domain.
+### Run it for real
 
-`EXTRA_DOMAINS` (`go.example.com,example.org`) names other domains that point to
-the same deployment. They open every short link; the dashboard and the bio pages
-stay on `DOMAIN`. A link can also be made for one of them only: the same code
-then leads elsewhere on the others.
-
-The database connection is **not encrypted** unless you ask for it. When the
-database is on another host, add `?sslmode=verify-full` to `DB_URL`, or set
-`PGSSLMODE=verify-full` with the component variables. The server certificate
-and its host name are then checked, and a server without TLS is refused.
-`require` does the same with the installed `pg` version (stricter than in
-`psql`); `no-verify` encrypts without checking the certificate. For a private
-certificate authority, add `sslrootcert=/path/to/ca.crt` to `DB_URL`, or set
-`NODE_EXTRA_CA_CERTS` in the environment of the process.
-
-### Authentication
-
-The `/admin` dashboard, Server Actions, and `/api` routes authenticate via OpenID
-Connect (`openid-client` with PKCE `S256` and `iron-session` encrypted cookies).
-Callback URLs default to `https://<DOMAIN>/auth/openiddict` (or
-`http://localhost:6111/auth/openiddict` locally). Access is granted only by
-an explicit policy: `ALLOWED_EMAILS` and/or `ALLOWED_SUBS` (comma-separated;
-these accounts receive `admin` when no `ROLE_*` variables are set) and/or
-`ROLE_*` variables (`ROLE_ADMIN`, `ROLE_URLS`, `ROLE_BIO`, `ROLE_VIEWER` read
-from `ROLES_CLAIM`, default `groups`). An account must be on every allowlist that
-is set and, with `ROLE_*`, also in a matching group. With no policy at all,
-signed-in users receive no role.
-
-`ALLOWED_SUBS` holds OIDC `sub` values. Use it when you share the IdP with other
-people: the email claim is not a stable identifier, because it can change or be
-unverified, while `sub` always means the same account. Read your own `sub` at
-`/session` while signed in.
-
-Roles are resolved at sign-in, so a role removed in the IdP stops working when
-the session expires (`SESSION_TTL_DAYS`, default 1). An account removed from
-`ALLOWED_EMAILS` or `ALLOWED_SUBS` loses access as soon as the new value is
-deployed. To end all sessions at once, change `SESSION_SECRET`.
-
-Example secrets (values starting with `replace-with`) count as not configured:
-sign-in stays closed until you set a real `SESSION_SECRET`.
-
-For local dashboard work without an IdP, set both `NODE_ENV=development` and
-`ALLOW_ANONYMOUS_LOCAL_ADMIN=true`. This development-only opt-in bypasses the
-session check locally and is strictly ignored in production.
-
-## MCP server
-
-AI agents can manage links and the bio page through `https://<DOMAIN>/api/mcp`
-(Streamable HTTP). Sign-in goes through your OIDC provider, and the signed-in
-user gets the same roles as in the dashboard.
-
-One-time setup in [Pocket ID](https://pocket-id.org/docs/guides/apis):
-
-1. Under **Configuration → Features**, turn on **APIs** and **Client ID
-   metadata documents**.
-2. Under **Configuration → OIDC → Allowed metadata document URLs**, add the
-   URL of each client you use:
-
-   | Client | Metadata document URL |
-   | --- | --- |
-   | Claude Code | `https://claude.ai/oauth/claude-code-client-metadata` |
-   | claude.ai and Claude apps | `https://claude.ai/oauth/mcp-oauth-client-metadata` |
-   | Codex | `https://chatgpt.com/oauth/codex/client.json` |
-   | Antigravity | `https://antigravity.google/oauth/client-metadata.json` |
-   | VS Code | `https://vscode.dev/oauth/client-metadata.json` |
-   | OpenCode | `https://opencode.ai/oauth/opencode/client.json` |
-
-3. Under **APIs**, add an API with resource URI `https://<DOMAIN>/api/mcp` and a
-   permission with key `mcp`.
-4. Give those clients access to the API **on behalf of people**, with the `mcp`
-   permission: either one by one on its **Metadata documents** tab, or with
-   **Allow all metadata document clients**, which covers every URL allowed in
-   step 2.
-
-Then add the server to your agent and sign in (replace `vigab.cc` with your
-domain).
-
-**Claude Code**
+A ready image is published on every push to `main`:
 
 ```bash
-claude mcp add --transport http --scope user vigab https://vigab.cc/api/mcp
-claude mcp login vigab               # over SSH or on a VM: add --no-browser
+docker run --env-file .env -p 127.0.0.1:6111:6111 \
+  ghcr.io/viganogabriele/vigab.cc:latest
 ```
 
-**claude.ai and Claude apps:** add `https://vigab.cc/api/mcp` as a custom
-connector.
+In production you need PostgreSQL and an OpenID Connect provider, such as
+[Pocket ID](https://pocket-id.org). The [self-hosting guide](docs/self-hosting.md)
+covers sign-in and roles, reverse proxies, Cloudflare and Vercel.
 
-**Codex**
+## Under the hood
 
-```bash
-codex mcp add vigab --url https://vigab.cc/api/mcp
-codex mcp login vigab                # over SSH or on a VM: add --no-browser
+```mermaid
+flowchart LR
+  V([Visitor]) --> R["/code"] --> C[(Data Cache)] --> D([Destination])
+  R -. after the response .-> A[Analytics]
+  V --> B["Bio page"] -- cards are short links --> R
+  U([You]) --> W[Dashboard] --> API
+  G([Your agent]) --> M[MCP server] --> API[Typed REST API]
+  A --> P[(PostgreSQL)]
+  API --> P
+  C -. on a miss .-> P
 ```
 
-**Antigravity**
-
-```bash
-agy mcp add vigab https://vigab.cc/api/mcp
-```
-
-Then open `agy`, type `/mcp`, select `vigab` and choose **Authenticate**. To
-edit the file yourself, add this under `mcpServers` in
-`~/.gemini/config/mcp_config.json`:
-
-```json
-"vigab": { "serverUrl": "https://vigab.cc/api/mcp" }
-```
-
-**OpenCode**
-
-```bash
-opencode mcp add --url https://vigab.cc/api/mcp --global vigab
-opencode mcp auth vigab
-```
-
-**VS Code:** run **MCP: Add Server** from the Command Palette, choose **HTTP**
-and enter `https://vigab.cc/api/mcp`.
-
-### Clients without a metadata document
-
-Pocket ID does not register clients by itself, so create one for them:
-
-1. Add a **public** OIDC client with PKCE and the callback URL
-   `http://localhost:3334/oauth/callback`, and choose who can sign in to it.
-2. On the API, give that client access **on behalf of people**, with `mcp`.
-3. Run it through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) as a
-   local (stdio) server, with your client ID:
-
-```bash
-npx -y mcp-remote@0.19.0 https://vigab.cc/api/mcp 3334 \
-  --static-oauth-client-info '{"client_id":"<client-id>"}'
-```
-
-## Commands
-
-```bash
-pnpm dev                 # Start development server on 127.0.0.1:6111
-pnpm build               # Create a production build
-pnpm start               # Serve the production build
-pnpm check               # Run Biome checks
-pnpm check:fix           # Apply Biome fixes
-pnpm test                # Run Vitest with embedded PostgreSQL (PGlite)
-pnpm db:migrate          # Initialize or upgrade the configured database
-pnpm docker:build        # Build the Docker image
-```
-
-For CI builds that do not have runtime secrets available, use
-`SKIP_ENV_VALIDATION=true`. Do not use it in production: it also disables the
-startup database initialization.
-
-## Vercel deployment
-
-Use `pnpm vercel-build` for Vercel builds. It runs the idempotent database
-migration after a successful production build. Preview builds expect an
-initialized database and never run schema changes. To prepare a separate
-preview database, run `pnpm db:migrate` with its environment loaded.
-Docker and local development still initialize the database at startup.
-
-Tell the app which proxy faces your visitors, because it cannot find out by
-itself (see [Behind a proxy](#behind-a-proxy)):
-
-| Setup | `GEO_COUNTRY_HEADER` | `CLIENT_IP_HEADER` |
-| --- | --- | --- |
-| Vercel alone, or Cloudflare as DNS only | `x-vercel-ip-country` | leave unset |
-| Cloudflare proxy in front of Vercel | `cf-ipcountry` | `cf-connecting-ip` |
-
-In the second setup, visitors who reach the deployment without Cloudflare, for
-example at its `*.vercel.app` address, can write both headers themselves. Close
-that way in, for example with a Vercel Firewall rule that accepts only
-Cloudflare's addresses.
-
-The redirect handler uses the Next.js Data Cache for successful lookups.
-Changes made through the app invalidate the affected codes. GET requests
-schedule counters and analytics after the response. HEAD requests return
-the same redirect without recording a visit.
-
-## Docker
-
-```bash
-pnpm docker:build
-docker run --env-file .env.local -p 127.0.0.1:6111:6111 tmsu-cc
-```
-
-Keep `DOMAIN`, the OIDC callback URL (`/auth/openiddict`), and the public
-deployment URL aligned.
-
-### Behind a proxy
-
-**Run the container behind a reverse proxy that overwrites or appends
-`X-Forwarded-For`, and make the proxy the only way to reach it.** The command
-above publishes the port on the local machine only; a proxy that runs in another
-container needs a shared Docker network instead. The app uses the visitor's
-address to limit password attempts and to estimate unique visitors. A container
-exposed directly cannot tell visitors apart, because each of them can write any
-address in `X-Forwarded-For`, and no setting can fix that.
-
-| Setup | What to set |
+| Area | Choice |
 | --- | --- |
-| One reverse proxy (Caddy, nginx, Traefik) | Nothing: the app uses the last `X-Forwarded-For` entry, the one your proxy wrote. nginx writes it only with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. |
-| A CDN or load balancer, then a reverse proxy | `CLIENT_IP_HEADER` with the header in which the first one writes the visitor's address. Without it, the last entry is the address of the CDN, and its visitors share one limit. |
-| Cloudflare proxy or Tunnel, with or without a reverse proxy | `CLIENT_IP_HEADER=cf-connecting-ip` and `GEO_COUNTRY_HEADER=cf-ipcountry`. Accept connections only from Cloudflare. |
+| App | Next.js 15, React 19, TypeScript, Tailwind CSS, shadcn/ui |
+| API | ts-rest and Zod: one contract for validation, handlers and OpenAPI |
+| Data | PostgreSQL with plain SQL: no ORM, one idempotent schema |
+| Sign-in | OpenID Connect with PKCE, encrypted session cookies, roles |
+| Tests | Vitest against a real PostgreSQL engine (PGlite) |
 
-- When `CLIENT_IP_HEADER` is set, the app reads nothing else, and takes the first
-  value if the header holds a list. Name only a header that your proxy always
-  overwrites, not one it appends to.
-- If that header is missing from the requests, for example because of a typing
-  mistake, all visitors count as one address: five wrong passwords from anyone
-  block a protected link for everybody until the 15-minute window ends, and
-  unique visitors are told apart only by their browser.
-- Without `GEO_COUNTRY_HEADER`, the app reads `CF-IPCountry` and then
-  `X-Vercel-IP-Country`. If neither platform is in front, a visitor can send
-  them and choose their own country: make the reverse proxy remove both, or set
-  `GEO_COUNTRY_HEADER` to a header that it writes.
+Statistics are written after the redirect has been sent, so they never slow a visitor
+down. Without a configured sign-in, the dashboard and the API stay closed
+while your public links keep working.
 
-## Security and privacy notes
+## Contributing
 
-- Admins create API tokens in the dashboard. Send one as
-  `Authorization: Bearer <token>` to `/api/*`. Only its SHA-256 is stored, and it
-  keeps working until it expires or is revoked, even if the role of whoever
-  created it changes. Tokens do not work on `/admin` or `/api/mcp`.
-- `vercel.json` runs `/api/cron/check-links` once a day. It refuses to run until
-  `CRON_SECRET` is set. Elsewhere, call it with
-  `Authorization: Bearer <CRON_SECRET>`. Checks never reach private addresses.
-- Analytics derives a daily visitor hash server-side and does not require
-  cookies; configure `ANALYTICS_HASH_SECRET` for a dedicated stable secret.
-- The privacy page promises to delete visitor hashes within 24-48 hours. The
-  first visit of each UTC day deletes the expired ones. On a site without visits
-  only the daily job does it, so on Vercel `CRON_SECRET` is part of that promise.
-  Other servers also delete them just after every UTC midnight.
-- Never commit `.env.local`, OAuth secrets, or database credentials.
-- The dashboard, Server Actions, and `/api/*` endpoints enforce session and
-  role permissions (`urls:read` / `urls:write`) in application code and fail
-  closed in production if OIDC is not configured.
+Bug reports, ideas and pull requests are welcome. Before opening a pull request, run:
 
-## Project lineage and credits
+```bash
+pnpm check:fix    # lint and format
+pnpm test         # needs no database
+pnpm build
+```
 
-This project is based on the original URL shortener by
-[ToTo04](https://github.com/ToTo04). It was then developed from the version
-made for [PoliNetwork](https://github.com/polinet.cc).
+[`CLAUDE.md`](CLAUDE.md) describes the architecture and the conventions, for people
+as much as for coding agents.
 
-The current iteration is maintained and expanded by **Gabriele**. It is built
-through an AI-assisted, hands-on development workflow using **Claude** and
-**Codex** as tools; product direction, implementation choices, reviews, and
-responsibility remain with the maintainer.
+If vigab.cc replaces a subscription for you, a star helps others find it.
 
-The project acknowledges its upstream work clearly and aims to keep that
-lineage visible as it evolves.
+## Credits
 
-## License
-
-MIT
-
-### Rolling back bio card customization
-
-Finish deploying the new readers before saving fixed light or dark schemes or
-pictures on links and embeds. Older releases reject pages with those values.
-Before a rollback, pause edits and use the current editor to restore affected
-schemes to Theme or Auto and remove link and embed pictures, including their
-alt text. Keep a backup if you want to restore them later. If an older release
-reported a failed rename, check the stored slug before retrying and invalidate
-both page paths.
+vigab.cc started from the URL shortener by [ToTo04](https://github.com/toto04) and
+the version made for [PoliNetwork](https://github.com/PoliNetworkOrg/polinet.cc). It
+is maintained and expanded by [Gabriele Viganò](https://github.com/viganogabriele),
+with Claude and Codex as tools: product direction, reviews and responsibility stay
+with the maintainer.

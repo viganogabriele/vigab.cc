@@ -22,6 +22,7 @@ import {
   type BioBlockTranslation,
   bioBlockTranslationSchema,
 } from "@/lib/validations"
+import type { BioScreen } from "../bio-presentation"
 import { request } from "./api"
 import {
   AudienceFields,
@@ -49,6 +50,7 @@ import {
   normalizeDestination,
   withExtra,
 } from "./model"
+import { widgetFields } from "./widget-fields"
 
 export const blockNames: Record<Block["block_type"], string> = {
   link: "Link",
@@ -60,6 +62,8 @@ export const blockNames: Record<Block["block_type"], string> = {
   embed: "Opens inside the page",
   countdown: "Countdown",
   feed: "Latest posts",
+  contributions: "GitHub activity",
+  location: "Location",
   experience: "Experience",
   event: "Event",
   faq: "Questions",
@@ -99,10 +103,15 @@ function TranslationFields({
   update: (change: Partial<Block>, tag?: string) => void
 }) {
   const words = block.translation ?? bioBlockTranslationSchema.parse({})
-  const fields: [keyof BioBlockTranslation, string, number, string | null][] = [
-    ["title", "Title", 80, block.title],
-    ["subtitle", "Subtitle", 140, block.subtitle],
-  ]
+  const fields: [keyof BioBlockTranslation, string, number, string | null][] =
+    block.block_type === "contributions"
+      ? []
+      : block.block_type === "location"
+        ? [["title", "City", 80, block.title]]
+        : [
+            ["title", "Title", 80, block.title],
+            ["subtitle", "Subtitle", 140, block.subtitle],
+          ]
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
   if (
@@ -113,6 +122,7 @@ function TranslationFields({
     fields.push(["content", "Text", 1000, block.content])
   if (block.block_type === "image")
     fields.push(["image_alt", "Image description", 140, block.image_alt])
+  if (!fields.length) return null
   return (
     <Group title={languageLabel(lang)}>
       {fields.map(([key, label, max, original]) => (
@@ -165,6 +175,8 @@ export function BlockPanel({
   onCover,
   tab,
   setTab,
+  screen,
+  setScreen,
   page,
   links,
   readUrls,
@@ -178,6 +190,8 @@ export function BlockPanel({
   onCover: (url: string) => void
   tab: BlockTab
   setTab: (tab: BlockTab) => void
+  screen: BioScreen
+  setScreen: (screen: BioScreen) => void
   page: BioPagePutInput
   links: BioLinks
   readUrls: boolean
@@ -199,6 +213,7 @@ export function BlockPanel({
   const set = (change: BioBlockExtra, tag?: string) =>
     update({ extra: withExtra(block, change) }, tag && `extra.${tag}`)
   const isCard = type !== "section" && type !== "social"
+  const Widget = widgetFields(type)
   const parts = sections.filter(({ value }) =>
     value === "look"
       ? // A heading has nothing to style.
@@ -403,40 +418,48 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            <Field
-              label={
-                type === "feed"
-                  ? "Label"
-                  : isExperience
-                    ? "Role or course"
-                    : "Title"
-              }
-              count={[block.title.length, 80]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={80}
-                  value={block.title}
-                  onChange={(e) => update({ title: e.target.value }, "title")}
-                />
-              )}
-            </Field>
-            <Field
-              label={isExperience ? "Company or school" : "Subtitle"}
-              count={[block.subtitle?.length ?? 0, 140]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={140}
-                  value={block.subtitle ?? ""}
-                  onChange={(e) =>
-                    update({ subtitle: e.target.value || null }, "subtitle")
+            {Widget ? (
+              <Widget block={block} update={update} />
+            ) : (
+              <>
+                <Field
+                  label={
+                    type === "feed"
+                      ? "Label"
+                      : isExperience
+                        ? "Role or course"
+                        : "Title"
                   }
-                />
-              )}
-            </Field>
+                  count={[block.title.length, 80]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={80}
+                      value={block.title}
+                      onChange={(e) =>
+                        update({ title: e.target.value }, "title")
+                      }
+                    />
+                  )}
+                </Field>
+                <Field
+                  label={isExperience ? "Company or school" : "Subtitle"}
+                  count={[block.subtitle?.length ?? 0, 140]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={140}
+                      value={block.subtitle ?? ""}
+                      onChange={(e) =>
+                        update({ subtitle: e.target.value || null }, "subtitle")
+                      }
+                    />
+                  )}
+                </Field>
+              </>
+            )}
             {isExperience && (
               <Field label="When">
                 {(id) => (
@@ -536,11 +559,19 @@ export function BlockPanel({
             page={page}
             destination={link?.original_url}
             update={update}
+            screen={screen}
+            setScreen={setScreen}
           />
         )}
         {shown === "look" &&
           (isCard ? (
-            <CardLook block={block} page={page} update={update} />
+            <CardLook
+              block={block}
+              page={page}
+              update={update}
+              screen={screen}
+              setScreen={setScreen}
+            />
           ) : (
             <IconPart block={block} update={update} />
           ))}

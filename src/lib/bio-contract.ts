@@ -4,7 +4,6 @@ import { BioBlockRecord, BioPageRecord } from "./schemas"
 import {
   BIO_BENTO_SIZES,
   bioBlockExtraSchema,
-  bioBlockLookSchema,
   bioBlockPatchSchema,
   bioBlockSchema,
   bioBlockTranslationSchema,
@@ -18,6 +17,7 @@ import {
   bioSettingsPatchSchema,
   bioSlugSchema,
   isSafeHttpUrl,
+  storedBioBlockLookSchema,
   storedBioBlockPatchSchema,
   storedBioPageSchema,
 } from "./validations"
@@ -94,7 +94,7 @@ export const OpaqueBioBlockRecord = z.object({
   image_url: z.string().nullable(),
   image_alt: z.string().max(140).nullable(),
   color: z.string().nullable(),
-  look: bioBlockLookSchema.strip().nullable(),
+  look: storedBioBlockLookSchema.nullable(),
   event_at: bioTimestamp.nullable(),
   period: z.string().nullable(),
   translation: bioBlockTranslationSchema.strip().nullable(),

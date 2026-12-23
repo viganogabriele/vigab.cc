@@ -6,6 +6,7 @@ import {
   CirclePlay,
   Copy,
   FileText,
+  Grid3x3,
   Heading,
   ImageIcon,
   Images,
@@ -54,6 +55,8 @@ export type Placement = "link" | "social"
 const otherBlocks = [
   ["section", "Heading", "Split the page into parts", Heading],
   ["text", "Text", "A short note", Type],
+  ["contributions", "GitHub activity", "Your last year on GitHub", Grid3x3],
+  ["location", "Location", "Your city on a globe, with its time", MapPin],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
@@ -154,6 +157,10 @@ function AddContent({ placement, readUrls, add }: Props) {
       newBlock({
         block_type,
         title: block_type === "section" ? "New section" : "",
+        content:
+          block_type === "location"
+            ? Intl.DateTimeFormat().resolvedOptions().timeZone
+            : null,
         bento_size:
           block_type === "image"
             ? "2x2"

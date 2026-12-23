@@ -383,63 +383,19 @@ export function AudienceFields({
           />
         )}
       </More>
-      {isCard && (
-        <More
-          title="On phones and computers"
-          summary={
-            extra?.hide_on
-              ? extra.hide_on === "phone"
-                ? "Computers only"
-                : "Phones only"
-              : extra?.phone_size || extra?.phone_order
-                ? "Different on phones"
-                : "The same"
+      {isCard && block.block_type !== "section" && (
+        <Choice
+          label="Place on phones"
+          value={extra?.phone_order ?? ANYONE}
+          options={[
+            { value: ANYONE, label: "The same" },
+            { value: "first", label: "First" },
+            { value: "last", label: "Last" },
+          ]}
+          onChange={(order) =>
+            set({ phone_order: order === ANYONE ? undefined : order })
           }
-        >
-          <Choice
-            label="Seen on"
-            value={extra?.hide_on ?? ANYONE}
-            options={[
-              { value: ANYONE, label: "Both" },
-              { value: "desktop", label: "Phones" },
-              { value: "phone", label: "Computers" },
-            ]}
-            onChange={(hide_on) =>
-              set({ hide_on: hide_on === ANYONE ? undefined : hide_on })
-            }
-          />
-          {page.layout_mode === "bento" && block.block_type !== "section" && (
-            <Choice
-              label="Size on phones"
-              columns={3}
-              value={extra?.phone_size ?? ANYONE}
-              options={[
-                { value: ANYONE, label: "The same" },
-                ...BIO_BENTO_SIZES.map((value) => ({
-                  value,
-                  label: sizeNames[value],
-                })),
-              ]}
-              onChange={(size) =>
-                set({ phone_size: size === ANYONE ? undefined : size })
-              }
-            />
-          )}
-          {block.block_type !== "section" && (
-            <Choice
-              label="Place on phones"
-              value={extra?.phone_order ?? ANYONE}
-              options={[
-                { value: ANYONE, label: "The same" },
-                { value: "first", label: "First" },
-                { value: "last", label: "Last" },
-              ]}
-              onChange={(order) =>
-                set({ phone_order: order === ANYONE ? undefined : order })
-              }
-            />
-          )}
-        </More>
+        />
       )}
       {isCard && page.style.search && block.block_type !== "section" && (
         <More title="Words for the search" summary={extra?.keywords || "None"}>

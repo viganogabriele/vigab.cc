@@ -16,8 +16,9 @@ import {
 } from "@/lib/bio-seo"
 import { bioService } from "@/lib/bio-service"
 import type { BioPage } from "@/lib/schemas"
-import { ImageScene, imageBackground } from "./bio-image-art"
+import { ImageScene, imageBackground, WORDS_END } from "./bio-image-art"
 
+const SIDE_PADDING = 80
 const PHOTO = 300
 const RADIUS = { circle: PHOTO / 2, squircle: 76, square: 0 }
 
@@ -146,7 +147,7 @@ async function draw(page: BioPage) {
         alignItems: "center",
         width: "100%",
         height: "100%",
-        padding: "0 80px",
+        padding: `0 ${SIDE_PADDING}px`,
         backgroundColor: colors["--bio-background"],
         ...imageBackground(
           background,
@@ -168,6 +169,9 @@ async function draw(page: BioPage) {
           display: "flex",
           flexDirection: "column",
           flex: 1,
+          ...(background === "ring"
+            ? { maxWidth: WORDS_END - SIDE_PADDING }
+            : {}),
           minWidth: 0,
         }}
       >

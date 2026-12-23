@@ -13,6 +13,7 @@ import {
   historyReducer,
   looksLikeLink,
   moveBlock,
+  newBlock,
   normalizeDestination,
   pageBody,
   reorder,
@@ -20,6 +21,7 @@ import {
   services,
   startHistory,
   withLook,
+  withPhone,
 } from "./model"
 
 const block = (key: string, patch: Partial<Block> = {}): Block => ({
@@ -207,11 +209,24 @@ it("groups typing into one undo step and keeps saved ids across undo", () => {
 it("forgets the look of a card once nothing in it is different", () => {
   const card = block("a")
   const look = withLook(card, { cards: "pop" })
-  expect(look).toEqual({ cards: "pop", corners: "auto", object: "auto" })
+  expect(look).toMatchObject({
+    cards: "pop",
+    corners: "auto",
+    object: "auto",
+  })
   expect(hasOwnStyle({ ...card, look })).toBe(true)
   expect(withLook({ ...card, look }, { cards: "auto" })).toBeNull()
   // Something in 3D is not a style of the card.
   expect(
     hasOwnStyle({ ...card, look: withLook(card, { object: "cube" }) })
   ).toBe(false)
+})
+
+it("forgets the look of phones once nothing differs", () => {
+  const block = newBlock({})
+  const look = withPhone(block, { size: "2x0" })
+  expect(look).toMatchObject({ object: "auto", phone: { size: "2x0" } })
+  expect(withPhone({ ...block, look }, { size: "auto" })).toBeNull()
+  expect(withLook(block, { show: "phone" })).toMatchObject({ show: "phone" })
+  expect(withLook(block, { show: "all" })).toBeNull()
 })

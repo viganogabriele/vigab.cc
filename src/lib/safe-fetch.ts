@@ -88,7 +88,11 @@ export async function safeFetch(
   const signal = AbortSignal.timeout(options.timeoutMs ?? 10_000)
   let current = new URL(url)
   let { headers } = options
-  for (let left = options.maxRedirects ?? 5; ; left--) {
+  for (
+    let left = options.method === "POST" ? 0 : (options.maxRedirects ?? 5);
+    ;
+    left--
+  ) {
     const response = await requestOnce(current, { ...options, headers }, signal)
     const { location } = response.headers
     if (![301, 302, 303, 307, 308].includes(response.status) || !location)

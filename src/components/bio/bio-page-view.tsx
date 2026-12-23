@@ -9,7 +9,10 @@ import type { BioBlock, BioPage } from "@/lib/schemas"
 import { isAllowedImageUrl } from "@/lib/validations"
 import styles from "./bio-page-view.module.css"
 import {
+  type BioScreen,
   BRAND_COLORS,
+  bentoRows,
+  cardVariants,
   getAccentTextColor,
   getBioHref,
   resolveBioLook,
@@ -25,11 +28,13 @@ import {
   Rows,
 } from "./card-items"
 import { CardObject } from "./card-object"
+import { Contributions } from "./contributions"
 // The client components get their class names from here: importing the
 // stylesheet would send the whole list of names to the browser as a script.
 import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
+import { Location } from "./location"
 import { accentOf, pageQrStyle } from "./page-qr"
 import { PageSearch } from "./page-search"
 import { Scene } from "./scene"
@@ -206,6 +211,12 @@ function shortDate(date: string, lang: string, italian: boolean) {
   }
 }
 
+/** What the editor shows instead of the calendar of a real account. */
+const sampleContributions = Array.from({ length: 365 }, (_, i) => ({
+  date: new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10),
+  contributionCount: (i * 17) % 11,
+}))
+
 /** The newest entry of a feed, written as a link card. */
 function feedCard(
   block: Block,
@@ -295,6 +306,7 @@ const isPanel = (block: Block) =>
   (block.block_type === "feed" && (block.extra?.count ?? 1) > 1)
 
 function BioCard({
+  preview,
   live,
   block,
   lang,
@@ -302,8 +314,10 @@ function BioCard({
   index,
   layout,
   pageCards,
+  screen,
 }: {
   live?: BioLiveData[number]
+  preview: boolean
   block: Block
   lang: string
   italian: boolean
@@ -311,6 +325,8 @@ function BioCard({
   layout: BioPage["layout_mode"]
   /** The card style of the page. */
   pageCards: string
+  /** Set when other screens show this card differently, or not at all. */
+  screen?: BioScreen
 }) {
   const embed =
     block.block_type === "embed" ? parseEmbed(block.direct_url) : null
@@ -346,13 +362,18 @@ function BioCard({
     isAllowedImageUrl(block.image_url)
       ? block.image_url
       : null
+  // A thin strip has room for an icon and a line of words.
+  const thin = block.bento_size.endsWith("x0")
   const wanted = block.look?.object ?? "auto"
   const object =
-    wanted !== "auto" && (block.block_type === "link" || embed) ? wanted : null
+    !thin && wanted !== "auto" && (block.block_type === "link" || embed)
+      ? wanted
+      : null
   // A picture fills a card of the grid. A row of the list has room for a small
   // one, where the icon would be.
   const isImage =
-    block.block_type === "image" || (!!picture && !object && layout === "bento")
+    block.block_type === "image" ||
+    (!!picture && !object && !thin && layout === "bento")
   const thumbnail = !object && !isImage ? picture : null
   const playable = embed?.shape === "video"
   const cards =
@@ -398,11 +419,14 @@ function BioCard({
     "data-own": cards ? true : undefined,
     "data-corners": corners,
     "data-object": object ?? undefined,
+    "data-screen": screen,
+    "data-effect":
+      block.look && block.look.effect !== "auto"
+        ? block.look.effect
+        : undefined,
     "data-cover": (isImage && !!picture) || undefined,
     "data-keywords": block.extra?.keywords,
-    "data-phone-size": block.extra?.phone_size,
     "data-phone-order": block.extra?.phone_order,
-    "data-hide-on": block.extra?.hide_on,
   }
   const isCountdown = block.block_type === "countdown"
   const title =
@@ -411,6 +435,29 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !panel && !block.subtitle
       ? href || block.content
       : null)
+  if (block.block_type === "location")
+    return (
+      <div {...attributes}>
+        <Location
+          city={block.title ?? ""}
+          coords={block.subtitle ?? ""}
+          zone={block.content ?? ""}
+        />
+      </div>
+    )
+  if (block.block_type === "contributions")
+    return (
+      <div {...attributes}>
+        {preview && <small>{italian ? "Esempio" : "Example"}</small>}
+        <Contributions
+          days={preview ? sampleContributions : live?.contributions}
+          login={block.title ?? ""}
+          italian={italian}
+          sky={block.subtitle === "skyline"}
+          full={["4x1", "2x2"].includes(block.bento_size)}
+        />
+      </div>
+    )
   const repository = live?.repository
   const isCopy = block.block_type === "copy"
   const isLink =
@@ -430,7 +477,7 @@ function BioCard({
         <CardObject shape={object} picture={picture} playable={playable}>
           <Glyph aria-hidden="true" size={24} color="currentColor" />
         </CardObject>
-      ) : isImage ? (
+      ) : thin ? null : isImage ? (
         playable && <EmbedArt shape="video" />
       ) : embed ? (
         <EmbedArt shape={embed.shape} />
@@ -554,6 +601,8 @@ function BioCard({
 
 function isCard(block: Block) {
   switch (block.block_type) {
+    case "contributions":
+    case "location":
     case "section":
     case "text":
       return true
@@ -583,6 +632,14 @@ function isCard(block: Block) {
   }
 }
 
+/** The only screens with something to show under a heading, if not all. */
+function onlyScreen(cards: readonly Block[]) {
+  const show = cards[0]?.look?.show
+  return show && show !== "all" && cards.every((b) => b.look?.show === show)
+    ? show
+    : undefined
+}
+
 /** Backgrounds that stay in place while the page scrolls over them. */
 const backdrops = new Set<string>([
   "mesh",
@@ -598,6 +655,9 @@ const backdrops = new Set<string>([
   "corona",
   "equalizer",
   "blueprint",
+  "tunnel",
+  "orbit",
+  "stars",
 ])
 
 /** The same picture as the page, small and from this site, for a canvas. */
@@ -613,6 +673,8 @@ export function BioPageView({
   still,
 }: BioPageViewProps) {
   const italian = page.lang.startsWith("it")
+  // The page already came in the language of the device.
+  const otherLang = page.style.language === "auto" ? null : page.other_lang
   const look = resolveBioLook(page, side)
   const photo =
     page.avatar_url && isAllowedImageUrl(page.avatar_url)
@@ -669,6 +731,8 @@ export function BioPageView({
       <span aria-hidden="true" />
     </ShareTrigger>
   )
+  // A compact page shares the height of the window among its rows.
+  const rows = sections.reduce((sum, { cards }) => sum + bentoRows(cards), 0)
 
   return (
     <main
@@ -682,7 +746,11 @@ export function BioPageView({
       data-still={still}
     >
       {(pageCards === "clear" ||
-        cards.some((block) => block.look?.cards === "clear")) && (
+        cards.some(
+          (block) =>
+            block.look?.cards === "clear" ||
+            block.look?.phone?.cards === "clear"
+        )) && (
         <svg
           aria-hidden="true"
           className={styles.ink}
@@ -716,6 +784,13 @@ export function BioPageView({
         className={styles.layout}
         data-layout={page.layout_mode}
         data-profile={page.style.profile}
+        data-tall={rows <= 2 || undefined}
+        style={
+          {
+            "--rows": Math.max(1, rows),
+            "--headings": sections.filter(({ heading }) => heading).length,
+          } as CSSProperties
+        }
       >
         {menu && menu.length > 1 && (
           <nav
@@ -778,7 +853,7 @@ export function BioPageView({
             blocks={socials}
             iconsOnly={page.style.socials === "icons"}
           />
-          {(page.vcard || page.style.share || page.other_lang) && (
+          {(page.vcard || page.style.share || otherLang) && (
             <div className={styles.actions}>
               {contact && (
                 <a className={styles.socialLink} href={contact}>
@@ -790,14 +865,14 @@ export function BioPageView({
                   {italian ? "Condividi" : "Share"}
                 </ShareTrigger>
               )}
-              {page.other_lang && (
+              {otherLang && (
                 <a
                   className={styles.socialLink}
-                  href={`?lang=${page.other_lang}`}
-                  hrefLang={page.other_lang}
-                  lang={page.other_lang}
+                  href={`?lang=${otherLang}`}
+                  hrefLang={otherLang}
+                  lang={otherLang}
                 >
-                  {languageName(page.other_lang)}
+                  {languageName(otherLang)}
                 </a>
               )}
             </div>
@@ -823,18 +898,22 @@ export function BioPageView({
               )
               const grid = cards.length > 0 && (
                 <div className={styles.cards}>
-                  {cards.map((block) => (
-                    <BioCard
-                      italian={italian}
-                      key={block.id}
-                      lang={page.lang}
-                      live={live?.[block.id]}
-                      block={block}
-                      index={order.get(block.id) ?? 0}
-                      layout={page.layout_mode}
-                      pageCards={pageCards}
-                    />
-                  ))}
+                  {cards.flatMap((card) =>
+                    cardVariants(card).map(({ screen, block }) => (
+                      <BioCard
+                        preview={!live}
+                        italian={italian}
+                        key={`${block.id}-${screen ?? "all"}`}
+                        lang={page.lang}
+                        live={live?.[block.id]}
+                        block={block}
+                        screen={screen}
+                        index={order.get(block.id) ?? 0}
+                        layout={page.layout_mode}
+                        pageCards={pageCards}
+                      />
+                    ))
+                  )}
                 </div>
               )
               return heading?.extra?.collapse && header && grid ? (
@@ -842,6 +921,7 @@ export function BioPageView({
                   key={heading.id}
                   className={styles.group}
                   data-section={words}
+                  data-screen={onlyScreen(cards)}
                   // The editor shows what is inside.
                   open={!live}
                 >
@@ -858,6 +938,7 @@ export function BioPageView({
                   key={heading?.id ?? "intro"}
                   className={styles.section}
                   data-section={words ?? ""}
+                  data-screen={onlyScreen(cards)}
                 >
                   {header && (
                     <div

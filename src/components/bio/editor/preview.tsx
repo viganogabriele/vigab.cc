@@ -21,13 +21,26 @@ import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
 import { cn } from "@/lib/utils"
 import type { BioItem } from "@/lib/validations"
 import { BioPageView } from "../bio-page-view"
+import type { BioScreen } from "../bio-presentation"
 import { blockNames } from "./block-panel"
 import { type BioLinks, linkWindow } from "./links"
 import { type Block, type Doc, emptyItem, normalizeDestination } from "./model"
 
 const devices = [
-  { width: 390, height: 800, label: "Phone", Icon: Smartphone },
-  { width: 1280, height: 800, label: "Desktop", Icon: Monitor },
+  {
+    value: "phone",
+    width: 390,
+    height: 800,
+    label: "Phone",
+    Icon: Smartphone,
+  },
+  {
+    value: "desktop",
+    width: 1280,
+    height: 800,
+    label: "Desktop",
+    Icon: Monitor,
+  },
 ] as const
 /** The version without `?via=`; no context can have this name. */
 const EVERYONE = "*"
@@ -93,6 +106,8 @@ export function Preview({
   links,
   selected,
   select,
+  device: shownOn,
+  setDevice,
   children,
 }: {
   /** Shown at the end of the toolbar. */
@@ -103,10 +118,12 @@ export function Preview({
   selected: string | null
   /** Null when the profile was clicked. */
   select: (key: string | null) => void
+  device: BioScreen
+  setDevice: (device: BioScreen) => void
 }) {
   const domain = useDomain()
-  const [device, setDevice] = useState<(typeof devices)[number]>(devices[0])
-  const isPhone = device.label === "Phone"
+  const device = devices.find((d) => d.value === shownOn) ?? devices[0]
+  const isPhone = device.value === "phone"
   const [canvas, setCanvas] = useState({ width: 390, height: 700 })
   const canvasRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
@@ -131,10 +148,15 @@ export function Preview({
 
   const index = doc.blocks.findIndex((block) => block.key === selected)
   const selectedId = index < 0 ? selected : String(index + 1)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another screen can put the selected card somewhere else
   useEffect(() => {
     const frame = frameRef.current
+    // A card can be drawn twice, one of which this screen does not show.
     const target =
-      selectedId && frame?.querySelector(`[data-block-id="${selectedId}"]`)
+      selectedId &&
+      [
+        ...(frame?.querySelectorAll(`[data-block-id="${selectedId}"]`) ?? []),
+      ].find((node) => node.getBoundingClientRect().height)
     if (!frame || !target) return
     const outer = frame.getBoundingClientRect()
     const inner = target.getBoundingClientRect()
@@ -143,7 +165,7 @@ export function Preview({
         top: inner.top - outer.top - outer.height / 3,
         behavior: "smooth",
       })
-  }, [selectedId])
+  }, [selectedId, shownOn])
 
   // The page is inert, so events land on the frame; find the block by place.
   const blockAt = (x: number, y: number) =>
@@ -192,15 +214,13 @@ export function Preview({
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           label="Preview size"
-          value={device.label}
-          options={devices.map(({ label, Icon }) => ({
-            value: label,
+          value={device.value}
+          options={devices.map(({ value, label, Icon }) => ({
+            value,
             label,
             icon: <Icon />,
           }))}
-          onChange={(label) =>
-            setDevice(devices.find((d) => d.label === label) ?? devices[0])
-          }
+          onChange={setDevice}
         />
         {doc.page.style.scheme === "auto" && (
           <Segmented

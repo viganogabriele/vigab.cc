@@ -31,7 +31,11 @@ export function EmbedCard({
     )
 
   return (
-    <div className={classes.open}>
+    <div
+      className={classes.open}
+      // The player stays on the screens its card was on.
+      data-screen={(props as { "data-screen"?: string })["data-screen"]}
+    >
       <iframe
         className={classes.frame}
         data-shape={embed.shape}

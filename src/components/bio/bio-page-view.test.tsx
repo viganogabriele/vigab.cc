@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { bioStyleSchema } from "@/lib/validations"
+import { bioBlockLookSchema, bioStyleSchema } from "@/lib/validations"
 import { BioPageView, type BioPageViewProps } from "./bio-page-view"
 import styles from "./bio-page-view.module.css"
+import { bentoRows } from "./bio-presentation"
 
 type Block = BioPageViewProps["blocks"][number]
 
@@ -92,7 +93,7 @@ describe.each(["list", "bento"] as const)("BioPageView %s", (layout_mode) => {
 
     const [profile, rest] = html.split("</header>")
     expect(profile).toMatch(
-      /href="\/social\?src=bio".*My socials.*href="mailto:hi@example.com".*Email me/s
+      /href="\/social\?src=bio"[\s\S]*My socials[\s\S]*href="mailto:hi@example.com"[\s\S]*Email me/
     )
     expect(rest).not.toContain("Email me")
     expect(rest).not.toContain("My socials")
@@ -101,8 +102,8 @@ describe.each(["list", "bento"] as const)("BioPageView %s", (layout_mode) => {
 
     const grids = rest.split(`class="${styles.cards}"`)
     expect(grids).toHaveLength(4)
-    expect(grids[1]).toMatch(/Intro card.*<h2>First section<\/h2>/s)
-    expect(grids[2]).toMatch(/Featured.*<h2>Second section<\/h2>/s)
+    expect(grids[1]).toMatch(/Intro card[\s\S]*<h2>First section<\/h2>/)
+    expect(grids[2]).toMatch(/Featured[\s\S]*<h2>Second section<\/h2>/)
     expect(grids[3]).toContain("First line\nSecond line")
     expect(rest).toContain('data-size="2x2" data-rich="true"')
     expect(rest).toContain('data-size="1x1" data-rich="true"')
@@ -252,7 +253,9 @@ it("renders image and copy cards, colors and icon-only socials", () => {
   expect(html).toContain('alt="Cover"')
   expect(html).toContain('href="https://example.com/"')
   expect(html).not.toContain("evil.test")
-  expect(html).toMatch(/<button[^>]*>.*Discord.*Copia<\/span><\/button>/s)
+  expect(html).toMatch(
+    /<button[^>]*>[\s\S]*Discord[\s\S]*Copia<\/span><\/button>/
+  )
   expect(html).not.toContain("Empty copy")
   expect(html).toContain("--card-fill:#ff8800;--card-on-fill:#000000")
   expect(html).toContain('data-icon-only="true"')
@@ -406,7 +409,7 @@ it("gives one card a style of its own, and the others the one of the page", () =
         block(1, {
           title: "Own",
           direct_url: "https://example.com/",
-          look: { cards: "clear", corners: "sharp", object: "auto" },
+          look: bioBlockLookSchema.parse({ cards: "clear", corners: "sharp" }),
         }),
       ]}
     />
@@ -440,7 +443,7 @@ describe("the picture of a card", () => {
       />
     )
   const look = (object: "screen" | "cube") =>
-    ({ cards: "auto", corners: "auto", object }) as const
+    bioBlockLookSchema.parse({ object })
 
   it("fills a card of the grid and is small in a list", () => {
     expect(render({})).toContain('data-kind="image"')
@@ -465,5 +468,113 @@ describe("the picture of a card", () => {
     expect(render({ image_url: "https://i.ytimg.com/a.jpg" })).not.toContain(
       "ytimg"
     )
+  })
+})
+
+describe("a card that phones show differently", () => {
+  const render = (look: Record<string, unknown>, bento_size = "2x1") =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={page}
+        blocks={[
+          block(0, {
+            title: "Work",
+            direct_url: "https://example.com/",
+            bento_size: bento_size as Block["bento_size"],
+            look: bioBlockLookSchema.parse(look),
+          }),
+        ]}
+      />
+    )
+  const cards = (html: string) => html.split(`class="${styles.card}"`).slice(1)
+
+  it("is drawn once for each kind of screen", () => {
+    const [desktop, phone] = cards(
+      render({ phone: { size: "2x0", cards: "neon" } }, "4x1")
+    )
+    expect(desktop).toContain('data-screen="desktop"')
+    expect(desktop).toContain('data-size="4x1"')
+    expect(phone).toContain('data-screen="phone"')
+    expect(phone).toContain('data-size="2x0"')
+    expect(phone).toContain('data-cards="neon"')
+  })
+
+  it("is drawn once when phones would show the same", () => {
+    const drawn = cards(render({ phone: { size: "2x1" } }))
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0]).not.toContain("data-screen")
+  })
+
+  it("can be kept to one kind of screen", () => {
+    const drawn = cards(render({ show: "phone", effect: "float" }))
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0]).toContain('data-screen="phone"')
+    expect(drawn[0]).toContain('data-effect="float"')
+  })
+
+  it("has no room for a thing in 3D when thin", () => {
+    const [desktop, phone] = cards(
+      render({ object: "coin", phone: { size: "2x0" } })
+    )
+    expect(desktop).toContain('data-shape="coin"')
+    expect(phone).not.toContain("data-shape")
+  })
+})
+
+it("shows the language button unless the device alone should decide", () => {
+  const render = (language: "switch" | "auto") =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          other_lang: "en",
+          style: bioStyleSchema.parse({ language }),
+        }}
+        blocks={[]}
+      />
+    )
+  expect(render("switch")).toContain('href="?lang=en"')
+  expect(render("auto")).not.toContain('href="?lang=en"')
+})
+
+describe("rows of the desktop grid", () => {
+  const card = (bento_size: Block["bento_size"], look?: object) => ({
+    bento_size,
+    look: look ? bioBlockLookSchema.parse(look) : null,
+  })
+
+  it("counts them as the browser places the cards", () => {
+    expect(bentoRows([])).toBe(0)
+    expect(bentoRows([card("2x1"), card("1x1"), card("1x1")])).toBe(1)
+    // The full card starts a row of its own and leaves a hole behind.
+    expect(bentoRows([card("1x1"), card("4x1"), card("1x1")])).toBe(3)
+    // Small cards go beside a tall one, also in its second row.
+    expect(
+      bentoRows([card("2x2"), card("2x1"), card("1x1"), card("1x1")])
+    ).toBe(2)
+  })
+
+  it("leaves out what only phones show", () => {
+    expect(bentoRows([card("4x1"), card("4x1", { show: "phone" })])).toBe(1)
+    expect(bentoRows([card("2x1", { phone: { size: "2x2" } })])).toBe(1)
+  })
+
+  it("tells the stylesheet, which shares the height among them", () => {
+    const html = renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, layout_mode: "bento" }}
+        blocks={[
+          block(0, {
+            title: "a",
+            bento_size: "4x1",
+            direct_url: "https://a.it",
+          }),
+          block(1, { block_type: "section", title: "More" }),
+          block(2, { title: "b", direct_url: "https://b.it" }),
+        ]}
+      />
+    )
+    expect(html).toContain('data-tall="true"')
+    expect(html).toContain("--rows:2;--headings:1")
   })
 })

@@ -11,7 +11,7 @@ import { env } from "@/env"
  * city, region, latitude/longitude, ISP or ASN.
  *
  * If no such header is present (e.g. running without a geo-aware proxy) the
- * country is reported as "Unknown". See `/privacy` and the README notes.
+ * country is reported as "Unknown". See `/privacy` and docs/self-hosting.md.
  */
 
 /** Value stored when the country cannot be determined. */
