@@ -1,18 +1,22 @@
 "use client"
 
 import { useEffect, useLayoutEffect } from "react"
+import { applyPace, watchPace } from "./pace"
 import { awaitPictures } from "./pictures-arrive"
 
 /**
  * What the public page does by itself: counts clicks on its blocks, without
- * identifying anyone, shows which pictures are still on their way, and starts
- * the effects of the looks that need them.
+ * identifying anyone, shows which pictures are still on their way, starts
+ * the effects of the looks that need them, and makes the page lighter where the
+ * device cannot keep up.
  */
 export function ClickTracker() {
   // Before the first paint of a page opened from another one.
   useLayoutEffect(() => {
     const page = document.querySelector<HTMLElement>("main[data-bio-theme]")
-    return page ? awaitPictures(page) : undefined
+    if (!page) return
+    applyPace(page)
+    return awaitPictures(page)
   }, [])
   useEffect(() => {
     const count = (event: MouseEvent) => {
@@ -34,11 +38,19 @@ export function ClickTracker() {
       import("./tilt").then(({ startTilt }) => {
         if (!gone) stop = startTilt(page)
       })
+    const main = document.querySelector<HTMLElement>("main[data-bio-theme]")
+    const unwatch =
+      main &&
+      watchPace(main, () => {
+        gone = true
+        stop?.()
+      })
     document.addEventListener("click", count)
     document.addEventListener("auxclick", count)
     return () => {
       gone = true
       stop?.()
+      unwatch?.()
       document.removeEventListener("click", count)
       document.removeEventListener("auxclick", count)
     }

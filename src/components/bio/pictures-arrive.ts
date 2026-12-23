@@ -18,7 +18,8 @@ const nameOf = (image: HTMLImageElement) => `${image.src} ${image.sizes}`
  */
 export function awaitPictures(page: HTMLElement) {
   const since = performance.now()
-  const still =
+  // Asked for every picture: `pace.ts` can turn motion off meanwhile.
+  const still = () =>
     page.dataset.motion !== "true" ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -37,7 +38,7 @@ export function awaitPictures(page: HTMLElement) {
     await image.decode().catch(() => {})
     const dim = getComputedStyle(image).getPropertyValue("--dim") || "0"
     image.dataset.picture = "arriving"
-    if (!still && !quick)
+    if (!still() && !quick)
       await image
         .animate({ opacity: [dim, "1"] }, { duration: FADE_MS })
         .finished.catch(() => {})
