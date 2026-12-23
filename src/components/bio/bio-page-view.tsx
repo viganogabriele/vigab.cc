@@ -922,7 +922,11 @@ export function BioPageView({
         </svg>
       )}
       {backdrops.has(background) && (
-        <div className={styles.backdrop} aria-hidden="true">
+        <div
+          className={styles.backdrop}
+          data-part="backdrop"
+          aria-hidden="true"
+        >
           {background === "photo" && photo && (
             <Image src={photo} alt="" fill sizes="128px" />
           )}
@@ -966,7 +970,7 @@ export function BioPageView({
         >
           {photo &&
             (header === "hero" || header === "frame" ? (
-              <div className={styles[header]}>
+              <div className={styles[header]} data-part="photo">
                 <Image
                   src={photo}
                   alt={page.avatar_alt}
@@ -977,7 +981,7 @@ export function BioPageView({
                 {photoButton}
               </div>
             ) : (
-              <div className={styles.photo}>
+              <div className={styles.photo} data-part="photo">
                 <Image
                   className={styles.avatar}
                   src={photo}
@@ -1030,7 +1034,7 @@ export function BioPageView({
           )}
         </header>
         {sections.length > 0 && (
-          <div className={styles.sections} data-part="cards">
+          <div className={styles.sections}>
             {page.style.search && (
               <Optional>
                 <PageSearch

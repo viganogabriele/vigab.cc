@@ -959,6 +959,20 @@ export function resolveBioLook(
   }
 }
 
+/** The same for two pages with the same colors and background. */
+export function sceneOf(
+  page: Pick<BioPage, "theme_preset" | "accent_color" | "style" | "avatar_url">
+) {
+  const { vars, attributes } = resolveBioLook(page)
+  const background = attributes["data-background"]
+  return JSON.stringify([
+    vars,
+    attributes["data-scheme"],
+    background,
+    background === "photo" && page.avatar_url,
+  ])
+}
+
 export function getAccentTextColor(hex: string) {
   const red = linearChannel(hex.slice(1, 3))
   const green = linearChannel(hex.slice(3, 5))

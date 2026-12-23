@@ -272,51 +272,132 @@ div#qr-code-preview-container canvas {
 }
 
 /*
- * Moving between bio pages (`page-transitions.tsx`). The parts have a name only
- * while they move, because a named element cuts its glass off from the backdrop.
- * They are few on purpose: each one is a picture the browser has to take.
+ * Moving between bio pages (`page-move.ts`). `data-bio-move` says how:
+ * - `open`: another look. The card that was pressed opens until it is the whole
+ *   page, and `data-bio-back` closes the page into its card again.
+ * - `drift`: another look, but no card in sight.
+ * - `same`: same colors and background, which stay still while the cards change.
+ * - `fade`: for who asked for less motion.
+ * Few parts have a name of their own, and only while they move: each one is a
+ * picture the browser has to take, and its glass is cut off from the backdrop.
  */
 html[data-bio-move] {
-  --move: 28px;
-}
-html[data-bio-move="back"] {
-  --move: -28px;
-}
-html[data-bio-move] main[data-bio-theme] [data-part="profile"] {
-  view-transition-name: bio-profile;
-}
-html[data-bio-move] main[data-bio-theme] [data-part="cards"] {
-  view-transition-name: bio-cards;
+  --bio-open: cubic-bezier(0.45, 0.05, 0.1, 1);
+  --bio-settle: cubic-bezier(0.22, 1, 0.36, 1);
 }
 html[data-bio-move]::view-transition {
   /* A second press must reach the page, not the pictures of the old one. */
   pointer-events: none;
 }
-html[data-bio-move]::view-transition-group(*),
-html[data-bio-move]::view-transition-old(*),
-html[data-bio-move]::view-transition-new(*) {
-  animation-duration: 220ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-/* The cards travel by themselves: no resizing from one grid to the other. */
-html[data-bio-move]::view-transition-group(bio-cards) {
+html[data-bio-move]::view-transition-old(root),
+html[data-bio-move]::view-transition-new(root) {
   animation: none;
+  mix-blend-mode: normal;
 }
-html[data-bio-move]::view-transition-old(bio-cards) {
-  animation: bio-move-out 110ms ease-out both;
+/* The new page is whole from the start; the old one leaves from above it. */
+html[data-bio-move="fade"]::view-transition-old(root),
+html[data-bio-move="same"]::view-transition-old(root) {
+  z-index: 1;
+  animation: bio-leave 220ms ease both;
 }
-html[data-bio-move]::view-transition-new(bio-cards) {
-  animation: bio-move-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 30ms both;
+
+html[data-bio-move="same"]::view-transition-group(*),
+html[data-bio-move="same"]::view-transition-old(bio-photo),
+html[data-bio-move="same"]::view-transition-new(bio-photo) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--bio-settle);
 }
-@keyframes bio-move-out {
+/* Words keep their size while the box around them changes. */
+html[data-bio-move="same"]::view-transition-old(bio-profile),
+html[data-bio-move="same"]::view-transition-new(bio-profile) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: top;
+}
+/* Two texts over each other cannot be read: one leaves before the other. */
+html[data-bio-move="same"]::view-transition-old(bio-profile) {
+  animation: bio-leave 140ms ease both;
+}
+html[data-bio-move="same"]::view-transition-new(bio-profile) {
+  animation: bio-enter 280ms ease 100ms both;
+}
+
+html[data-bio-move="open"]::view-transition-new(root) {
+  animation:
+    bio-open 560ms var(--bio-open) both,
+    bio-enter 120ms ease both;
+}
+html[data-bio-move="open"]::view-transition-old(root) {
+  transform-origin: var(--bio-card-center, center);
+  animation: bio-behind 560ms var(--bio-open) both;
+}
+html[data-bio-move="open"]::view-transition-old(bio-card) {
+  animation: bio-leave 160ms ease both;
+}
+html[data-bio-move="open"][data-bio-back]::view-transition-old(root) {
+  z-index: 1;
+  animation:
+    bio-close 460ms var(--bio-open) both,
+    bio-leave 140ms ease 300ms both;
+}
+html[data-bio-move="open"][data-bio-back]::view-transition-new(root) {
+  transform-origin: var(--bio-card-center, center);
+  animation: bio-ahead 460ms var(--bio-open) both;
+}
+html[data-bio-move="open"][data-bio-back]::view-transition-new(bio-card) {
+  animation: bio-enter 160ms ease 280ms both;
+}
+
+html[data-bio-move="drift"]::view-transition-new(root) {
+  animation:
+    bio-enter 320ms ease both,
+    bio-near 460ms var(--bio-settle) both;
+}
+
+@keyframes bio-open {
+  from {
+    clip-path: var(--bio-card, inset(0));
+  }
+  to {
+    clip-path: inset(0 round 0px);
+  }
+}
+@keyframes bio-close {
+  from {
+    clip-path: inset(0 round 0px);
+  }
+  to {
+    clip-path: var(--bio-card, inset(0));
+  }
+}
+@keyframes bio-ahead {
+  from {
+    scale: 1.06;
+  }
+}
+@keyframes bio-behind {
+  to {
+    scale: 1.06;
+  }
+}
+@keyframes bio-near {
+  from {
+    scale: 0.97;
+  }
+}
+@keyframes bio-leave {
   to {
     opacity: 0;
-    translate: calc(var(--move) * -0.6) 0;
   }
 }
-@keyframes bio-move-in {
+@keyframes bio-enter {
   from {
     opacity: 0;
-    translate: var(--move) 0;
   }
+}
+
+/* The link that was pressed, when its page takes a while to come. */
+html main[data-bio-theme] a[data-opening] {
+  opacity: 0.6;
+  transition: opacity 240ms ease 140ms;
 }
