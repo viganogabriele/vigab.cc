@@ -31,8 +31,15 @@ export function drillTo(
  * or the swipe of a phone, closes a panel instead of leaving the dashboard.
  * Coming back to the list finds it scrolled where it was.
  */
-export function useDrill(hub: string, scroller: RefObject<HTMLElement | null>) {
-  const [path, setPath] = useState<string[]>([])
+export function useDrill(
+  hub: string,
+  scroller: RefObject<HTMLElement | null>,
+  /** What was open before a reload, which keeps the browser history. */
+  before: readonly string[] = []
+) {
+  const [path, setPath] = useState(() =>
+    before.slice(0, depthOf(window.history.state))
+  )
   const current = useRef(path)
   const listAt = useRef<{ list: number; page: number } | null>(null)
 
@@ -97,5 +104,5 @@ export function useDrill(hub: string, scroller: RefObject<HTMLElement | null>) {
     return () => cancelAnimationFrame(frame)
   }, [selected, scroller])
 
-  return { selected, open, back }
+  return { path, selected, open, back }
 }

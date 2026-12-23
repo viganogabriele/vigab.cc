@@ -1067,7 +1067,6 @@ export function BioPageView({
                 {photoButton}
               </div>
             ))}
-          {page.badge_text && <p className={styles.badge}>{page.badge_text}</p>}
           <h1 className={styles.name}>
             {header === "frame" && nameWords.length > 1 ? (
               <>
@@ -1077,6 +1076,7 @@ export function BioPageView({
               page.display_name
             )}
           </h1>
+          {page.badge_text && <p className={styles.badge}>{page.badge_text}</p>}
           {page.bio && <p className={styles.bio}>{page.bio}</p>}
           <SocialLinks
             blocks={socials}

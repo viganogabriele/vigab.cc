@@ -24,11 +24,12 @@ export const dynamic = "force-dynamic"
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ error?: string }>
+  searchParams?: Promise<{ error?: string; section?: string }>
 }) {
   if (isAnonymousLocalAdminAllowed()) {
     return (
       <Dashboard
+        start={(await searchParams)?.section}
         userRole="admin"
         readUrls
         writeUrls
@@ -72,6 +73,7 @@ export default async function AdminPage({
 
   return (
     <Dashboard
+      start={resolvedParams?.section}
       user={session.userInfo}
       userRole={session.role ?? "viewer"}
       readUrls={canReadUrls(roles)}

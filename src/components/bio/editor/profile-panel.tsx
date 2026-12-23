@@ -75,7 +75,7 @@ export function ProfilePanel({
         </Field>
         <Field
           label="Badge"
-          hint="A short label above your name, like “Open to work”."
+          hint="A short label under your name, like “Open to work”."
         >
           {(id) => (
             <Input

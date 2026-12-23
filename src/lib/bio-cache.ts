@@ -13,6 +13,8 @@ const listPagesCached = cache(
     async () =>
       (await bioService.listPages())
         .filter((page) => page.is_published || page.publish_at)
+        // The order chosen in the editor is not for visitors.
+        .sort((a, b) => ((a.slug ?? "") < (b.slug ?? "") ? -1 : 1))
         .map((page) => ({
           slug: page.slug,
           updated_at: page.updated_at.toISOString(),

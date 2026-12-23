@@ -26,8 +26,8 @@ import {
   TEMPLATES,
   type TemplateName,
 } from "./templates"
+import { foldersKey, pagesKey } from "./use-page-order"
 
-const pagesKey = ["bio-pages"]
 type FormStep = "create" | "rename" | "delete"
 export type PageStep = FormStep | "settings" | "versions" | "keep"
 
@@ -36,6 +36,7 @@ export function Pages({
   slug,
   dirty,
   writeBio,
+  writeUrls,
   step,
   setStep,
   go,
@@ -48,6 +49,7 @@ export function Pages({
   /** Leaving now would lose changes. */
   dirty: boolean
   writeBio: boolean
+  writeUrls: boolean
   step: PageStep | null
   setStep: (step: PageStep | null) => void
   go: (slug: string | null) => void
@@ -64,17 +66,26 @@ export function Pages({
     queryFn: async () =>
       bioContract.listPages.responses[200].parse(await request("bio/pages")),
   })
+  const { data: folders } = useQuery({
+    queryKey: foldersKey,
+    queryFn: async () =>
+      bioContract.listFolders.responses[200].parse(
+        await request("bio/folders")
+      ),
+  })
 
   return (
     <div
       className="min-w-0 max-sm:flex-1"
-      title={dirty ? "Save or undo your changes first" : undefined}
+      title={dirty ? "Save or discard your changes first" : undefined}
     >
       <PagePicker
         slug={slug}
         pages={pages ?? []}
         disabled={dirty}
+        folders={folders ?? []}
         canMove={writeBio}
+        canRename={writeBio && writeUrls}
         go={go}
       />
       <Dialog open={step !== null} onOpenChange={close}>
@@ -184,6 +195,7 @@ function PageForm({
       if (step === "delete")
         void client.invalidateQueries({ queryKey: ["urls"] })
       void client.invalidateQueries({ queryKey: ["projects"] })
+      void client.invalidateQueries({ queryKey: foldersKey })
       await client.invalidateQueries({ queryKey: pagesKey })
       done(step === "delete" ? null : typed)
     },

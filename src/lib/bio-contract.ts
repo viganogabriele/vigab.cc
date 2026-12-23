@@ -9,6 +9,7 @@ import {
   bioBlockTranslationSchema,
   bioDocumentBlocksSchema,
   bioFeedUrlSchema,
+  bioFoldersSchema,
   bioIdSchema,
   bioMoveSchema,
   bioOrderSchema,
@@ -280,7 +281,22 @@ export const bioContract = c.router({
     path: "/bio/pages",
     body: bioMoveSchema,
     responses: { 204: z.void(), 400: APIError, 404: APIError },
-    summary: "Put bio pages in a project, or take them out of theirs with null",
+    summary:
+      "Put bio pages in a project, or take them out of theirs with null, and choose their place",
+  },
+  listFolders: {
+    method: "GET",
+    path: "/bio/folders",
+    responses: { 200: z.array(z.string()) },
+    summary: "List the projects of the bio pages in order, also empty ones",
+  },
+  setFolders: {
+    method: "PUT",
+    path: "/bio/folders",
+    body: bioFoldersSchema,
+    responses: { 204: z.void(), 400: APIError },
+    summary:
+      "Set the order of the projects of the bio pages. New names make empty projects, and empty ones left out are removed",
   },
   renamePage: {
     method: "PATCH",

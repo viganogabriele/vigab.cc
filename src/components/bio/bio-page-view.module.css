@@ -2172,7 +2172,7 @@
   .badge {
     border: 0;
     background: none;
-    margin-block-end: 14px;
+    margin-block-start: 16px;
     padding: 0;
     color: color-mix(
       in srgb,
@@ -2317,11 +2317,11 @@
       grid-column: 1;
     }
 
-    .badge {
+    .name {
       grid-row: 2;
     }
 
-    .name {
+    .badge {
       grid-row: 3;
     }
 

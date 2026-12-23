@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Redo2,
+  RotateCcw,
   Rows3,
   Settings,
   Trash2,
@@ -74,6 +75,7 @@ import {
 } from "./model"
 import { useSettings, WaitingDraft } from "./page-dialogs"
 import { type PageStep, Pages } from "./pages"
+import { keepPlace, readPlace } from "./place"
 import { Preview } from "./preview"
 import { ProfilePanel } from "./profile-panel"
 import { bioQuery, loadBio, on } from "./query"
@@ -102,19 +104,28 @@ function toSaved(data: BioPageWithBlocksApiResponse | null): Saved {
 export function BioEditor(
   props: DashboardProps & { target?: BioTarget; targetDone: () => void }
 ) {
-  const [slug, setSlug] = useState<string | null>(null)
+  const [slug, setSlug] = useState(() => readPlace()?.slug ?? null)
   const unsaved = useRef(false)
   const { target, targetDone } = props
   useEffect(() => {
     if (!target || target.page === slug) return
     if (unsaved.current) {
-      toast.error("Save or undo your changes to this page first.")
+      toast.error("Save or discard your changes to this page first.")
       targetDone()
     } else setSlug(target.page)
   }, [target, targetDone, slug])
   const query = useQuery(bioQuery(props.readUrls, slug))
+  // The page open before a reload can be gone.
+  const missing =
+    slug !== null &&
+    query.data === undefined &&
+    query.error instanceof RequestError &&
+    query.error.status === 404
+  useEffect(() => {
+    if (missing) setSlug(null)
+  }, [missing])
   if (query.data === undefined) {
-    if (!query.error) return <BioEditorSkeleton />
+    if (!query.error || missing) return <BioEditorSkeleton />
     return (
       <p role="alert" className={cn(editorFrame, "block text-sm")}>
         The bio could not be loaded: {query.error.message}{" "}
@@ -166,18 +177,26 @@ function Editor({
     initial.doc,
     startHistory
   )
-  const [tab, setTab] = useState<Tab>("content")
+  const [before] = useState(() => {
+    const place = readPlace()
+    return place?.slug === slug ? place : null
+  })
+  const [tab, setTab] = useState<Tab>(before?.tab ?? "content")
   // Both stay as they are while going from one card to the next.
-  const [blockTab, setBlockTab] = useState<BlockTab>("content")
-  const [section, setSection] = useState<DesignSection>("theme")
+  const [blockTab, setBlockTab] = useState<BlockTab>(
+    before?.blockTab ?? "content"
+  )
+  const [section, setSection] = useState<DesignSection>(
+    before?.section ?? "theme"
+  )
   const scroller = useRef<HTMLDivElement>(null)
-  const drill = useDrill(PROFILE, scroller)
+  const drill = useDrill(PROFILE, scroller, before?.path)
   const { selected } = drill
   // The tab to go back to, when a card was opened from another one.
   const cameFrom = useRef<Tab | null>(null)
   // Which screens the look of a card is being changed for.
-  const [screen, setScreen] = useState<BioScreen>("desktop")
-  const [device, setDevice] = useState<BioScreen>("phone")
+  const [screen, setScreen] = useState<BioScreen>(before?.screen ?? "desktop")
+  const [device, setDevice] = useState<BioScreen>(before?.device ?? "phone")
   // Where the next thing goes, while the "Add" dialog is open.
   const [adding, setAdding] = useState<Placement | null>(null)
   const [lastPlacement, setLastPlacement] = useState<Placement>("link")
@@ -200,6 +219,13 @@ function Editor({
 
   const change = (doc: (doc: Doc) => Doc, tag?: string) =>
     dispatch({ type: "change", doc, tag, at: Date.now() })
+  /** Back to what is saved, as one more step that can be undone. */
+  const discard = () => {
+    change(() => saved.doc)
+    toast("Back to the saved version", {
+      action: { label: "Undo", onClick: () => change(() => history.present) },
+    })
+  }
   const load = (document: StoredBioDocument) => {
     // A card that is open closes by itself when the document has none like it.
     change((doc) => fromDocument(document, { ...saved.doc, page: doc.page }))
@@ -361,6 +387,15 @@ function Editor({
     unsaved.current = dirty
   }, [dirty, unsaved])
 
+  useEffect(() => {
+    // A block saved in this visit has another key after a reload.
+    const path = drill.path.map((key) => {
+      const id = blocks.find((b) => b.key === key)?.id
+      return id ? `saved-${id}` : key
+    })
+    keepPlace({ slug, tab, section, blockTab, screen, device, path })
+  }, [slug, tab, section, blockTab, screen, device, drill.path, blocks])
+
   // Coming from the short links: open the block of that link, once.
   useEffect(() => {
     if (!target || target.page !== slug) return
@@ -461,6 +496,17 @@ function Editor({
   )
   const saveButtons = (
     <>
+      {writeBio && (
+        <Button
+          variant="ghost"
+          className="text-muted-foreground max-sm:hidden"
+          title="Back to the saved version"
+          disabled={!dirty || saving.isPending}
+          onClick={discard}
+        >
+          Discard
+        </Button>
+      )}
       {writeBio && !online && (
         <Button
           variant="outline"
@@ -498,6 +544,7 @@ function Editor({
           slug={slug}
           dirty={dirty}
           writeBio={writeBio}
+          writeUrls={writeUrls}
           step={step}
           setStep={setStep}
           go={go}
@@ -569,6 +616,13 @@ function Editor({
               {writeBio && (
                 <>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="sm:hidden"
+                    disabled={!dirty || saving.isPending}
+                    onSelect={discard}
+                  >
+                    <RotateCcw /> Discard changes
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!saved.revision || (online && !dirty)}
                     onSelect={() => !hasProblem() && setStep("keep")}

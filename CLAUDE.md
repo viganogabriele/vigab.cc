@@ -122,6 +122,7 @@ Tables and their cascade behaviour:
 - `url_aliases` — alias codes pointing to a `urls` row.
 - `url_tags` — tags per URL.
 - `bio_pages` / `bio_blocks` — the bio pages (`style` JSONB holds the look options, `translation` the texts in a second language) and their ordered blocks. The main page has `is_root` and no `slug`.
+- `bio_folders` — order of the projects in the page picker, also those without pages; `bio_pages.position` is the place inside one (0: by address).
 - `bio_assets` — uploaded bio images (max 1 MiB and 4096 px per side); `unused_since` is set by the first upload that finds one unused, and uploads delete it a day after that. Code that saves an image address must call `keepAssets()` first.
 - `click_analytics_buckets` — aggregated click + unique-visitor counts per (url_id, alias_id, bucket_type, bucket_start). `alias_id = -3` tracks scans of our QR codes, `-2` clicks from the bio page, `-1` is the link-wide scope, `0` is the primary code, and `>0` is a specific alias id.
 - `click_country_analytics` — per-day country breakdown (no PII stored).
@@ -200,8 +201,9 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - The editor (`src/components/bio/editor/`) edits one local draft with undo history (`model.ts`) and saves it through `PUT /bio/document`, a single transaction that returns 409 when `revision` is stale. Publishing and taking a page offline are actions that save at once, not changes of the draft.
 - The dashboard loads `BioEditor`, `Insights` and most dialogs with `next/dynamic`, so nothing it imports statically may import them. The bio query it prefetches is in `editor/query.ts`.
 - The Design tab shows one section at a time (`SectionTabs`: theme, colors, layout, backdrop, cards, motion, font), and so does the panel of a card (content, style, picture, dates). Keep every section short enough for a laptop screen without scrolling; only the open one draws its previews. Options of the whole page (share, contact, languages) live in `extras.tsx`, below the blocks.
-- The page picker (`page-picker.tsx`) shows the projects as folders (`toFolders()`): there is no other grouping of pages. `PATCH /bio/pages` moves many at once, without touching `updated_at`.
+- The page picker (`page-picker.tsx`) shows the projects as folders (`toFolders()`): there is no other grouping of pages. `bio_folders` holds only their order and the empty ones. `PATCH /bio/pages` moves many at once, and with `before` also gives them a place, without touching `updated_at`. Dragging is decided by `dropAt()` and shown before it is saved (`use-page-order.ts`). The order is only for the editor, never for visitors.
 - Every panel of the editor is a step of the browser history (`use-drill.ts`), so Back closes the panel instead of leaving the dashboard. Open and close panels only through `useDrill()`.
+- A reload comes back to the same place: the section of the dashboard is in the address (`?section=`), the rest in `sessionStorage` (`place.ts`). Discard is a change like the others, so it can be undone.
 - The editor's thumbnails (`mini-page.tsx`) are the real `BioPageView`, scaled down. Backgrounds that fill the screen use `--bio-viewport` instead of `100svh`, so they also fit the previews.
 - `style.language: "auto"` hides the button that changes language: the page still follows the device.
 - In the data for search engines (`personJsonLd()`) the person always comes from the main page, and the name of another page is only its title.

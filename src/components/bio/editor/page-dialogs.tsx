@@ -120,6 +120,7 @@ function SettingsFields({
             )
           )
           await client.invalidateQueries({ queryKey: ["bio-pages"] })
+          void client.invalidateQueries({ queryKey: ["bio-folders"] })
           void client.invalidateQueries({ queryKey: ["projects"] })
           close()
         }, "Page settings saved")
