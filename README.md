@@ -4,6 +4,8 @@
   </a>
 </p>
 
+<h1 align="center">vigab.cc</h1>
+
 <p align="center">
   <b>The self-hosted URL shortener that is also your link-in-bio.</b><br>
   Every card on your page is a short link you control: change it once, and it changes everywhere.
@@ -16,11 +18,23 @@
 
 <p align="center">
   <a href="https://vigab.cc"><b>See it live</b></a> |
+  <a href="#a-page-people-remember"><b>Themes</b></a> |
+  <a href="#links-that-do-more-than-redirect"><b>Links</b></a> |
+  <a href="#built-for-agents-and-scripts"><b>Agents</b></a> |
   <a href="#quick-start"><b>Quick start</b></a> |
   <a href="#how-it-compares"><b>Comparison</b></a> |
   <a href="docs/self-hosting.md"><b>Self-hosting</b></a> |
   <a href="https://vigab.cc/api"><b>API docs</b></a>
 </p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="200"><h3>34</h3>themes</td>
+    <td align="center" width="200"><h3>16</h3>3D objects in plain CSS</td>
+    <td align="center" width="200"><h3>56</h3>tools for your agent</td>
+    <td align="center" width="200"><h3>0</h3>tracking cookies</td>
+  </tr>
+</table>
 
 ## Why it is different
 
@@ -45,42 +59,51 @@ vendor, no per-click pricing.
 
 ## A page people remember
 
-30 themes that differ in structure, not only in color. Each one is a starting
-point: mix 21 backgrounds, 16 card styles, 11 fonts and 4 header layouts, or give a
+34 themes that differ in structure, not only in color. Each one is a starting
+point: mix 24 backgrounds, 20 card styles, 11 fonts and 4 header layouts, or give a
 single card its own look, on every screen or only on phones or tablets.
 
 <p align="center">
-  <img src="docs/media/themes-reel.webp" alt="The same bio page in ten themes, one after the other" width="100%">
+  <img src="docs/media/themes-reel.webp" alt="The same bio page in twelve themes, one after the other" width="100%">
 </p>
 
 <details>
-<summary><b>See 20 of the themes side by side</b></summary>
+<summary><b>See all 34 themes side by side</b></summary>
 <br>
-<img src="docs/media/themes.webp" alt="Twenty themes: Prism, Hologram, Liquid glass, Ticket, Vinyl, Orbit, Helix, Tide, Cosmos, Eclipse, Brutal, Keyboard, Headline, 3D, Pearl, Spectrum, Bento, Synthwave, Gabriele and Editorial" width="100%">
+<img src="docs/media/themes.webp" alt="The same bio page in all 34 themes" width="100%">
 </details>
 
 The phone, the cube and the record are not images or WebGL. They are three of sixteen 3D
 objects drawn in CSS, with the cover of your link on them.
 
+### Cards you can play with
+
+A 3D carousel to spin, a globe that shows where you are, a before and after to drag
+and silver foil to scratch.
+
+<p align="center">
+  <img src="docs/media/play.webp" alt="A bio page: the carousel and the globe are spun, the slider is dragged and the foil is scratched" width="100%">
+</p>
+
 - **Blocks for real content:** links, social icons, text, galleries, questions, price
-  lists, events with a calendar file, countdowns, QR codes to scan, work experience, the
-  latest entries of a feed, and players, calendars and maps that contact the provider
-  only after a click.
-- **Cards to play with:** a 3D carousel to spin, a before and after to drag, silver foil
-  to scratch and text that never stops.
+  lists, events with a calendar file, countdowns, QR codes to scan, work experience,
+  GitHub contributions, a terminal, the latest entries of a feed, and players,
+  calendars and maps that contact the provider only after a click.
 - **More than one page:** a main one at `/` and others such as `/cv`, each in one or
   two languages, with a menu, a search, scheduled cards, and cards that only some
-  visitors see (`?via=stage`). Each page chooses how it opens from another one: a 3D
-  cube, a circle, a slide or five more.
+  visitors see (`?via=stage`).
+- **Pages that move:** the pressed card opens into the next page, or pick a cube, a
+  flip, a circle, a slide and three more. Reduced motion is respected, and a device
+  that cannot keep up gets a lighter page by itself.
 - **Made to be shared:** press the photo to show the QR code of the page, in its
   colors. There is also a drawn preview image and an optional contact card.
-- **Drafts and versions:** share a private preview, publish at a date, go back to an
-  older version, or start from a template. A page can be unlisted or have a password.
 
 ### Edit it while you look at it
 
-Click anything on the preview to change it. Undo and redo cover every step, and
-nothing is public until you save.
+Click anything on the preview to change it, drag cards to move them and pull a corner
+to resize them, for phones, tablets and desktops. Undo covers every step, and nothing
+is public until you save. Share a private draft, publish at a date, preview an older
+version before going back to it, and keep your pages in project folders.
 
 <p align="center">
   <img src="docs/media/editor.webp" alt="The bio editor: themes on the left, a live preview of the page on the right" width="100%">
@@ -101,11 +124,12 @@ nothing is public until you save.
 | **Paths and domains** | Codes such as `/events/2027`, and more domains for the same links. |
 | **Projects and history** | Group links, change many at once, and undo any change or deletion for a year. |
 | **Social cards** | Your own title, description and image in chats and on social networks. |
-| **QR codes** | 12 ready looks or your own, with frames, gradients and a logo, as PNG, SVG, PDF or sheets of labels. One code for each place, counted apart. Also for Wi-Fi, contacts and messages. |
+| **QR codes** | 8 ready looks or your own, with frames, gradients and a logo, as PNG, SVG, PDF or sheets of labels. One code for each place, counted apart. Also for Wi-Fi, contacts and messages. |
 | **Preview** | Add `+` to any short URL to see where it goes before opening it. |
 | **Broken links** | A daily check marks destinations that stopped answering, and can send visitors to a spare address. |
 | **Messages and webhooks** | Slack, Discord, Telegram, ntfy or signed JSON when a link breaks, ends or grows. |
 | **Reports and conversions** | Compare periods and projects, share a read-only report, and count what happens after the click. |
+| **Insights** | Every link together, next to the period before: clicks, visitors, QR scans, bio visits and the most clicked. |
 | **Import and export** | Links as CSV, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. Statistics as CSV, or as one JSON file ready for an AI. |
 | **From anywhere** | A browser extension, a command line, Raycast and phone shortcuts: see [`tools`](tools/README.md). |
 
@@ -119,7 +143,7 @@ visits, and is deleted within 48 hours
 
 ## Built for agents and scripts
 
-The MCP server has 49 tools that cover links, statistics and bio pages. It signs in
+The MCP server has 56 tools that cover links, statistics and bio pages. It signs in
 through your own identity provider, so an agent gets exactly the role of the person
 using it.
 
