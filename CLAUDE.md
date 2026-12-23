@@ -222,6 +222,9 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - The PoliNetwork and Gabriele themes copy polinetwork.org and viganogabriele.com. All of it is in options any theme can use: `orbs`, `clear` and `network` for the first; `frame`, `blueprint`, `hairline` and `technical` for the second.
 - `awaitPictures()` (`pictures-arrive.ts`, started by `ClickTracker`) marks every picture with `data-picture`, from which the stylesheet draws the skeleton. Its color is `--bio-blank`, never the color of the brand, which is only for objects without a picture. What waits must keep its final size and stop moving by itself.
 - `location` and `contributions` get their size only from the stylesheet, so they are right before the scripts run. Do not measure them in JavaScript: only the canvas of the globe follows its own size, to be sharp.
+- Only cards that open something (`:is(a, button).card`) may react to the pointer. A card that does nothing when pressed stays still.
+- The frame of a 3D object is a border around its picture, never a shadow over it, and screens, laptops and phones show the whole picture (`contain`).
+- The globe of `location` returns to its city by itself after it is spun. `contributions` opens on the view chosen in the editor, and visitors can switch between 2D and 3D; the card must keep its height.
 - `card-art.tsx` draws the art of cards without a picture and `scene.tsx` the backgrounds with depth, both without images. `BRAND_COLORS` must keep a white icon at 3:1, which a test checks.
 - `WhenArrived` holds hydration until the browser has read the whole page: React 19.2 fails (error 418) when the only child of an element is in a piece of the data that has not arrived yet. Keep it around everything a public page renders.
 - A page fetched ahead whose connection drops halfway stays broken in the router cache, and opening it throws ("network error", "Connection closed."). `PageCrash` (`error.tsx`, `global-error.tsx`) then loads it again, at most once a minute (`page-recovery.ts`). Retry must be a full load: `reset()` and `<Link>` would draw the broken copy again.
@@ -248,6 +251,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `AvailabilityField` is the only control for when something is online: shortcuts, a sentence that says the result, and dates that can be typed. Links and bio blocks both use it, and its words come from `describeAvailability()` in `availability.ts`. `LinkStatus` is the button that shows and changes it for one link, in the list (`compact`: only the dot, because a row of the list is one line) and in the bio editor.
 - `DateTimePicker` takes typed dates ("tomorrow 18:00", "+3d", "25/12"): `parseWhen()` in `parse-when.ts`.
 - A stored password is never shown, only that there is one. New ones need `MIN_PASSWORD_LENGTH` characters.
+- Never use the middle dot to separate words, in the interface or in the pages: use a comma, or space.
 - Choosing an option must not move or resize its neighbours: give controls a fixed width and disable them instead of removing them. `DashboardHeader` is shared by Short Links and Bio.
 - On small screens keep only the primary action visible: secondary actions go in a menu, filters behind the filter button.
 - Biome explicitly excludes `src/app/globals.css` and `src/components/ui/*` — edit intentionally, expect no auto-formatting.

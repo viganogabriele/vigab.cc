@@ -98,7 +98,7 @@ function ShortLinkDetails({
           Opens {displayUrl(link.original_url)}
         </span>
         {link.aliases.length > 0 &&
-          ` · also ${link.aliases.map((alias) => `/${alias}`).join(", ")}`}
+          `, also ${link.aliases.map((alias) => `/${alias}`).join(", ")}`}
       </p>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <LinkStatus

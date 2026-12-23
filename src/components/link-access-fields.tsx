@@ -38,7 +38,7 @@ export function useAccessSummary(draft: LinkSettingsDraft, link?: UrlRecord) {
     draft.fallbackUrl && "Fallback",
   ]
     .filter(Boolean)
-    .join(" · ")
+    .join(", ")
 }
 
 const hasPassword = (draft: LinkSettingsDraft, link?: UrlRecord) =>

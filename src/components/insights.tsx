@@ -186,7 +186,7 @@ function ReportsDialog({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{report.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {report.project ?? "All links"} ·{" "}
+                  {report.project ?? "All links"},{" "}
                   {report.expires_at
                     ? `until ${report.expires_at.toLocaleDateString()}`
                     : "until closed"}

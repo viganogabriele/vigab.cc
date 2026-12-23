@@ -402,7 +402,7 @@ export function Versions({
               <p>Until {when.format(version.saved_at)}</p>
               <p className="truncate text-xs text-muted-foreground">
                 {version.blocks} {version.blocks === 1 ? "block" : "blocks"}
-                {version.actor && ` · replaced by ${version.actor}`}
+                {version.actor && `, replaced by ${version.actor}`}
               </p>
             </div>
             <Button

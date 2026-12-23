@@ -37,8 +37,8 @@ function useVisible() {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, set] = useState(false)
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) =>
-      set(entry.isIntersecting)
+    const observer = new IntersectionObserver((entries) =>
+      set(entries[entries.length - 1].isIntersecting)
     )
     if (ref.current) observer.observe(ref.current)
     return () => observer.disconnect()
@@ -150,7 +150,7 @@ export function Terminal({ text }: { text: string }) {
   const commands = new Map(
     entries(text).map(({ label, value }) => [label, value])
   )
-  const help = commands.get("help") ?? ["help", ...commands.keys()].join(" · ")
+  const help = commands.get("help") ?? ["help", ...commands.keys()].join(", ")
   const [result, set] = useState("")
   return (
     <form

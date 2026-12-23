@@ -376,7 +376,7 @@ export function MobileRow(props: UrlRecordRowProps) {
             <Pointer className="size-3" />
             {url.click_count} {url.click_count === 1 ? "click" : "clicks"}
           </button>
-          · {url.created_at.toLocaleDateString()}
+          <span className="ml-1">{url.created_at.toLocaleDateString()}</span>
         </span>
         <Actions {...props} />
       </div>

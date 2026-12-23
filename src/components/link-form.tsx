@@ -604,7 +604,7 @@ export function LinkForm({
           summary={
             [access.project.trim(), access.notes.trim() && "Notes"]
               .filter(Boolean)
-              .join(" · ") || "None"
+              .join(", ") || "None"
           }
         >
           <LinkNotesFields draft={access} onChange={changeAccess} />
