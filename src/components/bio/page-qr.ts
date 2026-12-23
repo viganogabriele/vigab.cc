@@ -57,8 +57,9 @@ export function pageQrStyle({
 }
 
 /**
- * The code of a card, in one of the looks of QR studio. It stays square and on
- * white, so what those looks have around the code is left out.
+ * The code of a card, in one of the looks of QR studio. It stays on white, and
+ * keeps its frame. The words of a ready-made look are in one language, so only
+ * those somebody wrote are shown.
  */
 export function cardQrStyle(
   look: BioBlockExtra["qr_style"],
@@ -78,8 +79,7 @@ export function cardQrStyle(
     background: "#ffffff",
     logo: null,
     logo_shape: "circle",
-    frame: style.frame === "corners" ? "corners" : "none",
-    caption: "",
+    caption: typeof look === "object" ? style.caption : "",
   }
 }
 
