@@ -163,8 +163,9 @@ export function Location({
       last = performance.now()
       if (visible && !still()) frame = requestAnimationFrame(tick)
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting
+    const observer = new IntersectionObserver((entries) => {
+      // Out and in again can arrive together: only the last one is true now.
+      visible = entries[entries.length - 1].isIntersecting
       start()
     })
     observer.observe(node)
@@ -209,6 +210,8 @@ export function Location({
       rested = 0
       // The short way back, however many times it went around.
       turn = ((((turn + 180) % 360) + 360) % 360) - 180
+      // Without motion nothing would bring it back later.
+      if (still()) start()
     }
     return () => {
       observer.disconnect()

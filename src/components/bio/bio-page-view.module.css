@@ -6047,7 +6047,10 @@ button.socialLink {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .page[data-motion="true"] .card:hover .object[data-shape="book"] .face {
+  .page[data-motion="true"]
+    :is(a, button).card:hover
+    .object[data-shape="book"]
+    .face {
     transform: translateZ(calc(var(--thick) / 2)) rotateY(-32deg);
   }
 }
@@ -6097,7 +6100,9 @@ button.socialLink {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .page[data-motion="true"] .card:hover .object[data-shape="stack"] {
+  .page[data-motion="true"]
+    :is(a, button).card:hover
+    .object[data-shape="stack"] {
     --spread: 30%;
   }
 }
@@ -6596,7 +6601,10 @@ button.socialLink {
   .object[data-shape="document"] .face {
     transition: transform 0.35s ease;
   }
-  .page[data-motion="true"] .card:hover .object[data-shape="document"] .face {
+  .page[data-motion="true"]
+    :is(a, button).card:hover
+    .object[data-shape="document"]
+    .face {
     transform: translate3d(0, -6%, 24px) rotateY(12deg);
   }
 }

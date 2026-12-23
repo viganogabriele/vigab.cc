@@ -42,8 +42,8 @@ export function Contributions({
   useEffect(() => {
     const node = ref.current
     if (!rises || !node) return
-    const visible = new IntersectionObserver(([e]) =>
-      setActive(e.isIntersecting)
+    const visible = new IntersectionObserver((entries) =>
+      setActive(entries[entries.length - 1].isIntersecting)
     )
     visible.observe(node)
     return () => visible.disconnect()
