@@ -366,6 +366,42 @@ describe("bio API permission matrix", () => {
     expect(root?.blocks[0].look?.publish_clicks).toBeFalsy()
   })
 
+  it("saves a QR code with its options and hides its short link from others", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const send = async (body: object) =>
+      callApi("POST", "/bio/blocks", { block_type: "qr", ...body })
+    const extra = { qr_style: "ink", qr_photo: true }
+    const created = await send({
+      title: "Inquadrami",
+      bento_size: "1x1",
+      look: { show: "desktop" },
+      extra,
+      translation: { title: "Scan me" },
+    })
+    expect(created.status).toBe(201)
+    const { id, ...saved } = await created.json()
+    expect(saved).toMatchObject({ url_id: null, direct_url: null, extra })
+
+    expect((await send({ bento_size: "4x1" })).status).toBe(400)
+    expect(
+      (await send({ direct_url: `https://a.test/${"x".repeat(400)}` })).status
+    ).toBe(400)
+
+    const { rows } = await (poolHolder.current as Pool).query(
+      "INSERT INTO urls (original_url, short_code) VALUES ('https://a.test', 'talk') RETURNING id"
+    )
+    const patch = { url_id: Number(rows[0].id) }
+    expect((await callApi("PATCH", `/bio/blocks/${id}`, patch)).status).toBe(
+      200
+    )
+    setCaller(["bio"])
+    const { blocks } = await (await callApi("GET", "/bio/page")).json()
+    const seen = blocks.find((block: { id: number }) => block.id === id)
+    expect(seen).toMatchObject({ block_type: "qr", hasShortLink: true, extra })
+    expect(seen).not.toHaveProperty("url_id")
+  })
+
   it("keeps the commands of a terminal in its translation", async () => {
     setCaller(["admin"])
     await bioService.upsertBioPage(FULL_PAGE)

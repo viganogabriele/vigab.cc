@@ -119,6 +119,11 @@ export const QR_LOOKS: Record<string, Partial<QrStyle>> = {
   },
 }
 
+/** Names of the ready-made looks, as they are stored. */
+export const QR_LOOK_NAMES = Object.keys(QR_LOOKS).map((name) =>
+  name.toLowerCase()
+)
+
 /** Many scanners need clearly darker modules on a lighter background. */
 export function isScannable(style: QrStyle): boolean {
   const light = style.background ?? "#ffffff"

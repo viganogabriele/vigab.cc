@@ -6,7 +6,7 @@ import { cityCoordinates, validZone } from "./city"
 import { type Device, SYSTEMS } from "./click-dimensions"
 import { splitCode } from "./codes"
 import { githubLogin } from "./contributions"
-import { QR_DOTS, qrStyleSchema } from "./qr-config"
+import { isScannable, QR_DOTS, QR_LOOK_NAMES, qrStyleSchema } from "./qr-config"
 import {
   repositoryName,
   validStats,
@@ -879,6 +879,30 @@ export const bioContextSchema = z
   .string()
   .regex(/^[a-z\d][\w-]{0,29}$/, "Use small letters, digits and dashes")
 
+/** Sizes with room for a code that a phone can read. */
+export const BIO_QR_SIZES = ["1x1", "2x1", "2x2"] as const
+/** Longer addresses give squares too small for a card. */
+export const BIO_QR_MAX_BYTES = 300
+export const fitsBioQr = (address: string) =>
+  new TextEncoder().encode(address).length <= BIO_QR_MAX_BYTES
+
+/**
+ * Look of the code of a `qr` block: "page" follows the page, the others are the
+ * ones of QR studio, by name or whole. It is always drawn on white.
+ */
+const bioQrStyleSchema = z.union([
+  z
+    .string()
+    .refine(
+      (name) => name === "page" || QR_LOOK_NAMES.includes(name),
+      `Use one of these looks: page, ${QR_LOOK_NAMES.join(", ")}`
+    ),
+  qrStyleSchema.refine(
+    (style) => isScannable({ ...style, background: "#ffffff" }),
+    "These colors are too light to be scanned on white"
+  ),
+])
+
 const bioExtraFields = z.object({
   /** Seen only when the address asks for one of these. */
   contexts: z.array(bioContextSchema).max(10).optional(),
@@ -905,6 +929,10 @@ const bioExtraFields = z.object({
     .optional(),
   /** Questions, pictures or rows. */
   items: z.array(bioItemSchema).max(BIO_MAX_ITEMS).optional(),
+  /** QR codes. */
+  qr_style: bioQrStyleSchema.optional(),
+  /** QR codes: the photo of the page in the middle. */
+  qr_photo: z.boolean().optional(),
 })
 /** What only some blocks have, or few of them use. */
 export const bioBlockExtraSchema = bioExtraFields.strict()
@@ -913,6 +941,8 @@ const storedExtra = bioExtraFields
   .extend({
     items: z.array(bioItemSchema.strip()).optional(),
     lang: z.string().optional(),
+    // A look that this release does not know becomes the one of the page.
+    qr_style: bioQrStyleSchema.optional().catch(undefined),
   })
   .strip()
   .nullable()
@@ -942,6 +972,7 @@ const storedBioBlockFields = z
       "terminal",
       "experience",
       "event",
+      "qr",
       ...BIO_ITEM_BLOCKS,
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -1073,6 +1104,19 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         ),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
+      clickable.extend({
+        block_type: z.literal("qr"),
+        bento_size: z.enum(BIO_QR_SIZES).default("2x1"),
+        look: base.shape.look.refine(
+          (look) =>
+            !look?.phone || ["auto", ...BIO_QR_SIZES].includes(look.phone.size),
+          `A QR code can be ${BIO_QR_SIZES.join(", ")}, also on phones`
+        ),
+        direct_url: base.shape.direct_url.refine(
+          (url) => !url || fitsBioQr(url),
+          "This address is too long for a QR code. Use a short link."
+        ),
+      }),
       prose.extend({ block_type: z.literal("faq") }),
       prose.extend({ block_type: z.literal("gallery") }),
       prose.extend({ block_type: z.literal("list") }),

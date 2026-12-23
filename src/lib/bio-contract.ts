@@ -80,6 +80,7 @@ export const OpaqueBioBlockRecord = z.object({
     "countdown",
     "experience",
     "event",
+    "qr",
   ]),
   bento_size: z.enum(BIO_BENTO_SIZES),
   is_active: z.boolean(),

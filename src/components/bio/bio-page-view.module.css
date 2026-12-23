@@ -1097,7 +1097,8 @@
         [data-kind="booking"],
         [data-kind="countdown"],
         [data-kind="copy"],
-        [data-kind="text"]
+        [data-kind="text"],
+        [data-widget="qr"]
       ) {
       --stub: 74px;
       --tear: calc(100% - var(--stub));
@@ -1169,7 +1170,10 @@
   }
 
   /* Nothing to tear off a page of text, and no room for it in a list. */
-  .layout[data-layout] .card[data-cards="ticket"][data-kind="text"],
+  .layout[data-layout] .card[data-cards="ticket"]:is(
+      [data-kind="text"],
+      [data-widget="qr"]
+    ),
   .layout[data-layout="list"]
     .card[data-cards="ticket"]:is(
       [data-kind="video"],
@@ -3677,6 +3681,111 @@
       grid-column: 3;
       grid-row: 1;
     }
+  }
+}
+
+/* A QR code to scan from the card. Always square, on white with its margin,
+   and above everything a style draws on the card. */
+
+.page .layout[data-layout] .card[data-widget="qr"][data-size] {
+  --pad: 14px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  .qr {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    flex: 1 1 0;
+    place-items: center;
+    align-self: stretch;
+    /* Smaller ones ask for a camera that is too close: the card grows. */
+    min-block-size: 112px;
+    max-inline-size: none;
+    container-type: size;
+  }
+
+  .qr svg {
+    display: block;
+    inline-size: min(100cqw, 100cqh);
+    block-size: auto;
+    border-radius: min(8px, var(--bio-radius));
+    background: #ffffff;
+    forced-color-adjust: none;
+  }
+
+  .cardCopy {
+    flex: none;
+    max-inline-size: 100%;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  :is(.cardTitle, .cardSubtitle) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .cardTitle {
+    font-size: 1rem;
+  }
+}
+
+.page .layout[data-layout="bento"] .card[data-widget="qr"][data-size="1x1"] {
+  --pad: 10px;
+  gap: 6px;
+
+  :is(.cardTitle, .cardSubtitle) {
+    -webkit-line-clamp: 1;
+  }
+
+  /* Only the title has room, but screen readers still get both. */
+  .cardTitle + .cardSubtitle {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+.page .layout[data-layout="bento"] .card[data-widget="qr"][data-size="2x2"] {
+  --pad: 18px;
+  gap: 12px;
+
+  .cardTitle {
+    font-size: 1.375rem;
+  }
+}
+
+.page .layout[data-layout="list"] .card[data-widget="qr"][data-size],
+.page .layout[data-layout="bento"] .card[data-widget="qr"][data-size="2x1"] {
+  --qr: clamp(112px, calc(var(--cell, 160px) - 2 * var(--pad)), 48cqi);
+  flex-direction: row;
+  gap: 18px;
+
+  .qr {
+    flex: none;
+    align-self: center;
+    inline-size: var(--qr);
+    block-size: var(--qr);
+  }
+
+  .cardCopy {
+    flex: 1;
+    min-inline-size: 0;
+    text-align: start;
+  }
+
+  :is(.cardTitle, .cardSubtitle) {
+    -webkit-line-clamp: 3;
+  }
+
+  .cardTitle {
+    font-size: 1.3125rem;
   }
 }
 

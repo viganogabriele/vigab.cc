@@ -19,6 +19,7 @@ import {
   MapPin,
   MessageCircleQuestion,
   Package,
+  QrCode,
   Rss,
   Search,
   SquareTerminal,
@@ -74,6 +75,7 @@ const otherBlocks = [
   ["faq", "Questions", "Answers that open when pressed", MessageCircleQuestion],
   ["list", "List", "Prices, a menu or a program", ListOrdered],
   ["event", "Event", "With date, place and “Add to calendar”", CalendarDays],
+  ["qr", "QR code", "Opens this page or a link, to scan", QrCode],
   ["countdown", "Countdown", "To a launch or an event", Timer],
   [
     "embed",

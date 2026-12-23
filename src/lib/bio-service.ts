@@ -120,7 +120,7 @@ async function assertFreeSlug(db: Db, slug: string) {
  * nowhere while the link is offline, so visitors do not see it.
  */
 export const LINK_ONLY =
-  "b.block_type IN ('link','social') AND u.fallback_url IS NULL"
+  "b.block_type IN ('link','social','qr') AND u.fallback_url IS NULL"
 
 async function readPage(
   db: Db,
@@ -394,7 +394,7 @@ async function renderDocument(
       const onlyLink =
         link &&
         link.fallback_url === null &&
-        (block.block_type === "link" || block.block_type === "social")
+        ["link", "social", "qr"].includes(block.block_type)
       return [
         {
           ...block,

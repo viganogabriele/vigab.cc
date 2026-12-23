@@ -10,6 +10,7 @@ import {
   BIO_BENTO_SIZES,
   BIO_EFFECTS,
   BIO_OBJECTS,
+  BIO_QR_SIZES,
   type BioBlockLook,
   type BioPhoneLook,
   isAllowedImageUrl,
@@ -358,6 +359,10 @@ export function CardLook({
     update({
       look: onPhone ? withPhone(block, change) : withLook(block, change),
     })
+  const isQr = type === "qr"
+  const sizes: readonly Block["bento_size"][] = isQr
+    ? BIO_QR_SIZES
+    : BIO_BENTO_SIZES
   // "auto" is the page on large screens, and those screens on phones.
   const inherited = onPhone ? "Desktop" : "Page"
 
@@ -378,7 +383,7 @@ export function CardLook({
           value={onPhone ? phone.size : block.bento_size}
           options={[
             ...(onPhone ? [{ value: "auto" as const, label: "Desktop" }] : []),
-            ...BIO_BENTO_SIZES.map((value) => ({
+            ...sizes.map((value) => ({
               value,
               label: sizeNames[value],
               art: <SizeArt size={value} />,
@@ -389,7 +394,7 @@ export function CardLook({
             else if (size !== "auto") update({ bento_size: size })
           }}
         />
-      ) : (
+      ) : isQr ? null : (
         <Choice<BioPhoneLook["size"]>
           label="Height"
           value={listHeight(onPhone ? phone.size : block.bento_size)}
@@ -426,6 +431,11 @@ export function CardLook({
                       effect: "auto",
                       show: "all",
                       phone: null,
+                    }),
+                    // A code would cover it too.
+                    ...(isQr && {
+                      block_type: "text",
+                      title: block.title || "QR code",
                     }),
                     // Without the art of players, which would cover the style.
                     ...(canHavePicture(type) && {
@@ -490,7 +500,7 @@ export function CardLook({
             checked={block.is_featured}
             onChange={(is_featured) => update({ is_featured })}
           />
-          <IconPart block={block} update={update} />
+          {!isQr && <IconPart block={block} update={update} />}
         </>
       )}
     </div>

@@ -21,7 +21,7 @@ it("hides a card while its link is offline, the same way in SQL and in code", as
   ] as const
   const expected = new Map<string, boolean>()
   for (const [index, [from, until, fallback, shows]] of windows.entries())
-    for (const type of ["link", "social", "countdown"] as const) {
+    for (const type of ["link", "social", "qr", "countdown"] as const) {
       const code = `${type}-${index}`
       const { rows } = await pool.query(
         `INSERT INTO urls (original_url, short_code, active_from, expires_at, fallback_url)
