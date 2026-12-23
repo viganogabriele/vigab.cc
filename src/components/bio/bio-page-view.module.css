@@ -5639,6 +5639,8 @@ button.socialLink {
     animation: riseTower 800ms ease-out both;
   }
 }
+
+/* Keeps the stars from crossing the words. */
 .page[data-background="stars"] .bio {
   position: relative;
   isolation: isolate;
@@ -5646,14 +5648,25 @@ button.socialLink {
 .page[data-background="stars"] .bio::before {
   content: "";
   position: absolute;
-  inset: -0.4em -0.8em;
+  inset: -0.6em -1.6em;
   background: var(--bio-background);
-  mask: linear-gradient(
-    transparent,
-    black 0.4em,
-    black calc(100% - 0.4em),
-    transparent
-  );
+  opacity: 0.7;
+  /* Fades on every side, so no edge shows on a colored sky. */
+  mask:
+    linear-gradient(
+      transparent,
+      black 0.8em,
+      black calc(100% - 0.8em),
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      transparent,
+      black 1.6em,
+      black calc(100% - 1.6em),
+      transparent
+    );
+  mask-composite: intersect;
   z-index: -1;
 }
 .object[data-shape="document"] .solid {
