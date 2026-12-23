@@ -21,7 +21,12 @@ import { useAnalytics } from "@/hooks/urls"
 import { copyToClipboard } from "@/lib/clipboard"
 import type { AnalyticsScope } from "@/lib/schemas"
 import { cn, makeAliasUrl } from "@/lib/utils"
-import { BarChart, countryName, Sparkline } from "./analytics-chart"
+import {
+  BarChart,
+  countryName,
+  LifetimeChart,
+  Sparkline,
+} from "./analytics-chart"
 import { useDomain } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { Badge } from "./ui/badge"
@@ -317,7 +322,7 @@ export function AnalyticsDialog({
 
             {/* Time charts */}
             <Tabs defaultValue="day">
-              <TabsList className="w-full">
+              <TabsList className="w-full max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs">
                 <TabsTrigger value="hour" className="flex-1">
                   By hour
                 </TabsTrigger>
@@ -326,6 +331,9 @@ export function AnalyticsDialog({
                 </TabsTrigger>
                 <TabsTrigger value="month" className="flex-1">
                   By month
+                </TabsTrigger>
+                <TabsTrigger value="created" className="flex-1">
+                  Since created
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="hour" className="pt-3">
@@ -337,6 +345,23 @@ export function AnalyticsDialog({
               <TabsContent value="month" className="pt-3">
                 <BarChart points={scope.monthly} type="month" />
               </TabsContent>
+              {analytics && (
+                <TabsContent
+                  value="created"
+                  className="flex flex-col gap-3 pt-3"
+                >
+                  <p className="text-xs text-muted-foreground">
+                    Created on{" "}
+                    {analytics.createdAt.toLocaleDateString(undefined, {
+                      dateStyle: "long",
+                    })}
+                  </p>
+                  <LifetimeChart
+                    scope={scope}
+                    createdAt={analytics.createdAt}
+                  />
+                </TabsContent>
+              )}
             </Tabs>
 
             <Breakdown

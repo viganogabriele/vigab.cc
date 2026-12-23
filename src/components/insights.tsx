@@ -1,9 +1,9 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { Bot, Copy, Share2, X } from "lucide-react"
+import { Bot, Copy, Download, Share2, X } from "lucide-react"
 import { useId, useState } from "react"
-import { useOverview, useProjects, useReports } from "@/hooks/platform"
+import { apiPath, useOverview, useProjects, useReports } from "@/hooks/platform"
 import { useAction } from "@/hooks/use-action"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
@@ -216,13 +216,13 @@ function ReportsDialog({
 /** All links together, next to the period before. */
 export function Insights({ canWrite }: { canWrite: boolean }) {
   const domain = useDomain()
-  const [days, setDays] = useState<"7" | "30" | "90" | "365">("30")
+  const [days, setDays] = useState<"7" | "30" | "90" | "365" | "all">("30")
   const [project, setProject] = useState<string>()
   const [bots, setBots] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [link, setLink] = useState<string>()
   const { data, error, isPlaceholderData } = useOverview({
-    days: Number(days),
+    days: days === "all" ? days : Number(days),
     project,
     bots,
   })
@@ -233,14 +233,24 @@ export function Insights({ canWrite }: { canWrite: boolean }) {
         <CardDescription className="max-sm:hidden">
           Every link together, next to the period before
         </CardDescription>
-        {canWrite && (
-          <CardAction>
+        <CardAction className="flex gap-2">
+          <Button variant="outline" asChild>
+            <a
+              href={`/api/${apiPath("export/statistics", { days, project })}`}
+              download
+              title="Every number of this period in one file, ready for an AI"
+            >
+              <Download />
+              Export
+            </a>
+          </Button>
+          {canWrite && (
             <Button variant="outline" onClick={() => setSharing(true)}>
               <Share2 />
               Share
             </Button>
-          </CardAction>
-        )}
+          )}
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-6 max-sm:px-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -252,8 +262,10 @@ export function Insights({ canWrite }: { canWrite: boolean }) {
               { value: "30", label: "30 days" },
               { value: "90", label: "90 days" },
               { value: "365", label: "Year" },
+              { value: "all", label: "All" },
             ]}
             onChange={setDays}
+            className="max-sm:w-full max-sm:[&_button]:px-1.5"
           />
           <ProjectFilter
             value={project}
