@@ -80,7 +80,8 @@ export function Location({
       elapsed = 0,
       /** Time since the globe was let go and stopped; endless at first. */
       rested = REST_MS
-    // Asked again on every start: the editor can turn motion off.
+    // Asked again every time: the editor can turn motion off, and so can
+    // `pace.ts` on slow devices.
     const still = () =>
       motion.matches ||
       node.closest<HTMLElement>("[data-motion]")?.dataset.motion === "false"
@@ -133,6 +134,7 @@ export function Location({
       lean = kept
     }
     function tick(now: number) {
+      if (still()) return start()
       const dt = Math.min(48, now - last)
       last = now
       elapsed += dt
