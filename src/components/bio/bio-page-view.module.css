@@ -2567,8 +2567,9 @@
 }
 
 /* Pictures on their way. `pictures-arrive.ts` marks them as waiting,
-   arriving, here or missing, so without scripts they simply appear. What is already drawn of them stays out of sight, and only
-   the opacity moves: a few times, not forever. */
+   arriving, here or missing, so without scripts they simply appear. What is
+   already drawn of them stays out of sight, and only the opacity moves: a few
+   times, not forever. */
 
 .card:has(> .cover:not([data-picture="here"])) {
   background-color: var(--bio-blank);

@@ -7,6 +7,7 @@ import { BioPageView } from "@/components/bio/bio-page-view"
 import { ClickTracker } from "@/components/bio/click-tracker"
 import { PageTransitions } from "@/components/bio/page-transitions"
 import { preloadPictures } from "@/components/bio/pictures"
+import { WhenArrived } from "@/components/bio/when-arrived"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
 import {
@@ -114,35 +115,37 @@ export async function PublicBioPage({
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
   return (
-    <div className={`grid min-h-svh ${bioFontVariables}`}>
-      <script
-        type="application/ld+json"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON with "<" escaped
-        dangerouslySetInnerHTML={{
-          __html: jsonLdScript(
-            personJsonLd(data.page, blocks, env.DOMAIN, main)
-          ),
-        }}
-      />
-      <BioPageView
-        page={data.page}
-        domain={env.DOMAIN}
-        blocks={blocks}
-        live={await live.data}
-        menu={await menuOf(slug, data.page.style.menu)}
-      />
-      {preview ? (
-        <p className="fixed inset-x-0 top-0 z-50 bg-black/80 py-1.5 text-center text-xs text-white">
-          {data.page.lang.startsWith("it")
-            ? "Anteprima privata: non ancora pubblicata"
-            : "Private preview: not published yet"}
-        </p>
-      ) : (
-        <>
-          <PageTransitions pageId={data.page.id} byServer={pageLoad} />
-          <ClickTracker key={data.page.lang} />
-        </>
-      )}
-    </div>
+    <WhenArrived>
+      <div className={`grid min-h-svh ${bioFontVariables}`}>
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON with "<" escaped
+          dangerouslySetInnerHTML={{
+            __html: jsonLdScript(
+              personJsonLd(data.page, blocks, env.DOMAIN, main)
+            ),
+          }}
+        />
+        <BioPageView
+          page={data.page}
+          domain={env.DOMAIN}
+          blocks={blocks}
+          live={await live.data}
+          menu={await menuOf(slug, data.page.style.menu)}
+        />
+        {preview ? (
+          <p className="fixed inset-x-0 top-0 z-50 bg-black/80 py-1.5 text-center text-xs text-white">
+            {data.page.lang.startsWith("it")
+              ? "Anteprima privata: non ancora pubblicata"
+              : "Private preview: not published yet"}
+          </p>
+        ) : (
+          <>
+            <PageTransitions pageId={data.page.id} byServer={pageLoad} />
+            <ClickTracker key={data.page.lang} />
+          </>
+        )}
+      </div>
+    </WhenArrived>
   )
 }
