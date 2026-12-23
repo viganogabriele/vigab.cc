@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, ExternalLink, History, Loader2 } from "lucide-react"
+import { Copy, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { ConfirmButton } from "@/components/confirm-button"
@@ -13,12 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
-import {
-  BioPageSettings,
-  type BioVersion,
-  bioContract,
-  StoredBioDocument,
-} from "@/lib/bio-contract"
+import { BioPageSettings, StoredBioDocument } from "@/lib/bio-contract"
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
@@ -42,7 +37,7 @@ export const useSettings = (slug: string | null, enabled: boolean) =>
 const draftUrl = (slug: string | null, token: string) =>
   `${window.location.origin}${bioPath(slug)}?draft=${token}`
 
-const when = new Intl.DateTimeFormat("en-GB", {
+export const when = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "short",
 })
@@ -349,73 +344,5 @@ export function WaitingDraft({
         )}
       </div>
     </div>
-  )
-}
-
-/** Earlier versions; opening one is a change that can be undone. */
-export function Versions({
-  slug,
-  load,
-  close,
-}: {
-  slug: string | null
-  load: (document: StoredBioDocument) => void
-  close: () => void
-}) {
-  const [busy, run] = useAction()
-  const { data, error } = useQuery({
-    queryKey: ["bio-versions", slug],
-    queryFn: async () =>
-      bioContract.listVersions.responses[200].parse(
-        await request(`bio/versions${on(slug)}`)
-      ),
-    staleTime: 0,
-  })
-  const open = (version: BioVersion) =>
-    run(async () => {
-      load(StoredBioDocument.parse(await request(`bio/versions/${version.id}`)))
-      close()
-      toast.success("Earlier version opened", {
-        description: "Save to bring it back, or undo.",
-      })
-    })
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Earlier versions</DialogTitle>
-        <DialogDescription>
-          Each time you save, the page as it was is kept here.
-        </DialogDescription>
-      </DialogHeader>
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
-      {!data && !error && <Loader2 className="mx-auto my-8 animate-spin" />}
-      {data?.length === 0 && (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          No earlier versions yet.
-        </p>
-      )}
-      <ul className="-mr-2 max-h-[60dvh] divide-y overflow-y-auto pr-2">
-        {data?.map((version) => (
-          <li key={version.id} className="flex items-center gap-3 py-2 text-sm">
-            <History className="size-4 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <p>Until {when.format(version.saved_at)}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {version.blocks} {version.blocks === 1 ? "block" : "blocks"}
-                {version.actor && `, replaced by ${version.actor}`}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => open(version)}
-            >
-              Open
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }

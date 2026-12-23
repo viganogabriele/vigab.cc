@@ -106,6 +106,18 @@ describe("versions", () => {
     expect(before?.blocks[0].fields.title).toBe("First")
     expect(await bio.getVersion(9999)).toBeNull()
   })
+
+  it("keep only the newest 200", async () => {
+    await pool.query(
+      `INSERT INTO bio_versions (page_id, document)
+       SELECT id, '{"page": {}, "blocks": []}' FROM bio_pages, generate_series(1, 205)`
+    )
+    const { document, revision } = await current()
+    await bio.saveDocument({ ...document, revision })
+    const versions = await bio.listVersions()
+    expect(versions).toHaveLength(200)
+    expect(versions[0].blocks).toBe(1)
+  })
 })
 
 describe("who can open a page", () => {
