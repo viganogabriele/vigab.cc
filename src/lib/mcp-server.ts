@@ -7,6 +7,9 @@ import {
   BIO_QR_MAX_BYTES,
   BIO_QR_SIZES,
   bioBlockPatchSchema,
+  bioFolderMoveSchema,
+  bioFolderNameSchema,
+  bioFolderSchema,
   bioFoldersSchema,
   bioIdSchema,
   bioMoveSchema,
@@ -368,6 +371,34 @@ export function createMcpServer(api: ApiCall, domain: string) {
     DESTRUCTIVE,
     bioFoldersSchema.shape,
     (input) => api("PUT", "/bio/folders", input)
+  )
+  tool(
+    "create_bio_folder",
+    "Make a project for bio pages, last in the list, and put pages in it. One that is there already is kept.",
+    WRITE,
+    bioFolderSchema.shape,
+    (input) => api("POST", "/bio/folders", input)
+  )
+  tool(
+    "move_bio_folder",
+    "Put a project of the bio pages before another one, or last.",
+    WRITE,
+    bioFolderMoveSchema.shape,
+    (input) => api("PATCH", "/bio/folders", input)
+  )
+  tool(
+    "sort_bio_folder",
+    "Sort the bio pages of a project by address, instead of the order they were given.",
+    WRITE,
+    bioFolderNameSchema.shape,
+    (input) => api("POST", "/bio/folders/sort", input)
+  )
+  tool(
+    "remove_bio_folder",
+    "Take all bio pages out of a project and remove it from the list. The pages stay, and so do its short links.",
+    DESTRUCTIVE,
+    bioFolderNameSchema.shape,
+    (input) => api("POST", "/bio/folders/remove", input)
   )
   tool(
     "rename_bio_page",

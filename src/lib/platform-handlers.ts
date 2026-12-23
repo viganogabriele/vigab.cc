@@ -57,8 +57,14 @@ export const platformHandlers = tsr.router(platformContract, {
     // A project holds links and pages, and this changes both.
     const auth = await authorizeApi(canWriteUrls)
     if (!auth.ok) return auth.response
-    if (!(await urlService.renameProject(body.from, body.to)))
-      return notFound("Project")
+    const renamed = await urlService.renameProject(
+      body.from,
+      body.to,
+      body.merge
+    )
+    if (renamed === "taken")
+      return { status: 409, body: { error: "This name is already in use." } }
+    if (!renamed) return notFound("Project")
     return done
   },
 

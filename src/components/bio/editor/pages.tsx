@@ -90,7 +90,7 @@ export function Pages({
         pages={pages ?? []}
         disabled={dirty}
         folders={folders ?? []}
-        // Saving an order without the folders would remove those not loaded.
+        // A place can be chosen only among folders that are all there.
         canMove={writeBio && !!pages && !!folders}
         canRename={writeBio && writeUrls}
         go={go}

@@ -92,6 +92,7 @@ src/lib/token-service.ts     API tokens: create, list, revoke, authenticate
 src/lib/schemas.ts           Zod types for DB rows and API responses
 src/lib/validations.ts       Zod input schemas (create, patch, tags)
 src/lib/bio-service.ts       all DB operations on bio pages, blocks and uploads
+src/lib/bio-folders.ts       order of the projects of bio pages and of the pages in them
 src/lib/bio-embeds.ts        which YouTube, Spotify and Cal.com links can be embedded
 src/lib/bio-language.ts      language choice and translated texts of a bio page
 src/lib/bio-live.ts          cached feed entries and GitHub stars of the public page
@@ -201,7 +202,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - The editor (`src/components/bio/editor/`) edits one local draft with undo history (`model.ts`) and saves it through `PUT /bio/document`, a single transaction that returns 409 when `revision` is stale. Publishing and taking a page offline are actions that save at once, not changes of the draft.
 - The dashboard loads `BioEditor`, `Insights` and most dialogs with `next/dynamic`, so nothing it imports statically may import them. The bio query it prefetches is in `editor/query.ts`.
 - The Design tab shows one section at a time (`SectionTabs`: theme, colors, layout, backdrop, cards, motion, font), and so does the panel of a card (content, style, picture, dates). Keep every section short enough for a laptop screen without scrolling; only the open one draws its previews. Options of the whole page (share, contact, languages) live in `extras.tsx`, below the blocks.
-- The page picker (`page-picker.tsx`) shows the projects as folders (`toFolders()`): there is no other grouping of pages. `bio_folders` holds only their order and the empty ones. `PATCH /bio/pages` moves many at once, and with `before` also gives them a place, without touching `updated_at`. Dragging is decided by `dropAt()` and shown before it is saved (`use-page-order.ts`). The order is only for the editor, never for visitors.
+- The page picker (`page-picker.tsx`) shows the projects as folders (`toFolders()`): there is no other grouping of pages. `bio_folders` holds only their order and the empty ones; everything that changes it or a `position` is in `bio-folders.ts` and takes `lockFolders()` first. The picker sends what was done (`/bio/folders`, `/sort`, `/remove`, `/restore`), never the whole list, so two open tabs do not undo each other. `PATCH /bio/pages` moves many at once, and with `before` also gives them a place, without touching `updated_at`. Dragging is decided by `dropAt()` and shown before it is saved (`use-page-order.ts`). The order is only for the editor, never for visitors.
 - Every panel of the editor is a step of the browser history (`use-drill.ts`), so Back closes the panel instead of leaving the dashboard. Open and close panels only through `useDrill()`.
 - A reload comes back to the same place: the section of the dashboard is in the address (`?section=`), the rest in `sessionStorage` (`place.ts`). Discard is a change like the others, so it can be undone.
 - The editor's thumbnails (`mini-page.tsx`) are the real `BioPageView`, scaled down. Backgrounds that fill the screen use `--bio-viewport` instead of `100svh`, so they also fit the previews.

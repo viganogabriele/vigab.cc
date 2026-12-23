@@ -52,8 +52,17 @@ export const platformContract = c.router({
   renameProject: {
     method: "POST",
     path: "/projects/rename",
-    body: z.object({ from: projectName, to: projectName.nullable() }).strict(),
-    responses: { 204: z.void(), ...failures },
+    body: z
+      .object({
+        from: projectName,
+        to: projectName.nullable(),
+        merge: z
+          .boolean()
+          .default(true)
+          .describe("False refuses a name that is already in use, with a 409"),
+      })
+      .strict(),
+    responses: { 204: z.void(), ...failures, 409: APIError },
     summary:
       "Rename a project or merge it into another; null takes its links out",
   },

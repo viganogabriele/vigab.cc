@@ -17,6 +17,15 @@ import {
   type BioVersion,
   StoredBioDocument,
 } from "./bio-contract"
+import {
+  keepFolders,
+  lockFolders,
+  orderFolders,
+  placeFolder,
+  placePages,
+  readFolderPages,
+  readFolders,
+} from "./bio-folders"
 import { sameLanguage } from "./bio-language"
 import { getPool } from "./db"
 import { hashPassword } from "./password"
@@ -44,6 +53,7 @@ import {
   bioPageSchema,
   bioSlugSchema,
   isSafeHref,
+  type RemovedFolder,
   storedBioBlockPatchSchema,
   storedBioBlockSchema,
   storedBioPageSchema,
@@ -290,19 +300,20 @@ const picturesOf = (value: unknown) => [JSON.stringify(value)]
 
 const NO_DRAFT = { draft: null, publish_at: null, draft_token: null }
 
-/** A folder stays when its last page leaves, until it is removed. */
-const keepFolders = (
-  client: PoolClient,
-  slugs: string[],
-  project: string | null = null
-) =>
-  client.query(
-    `INSERT INTO bio_folders (name)
-     SELECT project FROM bio_pages WHERE slug = ANY($1::text[]) AND project IS NOT NULL
-     UNION SELECT $2::text WHERE $2::text IS NOT NULL
-     ON CONFLICT DO NOTHING`,
-    [slugs, project]
+const changed = () =>
+  new BioError(404, "The folders have changed in the meantime. Try again.")
+
+async function assertFolder(client: PoolClient, name: string) {
+  if (!(await readFolders(client)).includes(name)) throw changed()
+}
+
+async function assertPages(client: PoolClient, slugs: string[]) {
+  const { rows } = await client.query(
+    "SELECT 1 FROM bio_pages WHERE slug = ANY($1::text[]) ORDER BY id FOR UPDATE",
+    [slugs]
   )
+  if (rows.length !== slugs.length) throw notFound()
+}
 
 /** Versions kept for each page. */
 const MAX_VERSIONS = 200
@@ -565,7 +576,10 @@ export class BioService {
     const c = columns(values)
     // Not a change of the page itself, so an open editor stays valid.
     return this.transaction(async (client) => {
-      if (slug && "project" in values) await keepFolders(client, [slug])
+      if (slug && "project" in values) {
+        await lockFolders(client)
+        await keepFolders(client, [slug])
+      }
       const { rows } = await client.query<SettingsRow>(
         `UPDATE bio_pages SET (${c.names}) = ROW(${c.params})
          WHERE ${BY_SLUG} $${c.values.length + 1} RETURNING ${SETTINGS}`,
@@ -777,83 +791,149 @@ export class BioService {
   movePages(slugs: string[], project: string | null, before?: string | null) {
     const moved = [...new Set(slugs)]
     // Not a change of the pages themselves, so an open editor stays valid.
-    return this.transaction(async (client) => {
-      // One move at a time: each gives a number to all pages of a project.
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtext('bio_pages.position'))"
+    return this.changeFolders(async (client) => {
+      await assertPages(client, moved)
+      if (before === undefined) {
+        await keepFolders(client, moved, project)
+        await client.query(
+          "UPDATE bio_pages SET project = $2, position = 0 WHERE slug = ANY($1::text[])",
+          [moved, project]
+        )
+        return
+      }
+      // A place was chosen in a folder that someone else renamed or removed.
+      if (project !== null) await assertFolder(client, project)
+      const others = (await readFolderPages(client, project)).filter(
+        (slug) => !moved.includes(slug)
       )
-      const found = await client.query(
-        "SELECT 1 FROM bio_pages WHERE slug = ANY($1::text[]) ORDER BY id FOR UPDATE",
-        [moved]
-      )
-      if (found.rows.length !== moved.length) throw notFound()
-      await keepFolders(client, moved, project)
-      await client.query(
-        "UPDATE bio_pages SET project = $2, position = 0 WHERE slug = ANY($1::text[])",
-        [moved, project]
-      )
-      if (before === undefined) return
-      const { rows } = await client.query<{ slug: string }>(
-        `SELECT slug FROM bio_pages
-         WHERE slug IS NOT NULL AND project IS NOT DISTINCT FROM $2 AND slug <> ALL($1::text[])
-         ORDER BY position, slug`,
-        [moved, project]
-      )
-      const others = rows.map(({ slug }) => slug)
       const index = before === null ? others.length : others.indexOf(before)
-      if (index < 0) throw notFound()
-      await client.query(
-        `UPDATE bio_pages p SET position = o.place
-         FROM unnest($1::text[]) WITH ORDINALITY o(slug, place)
-         WHERE p.slug = o.slug AND p.project IS NOT DISTINCT FROM $2`,
-        [others.toSpliced(index, 0, ...moved), project]
-      )
+      if (index < 0) throw changed()
+      await keepFolders(client, moved)
+      await placePages(client, moved, project, others, index)
     })
   }
 
-  /** The projects of the pages, those with a place first, then by name. */
-  async listFolders(): Promise<string[]> {
-    const { rows } = await this.pool.query<{ name: string }>(
-      `SELECT name FROM (
-         SELECT name, position FROM bio_folders
-         UNION ALL SELECT project, NULL FROM bio_pages WHERE slug IS NOT NULL AND project IS NOT NULL
-       ) f GROUP BY name ORDER BY MIN(position) NULLS LAST, lower(name), name`
-    )
-    return rows.map(({ name }) => name)
+  listFolders(): Promise<string[]> {
+    return readFolders(this.pool)
   }
 
   /** The order of the folders. Empty ones that are not in it are removed. */
   setFolders(names: string[]) {
-    return this.transaction(async (client) => {
+    return this.changeFolders(async (client) => {
       await client.query(
         "DELETE FROM bio_folders WHERE name <> ALL($1::text[])",
         [names]
       )
+      await orderFolders(client, names)
+    })
+  }
+
+  /** A folder after the others, or the one with that name, with pages in it. */
+  createFolder(name: string, slugs: string[] = []) {
+    const moved = [...new Set(slugs)]
+    return this.changeFolders(async (client) => {
+      await assertPages(client, moved)
+      if (!(await readFolders(client)).includes(name))
+        await placeFolder(client, name, null)
+      await keepFolders(client, moved)
+      const others = (await readFolderPages(client, name)).filter(
+        (slug) => !moved.includes(slug)
+      )
+      if (moved.length) await placePages(client, moved, name, others)
+    })
+  }
+
+  /** Before another folder, or last with `null`. */
+  moveFolder(name: string, before: string | null) {
+    return this.changeFolders(async (client) => {
+      await assertFolder(client, name)
+      if (before !== null) await assertFolder(client, before)
+      if (before !== name) await placeFolder(client, name, before)
+    })
+  }
+
+  /** Its pages lose the place they were given, and go by address again. */
+  sortFolder(name: string) {
+    return this.changeFolders(async (client) => {
+      await assertFolder(client, name)
       await client.query(
-        `INSERT INTO bio_folders (name, position)
-         SELECT name, place FROM unnest($1::text[]) WITH ORDINALITY o(name, place)
-         ON CONFLICT (name) DO UPDATE SET position = EXCLUDED.position`,
-        [names]
+        "UPDATE bio_pages SET position = 0 WHERE project = $1",
+        [name]
       )
     })
   }
 
-  async renamePage(slug: string, next: string) {
-    try {
-      await assertFreeSlug(this.pool, next)
-      const { rows } = await this.pool.query(
+  /** Its pages stay, without a folder. The answer is what puts it back. */
+  removeFolder(name: string): Promise<RemovedFolder> {
+    return this.changeFolders(async (client) => {
+      const names = await readFolders(client)
+      const index = names.indexOf(name)
+      if (index < 0) throw changed()
+      const { rows } = await client.query<{ id: number; slug: string }>(
+        `SELECT id, slug FROM bio_pages WHERE slug IS NOT NULL AND project = $1
+         ORDER BY position, slug`,
+        [name]
+      )
+      const slugs = rows.map(({ slug }) => slug)
+      if (slugs.length)
+        await placePages(
+          client,
+          slugs,
+          null,
+          await readFolderPages(client, null)
+        )
+      await client.query("DELETE FROM bio_folders WHERE name = $1", [name])
+      return {
+        name,
+        before: names[index + 1] ?? null,
+        pages: rows.map(({ id }) => id),
+      }
+    })
+  }
+
+  /** Undoes a removal, but leaves alone the pages that went elsewhere since. */
+  restoreFolder({ name, before, pages }: RemovedFolder) {
+    return this.changeFolders(async (client) => {
+      if (!(await readFolders(client)).includes(name))
+        await placeFolder(client, name, before)
+      const { rows } = await client.query<{ slug: string }>(
+        `SELECT slug FROM bio_pages
+         WHERE id = ANY($1::int[]) AND slug IS NOT NULL AND project IS NULL
+         ORDER BY array_position($1::int[], id)`,
+        [pages]
+      )
+      if (rows.length)
+        await placePages(
+          client,
+          rows.map(({ slug }) => slug),
+          name,
+          await readFolderPages(client, name)
+        )
+    })
+  }
+
+  private changeFolders<T>(change: (client: PoolClient) => Promise<T>) {
+    return this.transaction(async (client) => {
+      await lockFolders(client)
+      return change(client)
+    })
+  }
+
+  renamePage(slug: string, next: string) {
+    // A move that is going on finds the pages by address.
+    return this.changeFolders(async (client) => {
+      await assertFreeSlug(client, next)
+      const { rows } = await client.query(
         "UPDATE bio_pages SET slug=$2, updated_at=clock_timestamp() WHERE slug=$1 RETURNING *",
         [slug, next]
       )
       if (!rows.length) throw notFound()
       return BioPageRecord.parse(rows[0])
-    } catch (error) {
-      throw toBioError(error)
-    }
+    })
   }
 
   deletePage(slug: string) {
-    return this.transaction(async (client) => {
+    return this.changeFolders(async (client) => {
       await keepFolders(client, [slug])
       const { rowCount } = await client.query(
         "DELETE FROM bio_pages WHERE slug=$1",
