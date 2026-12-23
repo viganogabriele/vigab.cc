@@ -55,6 +55,8 @@ const samples: Partial<Record<Block["block_type"], string>> = {
   feed: "https://example.invalid",
   embed: "https://youtu.be/00000000000",
 }
+/** Private short links have no address to show here. */
+const PRIVATE_LINK = "https://example.invalid"
 const isFilled = (item: BioItem) => Object.values(item).some(Boolean)
 const itemSamples: Partial<Record<Block["block_type"], BioItem[]>> = {
   faq: [{ ...emptyItem, title: "Your question?" }],
@@ -65,7 +67,11 @@ const tomorrow = new Date(Date.now() + 86_400_000)
 
 /** Fill in what is still missing, so a block shows up while it is written. */
 export function previewBlock(b: Block, position: number) {
-  const direct_url = b.opaque ? null : normalizeDestination(b.direct_url ?? "")
+  const direct_url = b.opaque
+    ? b.block_type === "qr"
+      ? PRIVATE_LINK
+      : null
+    : normalizeDestination(b.direct_url ?? "")
   const sample = samples[b.block_type]
   const needsTarget =
     !!sample &&
@@ -326,6 +332,7 @@ export function Preview({
             >
               <BioPageView
                 page={shown.page}
+                domain={domain}
                 blocks={blocks}
                 side={dark ? "dark" : "light"}
               />

@@ -197,12 +197,18 @@ export interface QrRender {
 
 /**
  * Draw a QR code as SVG. `logo` is the address of the picture in the middle:
- * a data URL when the file must work on its own.
+ * a data URL when the file must work on its own. Drawings inside one document
+ * need a different `scope` each: a copy that is hidden would otherwise take the
+ * gradient away from the others.
  */
 export function renderQr(
   data: string,
   style: QrStyle,
-  { logo, label }: { logo?: string | null; label?: string } = {}
+  {
+    logo,
+    label,
+    scope = "",
+  }: { logo?: string | null; label?: string; scope?: string } = {}
 ): QrRender {
   const matrix = qrMatrix(data, !!logo)
   const size = matrix.length
@@ -234,7 +240,7 @@ export function renderQr(
   const full = side + 2 * QUIET * M
   // Different codes on one page must not share the ids of their gradients.
   let hash = 7
-  for (const char of `${data}${JSON.stringify(style)}`)
+  for (const char of `${data}${JSON.stringify(style)}${scope}`)
     hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   const id = `qr${hash.toString(36)}`
 

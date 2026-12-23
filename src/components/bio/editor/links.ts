@@ -54,7 +54,7 @@ export const blockAvailability = (b: Block) => ({
 
 /** Cards that are only their link: without it, visitors do not see them. */
 export const isOnlyLink = (b: Block) =>
-  b.block_type === "link" || b.block_type === "social"
+  ["link", "social", "qr"].includes(b.block_type)
 
 /** The same rule as `LINK_ONLY` on the server, for the preview. */
 export function linkWindow(b: Block, links?: BioLinks) {

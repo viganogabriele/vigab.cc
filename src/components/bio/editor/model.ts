@@ -19,6 +19,7 @@ import {
   bioBlockLookSchema,
   bioFeedUrlSchema,
   bioPhoneLookSchema,
+  fitsBioQr,
   isSafeHref,
   isSafeHttpUrl,
   storedBioPageSchema,
@@ -235,6 +236,11 @@ export function blockProblem(b: Block): string | null {
       return "Add a destination link."
     if (href && !isSafeHref(href)) return "Use a web, email or phone link."
   }
+  if (
+    b.block_type === "qr" &&
+    !fitsBioQr(normalizeDestination(b.direct_url ?? "") ?? "")
+  )
+    return "This address is too long for a QR code. Use a short link."
   if (b.block_type === "embed" && !parseEmbed(b.direct_url))
     return "This link cannot open inside the page."
   if (

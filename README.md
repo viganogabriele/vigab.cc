@@ -63,9 +63,9 @@ The phone, the cube and the record are not images or WebGL. They are three of ni
 objects drawn in CSS, with the cover of your link on them.
 
 - **Blocks for real content:** links, social icons, text, galleries, questions, price
-  lists, events with a calendar file, countdowns, work experience, the latest entries
-  of a feed, and players, calendars and maps that contact the provider only after a
-  click.
+  lists, events with a calendar file, countdowns, QR codes to scan, work experience, the
+  latest entries of a feed, and players, calendars and maps that contact the provider
+  only after a click.
 - **More than one page:** a main one at `/` and others such as `/cv`, each in one or
   two languages, with a menu, a search, scheduled cards, and cards that only some
   visitors see (`?via=stage`).

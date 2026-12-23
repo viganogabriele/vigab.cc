@@ -51,6 +51,7 @@ import {
   withExtra,
   withLook,
 } from "./model"
+import { QrFields } from "./qr-fields"
 import { widgetFields } from "./widget-fields"
 
 export const blockNames: Record<Block["block_type"], string> = {
@@ -75,6 +76,7 @@ export const blockNames: Record<Block["block_type"], string> = {
   faq: "Questions",
   gallery: "Gallery",
   list: "Price list or program",
+  qr: "QR code",
 }
 
 /** What can be translated in a block that has its own fields. */
@@ -552,6 +554,7 @@ export function BlockPanel({
             {(type === "image" ||
               type === "countdown" ||
               type === "event" ||
+              type === "qr" ||
               isExperience) && (
               <Destination
                 block={block}
@@ -560,9 +563,15 @@ export function BlockPanel({
                 readUrls={readUrls}
                 writeUrls={writeUrls}
                 optional
+                hint={
+                  type === "qr"
+                    ? "Leave it empty to open this page. Scans of this page and of short links are counted."
+                    : undefined
+                }
                 onChange={update}
               />
             )}
+            {type === "qr" && <QrFields block={block} page={page} set={set} />}
           </div>
         )}
 

@@ -126,6 +126,7 @@ export async function PublicBioPage({
       />
       <BioPageView
         page={data.page}
+        domain={env.DOMAIN}
         blocks={blocks}
         live={await live.data}
         menu={await menuOf(slug, data.page.style.menu)}

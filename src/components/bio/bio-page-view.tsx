@@ -4,8 +4,10 @@ import { type BioEmbed, parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import { BIO_ICONS } from "@/lib/bio-icons"
 import type { BioLiveData } from "@/lib/bio-live"
+import type { QrStyle } from "@/lib/qr-config"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
+import { displayUrl } from "@/lib/utils"
 import { isAllowedImageUrl } from "@/lib/validations"
 import { entries } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
@@ -36,9 +38,10 @@ import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
 import { Location } from "./location"
-import { accentOf, pageQrStyle } from "./page-qr"
+import { accentOf, cardQrAddress, cardQrStyle, pageQrStyle } from "./page-qr"
 import { PageSearch } from "./page-search"
 import { cardPicture, PICTURE_SIZES } from "./pictures"
+import { QrDrawing } from "./qr-drawing"
 import { Scene } from "./scene"
 import { SHARE_APPS } from "./share-apps"
 import { type ShareApp, ShareSheet, ShareTrigger } from "./share-sheet"
@@ -88,6 +91,8 @@ type Block = Pick<
 
 export type BioPageViewProps = {
   page: Profile
+  /** The domain of this site. Without it there are no QR codes on the cards. */
+  domain?: string
   blocks: readonly Block[]
   /** The pages that a menu joins, when there are at least two. */
   menu?: readonly { label: string; href: string; current: boolean }[]
@@ -296,6 +301,13 @@ const isPanel = (block: Block) =>
   ["faq", "gallery", "list", "event"].includes(block.block_type) ||
   (block.block_type === "feed" && (block.extra?.count ?? 1) > 1)
 
+type PageQr = {
+  domain?: string
+  slug?: string | null
+  style: QrStyle
+  photo: string | null
+}
+
 function BioCard({
   preview,
   live,
@@ -306,6 +318,7 @@ function BioCard({
   layout,
   pageCards,
   screen,
+  qr,
 }: {
   live?: BioLiveData[number]
   preview: boolean
@@ -318,6 +331,8 @@ function BioCard({
   pageCards: string
   /** Set when other screens show this card differently, or not at all. */
   screen?: BioScreen
+  /** What the codes of this page have in common. */
+  qr: PageQr
 }) {
   const embed =
     block.block_type === "embed" ? parseEmbed(block.direct_url) : null
@@ -380,6 +395,7 @@ function BioCard({
       "now",
       "activity",
       "terminal",
+      "qr",
     ].includes(block.block_type)
       ? block.block_type
       : undefined,
@@ -481,6 +497,36 @@ function BioCard({
         </div>
       </div>
     )
+  if (block.block_type === "qr") {
+    const address = cardQrAddress(block, qr)
+    if (!address) return null
+    const shown = displayUrl(address.replace(/\?src=qr$/, ""))
+    return (
+      <div {...attributes}>
+        <QrDrawing
+          className={styles.qr}
+          address={address}
+          look={cardQrStyle(block.extra?.qr_style, qr.style)}
+          photo={block.extra?.qr_photo ? qr.photo : null}
+          label={
+            italian
+              ? `Codice QR che apre ${shown}`
+              : `QR code that opens ${shown}`
+          }
+        />
+        {(block.title || block.subtitle) && (
+          <div className={styles.cardCopy}>
+            {block.title && (
+              <div className={styles.cardTitle}>{block.title}</div>
+            )}
+            {block.subtitle && (
+              <p className={styles.cardSubtitle}>{block.subtitle}</p>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
   if (block.block_type === "location")
     return (
       <div {...attributes}>
@@ -675,6 +721,7 @@ function isCard(block: Block) {
     case "terminal":
     case "section":
     case "text":
+    case "qr":
       return true
     case "link":
     case "feed":
@@ -736,6 +783,7 @@ const smallPhoto = (src: string) =>
 
 export function BioPageView({
   page,
+  domain,
   blocks,
   menu,
   live,
@@ -786,6 +834,7 @@ export function BioPageView({
     )
     .filter((block) => block !== null)
     .filter(isCard)
+    .filter((b) => b.block_type !== "qr" || cardQrAddress(b, { domain }))
   const pageCards = look.attributes["data-cards"]
   const order = new Map(cards.map((block, index) => [block.id, index]))
   const sections = splitBioSections(cards)
@@ -801,6 +850,18 @@ export function BioPageView({
       <span aria-hidden="true" />
     </ShareTrigger>
   )
+  const qrStyle = pageQrStyle({
+    accent: accentOf(look.vars),
+    corners: look.attributes["data-corners"],
+    dots: page.style.qr,
+    name: page.display_name,
+  })
+  const qr: PageQr = {
+    domain,
+    slug: page.slug,
+    style: qrStyle,
+    photo: photo && smallPhoto(photo),
+  }
   // A compact page shares the height of the window among its rows.
   const rows = sections.reduce((sum, { cards }) => sum + bentoRows(cards), 0)
 
@@ -982,6 +1043,7 @@ export function BioPageView({
                         index={order.get(block.id) ?? 0}
                         layout={page.layout_mode}
                         pageCards={pageCards}
+                        qr={qr}
                       />
                     ))
                   )}
@@ -1042,13 +1104,8 @@ export function BioPageView({
           title={page.display_name}
           // Shorter than /p/<slug>, so the squares of the code are larger.
           path={`/${page.slug ?? ""}`}
-          photo={photo && smallPhoto(photo)}
-          qr={pageQrStyle({
-            accent: accentOf(look.vars),
-            corners: look.attributes["data-corners"],
-            dots: page.style.qr,
-            name: page.display_name,
-          })}
+          photo={qr.photo}
+          qr={qrStyle}
           contact={contact}
           apps={page.style.share_apps.map((app): ShareApp => {
             const { name, icon, href } = SHARE_APPS[app]

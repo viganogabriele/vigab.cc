@@ -30,6 +30,7 @@ type Props = {
   readUrls: boolean
   writeUrls: boolean
   optional?: boolean
+  hint?: string
   onChange: (target: Partial<Target>, tag?: string) => void
 }
 
@@ -135,6 +136,7 @@ export function Destination({
   readUrls,
   writeUrls,
   optional,
+  hint,
   onChange,
 }: Props) {
   const client = useQueryClient()
@@ -195,7 +197,7 @@ export function Destination({
   const canShorten = writeUrls && !!href && /^https?:\/\//i.test(href)
   return (
     <div className="space-y-2">
-      <Field label={optional ? "Link (optional)" : "Destination"}>
+      <Field label={optional ? "Link (optional)" : "Destination"} hint={hint}>
         {(id) => (
           <Input
             id={id}

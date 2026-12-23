@@ -32,6 +32,7 @@ import {
   MapPin,
   MessageCircleQuestion,
   Package,
+  QrCode,
   Rss,
   SquareTerminal,
   Star,
@@ -80,6 +81,7 @@ const typeIcons = {
   faq: MessageCircleQuestion,
   gallery: Images,
   list: ListOrdered,
+  qr: QrCode,
 }
 
 /** Where a block leads, short enough for one line. */
