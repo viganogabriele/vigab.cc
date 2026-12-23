@@ -87,8 +87,11 @@ async function visit(code: string, method: "GET" | "HEAD" = "GET") {
   await Promise.all(background.splice(0))
   return response
 }
-const locationOf = async (code: string) =>
-  (await visit(code)).headers.get("location")
+/** Where a code leads, or 404. */
+const locationOf = async (code: string) => {
+  const { status, headers } = await visit(code)
+  return status === 404 ? 404 : headers.get("location")
+}
 const query = (sql: string) => (poolHolder.current as Pool).query(sql)
 const cachedCodes = () =>
   [...cache.values()]
@@ -129,7 +132,7 @@ describe.each(["code", "alias"])("a cached redirect of /%s", (code) => {
     await query("DELETE FROM urls")
     expect(await locationOf(code)).toBe("https://example.org/v1")
     expireCache()
-    expect(await locationOf(code)).toBe("/404")
+    expect(await locationOf(code)).toBe(404)
     expect(cachedCodes()).toEqual([])
     expect((await visit(code, "HEAD")).status).toBe(404)
   })
@@ -140,7 +143,7 @@ describe.each(["code", "alias"])("a cached redirect of /%s", (code) => {
     expect(await locationOf(code)).toBe("https://example.org/v1")
     await afterCallbacks[0]()
     expect(cachedCodes()).toEqual([])
-    expect(await locationOf(code)).toBe("/404")
+    expect(await locationOf(code)).toBe(404)
   })
 
   it("shows a change made outside the app on the first visit after the TTL", async () => {
@@ -205,28 +208,28 @@ describe("the short address of a bio page", () => {
   })
 
   it("is never answered as a link", async () => {
-    expect(await locationOf("cv+")).toBe("/404")
+    expect(await locationOf("cv+")).toBe(404)
     const posted = await POST(
       new Request("https://example.org/cv", { method: "POST" }),
       { params: Promise.resolve({ shortCode: "cv" }) }
     )
-    expect(posted.headers.get("location")).toBe("/404")
+    expect(posted.status).toBe(404)
   })
 
   it("closes when the page goes offline, is renamed or is deleted", async () => {
     await publish("cv", false)
-    expect(await locationOf("cv")).toBe("/404")
+    expect(await locationOf("cv")).toBe(404)
     await publish("cv")
     expect(await locationOf("cv")).toBe("/p/cv")
 
     await api("PATCH", "/bio/pages/cv", { slug: "resume" })
     expect(cachedCodes()).not.toContain("url-code:cv")
-    expect(await locationOf("cv")).toBe("/404")
+    expect(await locationOf("cv")).toBe(404)
     expect(await locationOf("resume")).toBe("/p/resume")
 
     await api("DELETE", "/bio/pages/resume")
     expect(cachedCodes()).not.toContain("url-code:resume")
-    expect(await locationOf("resume")).toBe("/404")
+    expect(await locationOf("resume")).toBe(404)
   })
 
   it.each([
@@ -251,7 +254,7 @@ describe("the short address of a bio page", () => {
 it("stores nothing for unknown codes", async () => {
   const lookup = vi.spyOn(bioService, "hasPage")
   for (const code of ["unknown", "random"])
-    expect(await locationOf(code)).toBe("/404")
+    expect(await locationOf(code)).toBe(404)
   expect(lookup).toHaveBeenCalledTimes(2)
   expect(cachedCodes()).toEqual([])
 })
