@@ -22,6 +22,7 @@ const widgets = {
   tech: TechFields,
   activity: ActivityFields,
   terminal: TerminalFields,
+  marquee: MarqueeFields,
 } satisfies Partial<Record<Block["block_type"], (props: Props) => unknown>>
 
 /** The own fields of a block that gives title and subtitle another meaning. */
@@ -306,5 +307,31 @@ function TerminalFields({ block, update }: Props) {
       hint="The commands are help, projects, cv and contact. Without your own help, it lists the others."
       placeholder={"projects=A URL shortener\ncontact=me@example.com"}
     />
+  )
+}
+
+function MarqueeFields({ block, update }: Props) {
+  return (
+    <>
+      <TitleField block={block} update={update} />
+      <ContentField
+        block={block}
+        update={update}
+        label="Phrases, one per line"
+        hint="The line stops while the pointer is on it. The thin sizes make it a strip."
+        placeholder={"Open to work\nMilan\nSay hello"}
+      />
+      <Choice
+        label="It runs to the"
+        value={block.subtitle === "right" ? "right" : "left"}
+        options={[
+          { value: "left", label: "Left" },
+          { value: "right", label: "Right" },
+        ]}
+        onChange={(side) =>
+          update({ subtitle: side === "right" ? side : null })
+        }
+      />
+    </>
   )
 }

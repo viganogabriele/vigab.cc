@@ -29,6 +29,7 @@ import {
 import {
   entries,
   repositoryName,
+  validMarquee,
   validStats,
   validTech,
   validTerminal,
@@ -154,8 +155,12 @@ export const emptyItem: BioItem = {
   url: null,
 }
 
-const hasItems = (type: Block["block_type"]) =>
+export const hasItems = (type: Block["block_type"]) =>
   (BIO_ITEM_BLOCKS as readonly string[]).includes(type)
+
+/** Whether the items of a block are pictures. */
+export const hasPictures = (type: Block["block_type"]) =>
+  ["gallery", "carousel", "compare"].includes(type)
 
 /** Rows left empty in the editor are not saved. */
 function extraBody(b: Block) {
@@ -271,6 +276,10 @@ export function blockProblem(b: Block): string | null {
       return "Turn on “Publish the clicks of all links” to show clicks."
   }
   if (b.block_type === "now" && !text.trim()) return "Add what you are up to."
+  if (b.block_type === "scratch" && !text.trim())
+    return "Add what is under the foil."
+  if (b.block_type === "marquee" && !validMarquee(text))
+    return "Add one to twenty phrases, one per line."
   if (b.block_type === "tech" && !validTech(text)) return "Choose a technology."
   if (b.block_type === "activity" && !repositoryName.test(text))
     return "Add a repository, like owner/repository."
@@ -292,9 +301,12 @@ export function blockProblem(b: Block): string | null {
     return "The event must end after it starts."
   if (hasItems(b.block_type)) {
     const { items = [] } = extraBody(b) ?? {}
-    if (b.block_type === "gallery" && !items.some((item) => item.image_url))
-      return "Add a picture."
-    if (b.block_type !== "gallery" && !items.some((item) => item.title))
+    const pictures = items.filter((item) => item.image_url).length
+    if (b.block_type === "compare") {
+      if (pictures < 2) return "Add two pictures, before and after."
+    } else if (hasPictures(b.block_type)) {
+      if (!pictures) return "Add a picture."
+    } else if (!items.some((item) => item.title))
       return b.block_type === "faq" ? "Add a question." : "Add a row."
     if (items.some(({ url }) => url && !isSafeHref(url)))
       return "One of the links does not work."

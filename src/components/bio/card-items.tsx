@@ -1,8 +1,13 @@
 import Image from "next/image"
+import type { CSSProperties } from "react"
 import { eventOf, googleCalendarUrl } from "@/lib/bio-calendar"
 import type { BioBlock } from "@/lib/schemas"
 import { type BioItem, isAllowedImageUrl, isSafeHref } from "@/lib/validations"
+import { lines } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
+import { Carousel } from "./carousel"
+import { Compare } from "./compare"
+import { PICTURE_SIZES } from "./pictures"
 
 /** Links inside a card count as clicks of the card. */
 const linkTo = (url: string | null, id: number) =>
@@ -43,9 +48,7 @@ const hostOf = (href: string) =>
 
 /** Pictures side by side, to swipe through. */
 export function Gallery({ id, items }: { id: number; items: BioItem[] }) {
-  const pictures = items.filter(
-    ({ image_url }) => image_url && isAllowedImageUrl(image_url)
-  )
+  const pictures = picturesOf(items)
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: scrolls with the arrow keys
     <ul className={styles.gallery} tabIndex={0}>
@@ -211,6 +214,147 @@ export function EventDetails({
           </a>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The pictures of a card that this site can show. */
+export const picturesOf = (items: readonly BioItem[]) =>
+  items.filter(({ image_url }) => image_url && isAllowedImageUrl(image_url))
+
+/** Fewer than this leave holes in the ring: they go round more than once. */
+const RING = 6
+
+/** Pictures on a ring in 3D, to turn. */
+export function RingOfPictures({
+  id,
+  items,
+  italian,
+}: {
+  id: number
+  items: BioItem[]
+  italian: boolean
+}) {
+  const pictures = picturesOf(items)
+  if (!pictures.length) return null
+  const rounds = Math.ceil(RING / pictures.length)
+  const places = Array.from({ length: rounds }, () => pictures).flat()
+  return (
+    <Carousel
+      count={places.length}
+      className={styles.carousel}
+      label={
+        italian
+          ? "Immagini da far girare con le frecce"
+          : "Pictures, turn them with the arrow keys"
+      }
+    >
+      <ul style={{ "--count": places.length } as CSSProperties}>
+        {places.map((item, index) => {
+          const again = index >= pictures.length
+          const link = linkTo(item.url, id)
+          const picture = (
+            <>
+              <Image
+                src={item.image_url ?? ""}
+                alt={again ? "" : item.text || item.title}
+                fill
+                sizes={PICTURE_SIZES.ring}
+                draggable={false}
+              />
+              {item.title && <span>{item.title}</span>}
+            </>
+          )
+          return (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: items have no id and never move here
+              key={index}
+              aria-hidden={again || undefined}
+              style={{ "--place": index } as CSSProperties}
+            >
+              {link ? (
+                <a {...link} tabIndex={again ? -1 : undefined}>
+                  {picture}
+                </a>
+              ) : (
+                <div>{picture}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Carousel>
+  )
+}
+
+/** Two pictures of the same thing, before and after. */
+export function BeforeAfter({
+  items,
+  italian,
+}: {
+  items: BioItem[]
+  italian: boolean
+}) {
+  const [before, after] = picturesOf(items)
+  if (!before || !after) return null
+  const names = [
+    before.title || (italian ? "Prima" : "Before"),
+    after.title || (italian ? "Dopo" : "After"),
+  ]
+  return (
+    <Compare
+      label={
+        italian ? "Quanto si vede di ognuna" : "How much of each one shows"
+      }
+      classes={{ root: styles.compare, line: styles.compareLine }}
+    >
+      {[after, before].map((item, index) => (
+        <span
+          key={index ? "before" : "after"}
+          data-side={index ? "before" : "after"}
+        >
+          <Image
+            src={item.image_url ?? ""}
+            alt={item.text || names[1 - index]}
+            fill
+            sizes={PICTURE_SIZES.cover}
+            draggable={false}
+          />
+          <small>{names[1 - index]}</small>
+        </span>
+      ))}
+    </Compare>
+  )
+}
+
+/** Phrases that run past in an endless line. */
+export function Marquee({ text, back }: { text: string; back: boolean }) {
+  const phrases = lines(text)
+  // Few words still fill the widest card, so the line never shows its end.
+  const long = phrases.join(" ").length + phrases.length * 4
+  const times = Math.max(1, Math.ceil(90 / long))
+  const seconds = Math.round(Math.max(14, (long * times) / 5))
+  return (
+    <div
+      className={styles.marquee}
+      data-back={back || undefined}
+      style={{ "--lap": `${seconds}s` } as CSSProperties}
+    >
+      {[0, 1].map((copy) => (
+        <ul key={copy} aria-hidden={copy === 1 || undefined}>
+          {Array.from({ length: times }, () => phrases)
+            .flat()
+            .map((phrase, index) => (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: phrases can repeat and never move
+                key={index}
+                aria-hidden={index >= phrases.length || undefined}
+              >
+                {phrase}
+              </li>
+            ))}
+        </ul>
+      ))}
     </div>
   )
 }

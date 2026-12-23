@@ -59,16 +59,19 @@ single card its own look, on every screen or only on phones or tablets.
 <img src="docs/media/themes.webp" alt="Twenty themes: Prism, Hologram, Liquid glass, Ticket, Vinyl, Orbit, Helix, Tide, Cosmos, Eclipse, Brutal, Keyboard, Headline, 3D, Pearl, Spectrum, Bento, Synthwave, Gabriele and Editorial" width="100%">
 </details>
 
-The phone, the cube and the record are not images or WebGL. They are three of nine 3D
+The phone, the cube and the record are not images or WebGL. They are three of sixteen 3D
 objects drawn in CSS, with the cover of your link on them.
 
 - **Blocks for real content:** links, social icons, text, galleries, questions, price
   lists, events with a calendar file, countdowns, QR codes to scan, work experience, the
   latest entries of a feed, and players, calendars and maps that contact the provider
   only after a click.
+- **Cards to play with:** a 3D carousel to spin, a before and after to drag, silver foil
+  to scratch and text that never stops.
 - **More than one page:** a main one at `/` and others such as `/cv`, each in one or
   two languages, with a menu, a search, scheduled cards, and cards that only some
-  visitors see (`?via=stage`).
+  visitors see (`?via=stage`). Each page chooses how it opens from another one: a 3D
+  cube, a circle, a slide or five more.
 - **Made to be shared:** press the photo to show the QR code of the page, in its
   colors. There is also a drawn preview image and an optional contact card.
 - **Drafts and versions:** share a private preview, publish at a date, go back to an

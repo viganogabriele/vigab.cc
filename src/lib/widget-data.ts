@@ -59,3 +59,8 @@ export function validTech(text: string) {
     names.every((name) => toolsList.some((t) => t === name))
   )
 }
+/** One phrase per line, and not so many that nobody reads them all. */
+export function validMarquee(text: string) {
+  const phrases = lines(text)
+  return phrases.length > 0 && phrases.length <= 20
+}

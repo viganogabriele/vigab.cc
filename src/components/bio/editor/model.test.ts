@@ -9,6 +9,7 @@ import {
   describeLink,
   documentBody,
   emptyBlock,
+  emptyItem,
   hasOwnStyle,
   historyReducer,
   looksLikeLink,
@@ -293,4 +294,19 @@ describe("moving and resizing on the page", () => {
     expect(sizeOn(resize(phone, "desktop", "4x1"), "tablet")).toBe("4x1")
     expect(sizeOn(resize(phone, "desktop", "4x1"), "phone")).toBe("1x1")
   })
+})
+
+it("says what the cards to play with still miss", () => {
+  const picture = { ...emptyItem, image_url: "/bio-assets/avatar.png" }
+  const compare = (...items: (typeof picture)[]) =>
+    blockProblem(block("a", { block_type: "compare", extra: { items } }))
+  expect(compare(picture)).toMatch(/two pictures/)
+  expect(compare(picture, picture)).toBeNull()
+  expect(blockProblem(block("a", { block_type: "carousel" }))).toBe(
+    "Add a picture."
+  )
+  expect(blockProblem(block("a", { block_type: "scratch" }))).toMatch(/foil/)
+  expect(
+    blockProblem(block("a", { block_type: "marquee", content: "Ciao" }))
+  ).toBeNull()
 })
