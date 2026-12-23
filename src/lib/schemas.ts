@@ -139,6 +139,7 @@ export const AnalyticsScope = z.object({
 
 export const AnalyticsResult = z.object({
   shortCode: z.string(),
+  createdAt: z.coerce.date(),
   generatedAt: z.coerce.date(),
   scopes: z.array(AnalyticsScope),
   /** What the destination reported back, by variant when there are some. */
@@ -164,6 +165,10 @@ const breakdown = z.array(AnalyticsBreakdownPoint)
 export const Overview = z.object({
   project: z.string().nullable(),
   days: z.number().int(),
+  /** Everything since the first link, so there is no period before. */
+  all_time: z.boolean().default(false),
+  /** With `all_time`: clicks from before the daily counts existed. */
+  undated: z.number().int().default(0),
   from: z.string(),
   to: z.string(),
   totals: z.object({
@@ -206,6 +211,63 @@ export const Overview = z.object({
   }),
 })
 export type Overview = z.infer<typeof Overview>
+
+/** Clicks or views by name, such as { "IT": 12 }. */
+const counts = z.record(z.number().int())
+
+/** Everything that was counted in a period, in one file made to be read by an AI. */
+export const StatisticsExport = z.object({
+  /** What the numbers mean, for a reader that knows nothing about this site. */
+  about: z.array(z.string()),
+  domain: z.string(),
+  overview: Overview,
+  links: z.array(
+    z.object({
+      short_code: z.string(),
+      original_url: z.string(),
+      project: z.string().nullable(),
+      tags: z.array(z.string()),
+      created: z.string(),
+      archived: z.boolean(),
+      lifetime_clicks: z.number().int(),
+      clicks: z.number().int(),
+      bots: z.number().int(),
+      uniques: z.number().int(),
+      daily: counts,
+      addresses: counts,
+      sources: counts,
+      countries: counts,
+      referrers: counts,
+      devices: counts,
+      variants: counts,
+      places: counts,
+      conversions: counts,
+    })
+  ),
+  /** Null when the reader has no access to the bio. */
+  bio_pages: z
+    .array(
+      z.object({
+        slug: z.string().nullable(),
+        name: z.string(),
+        views: z.number().int(),
+        uniques: z.number().int(),
+        daily: counts,
+        sources: counts,
+        devices: counts,
+        countries: counts,
+        blocks: z.array(
+          z.object({
+            type: z.string(),
+            title: z.string(),
+            clicks: z.number().int(),
+          })
+        ),
+      })
+    )
+    .nullable(),
+})
+export type StatisticsExport = z.infer<typeof StatisticsExport>
 
 export const SharedReport = z.object({
   id: z.number().int(),

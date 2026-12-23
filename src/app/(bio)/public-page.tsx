@@ -6,6 +6,7 @@ import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
 import { sceneOf } from "@/components/bio/bio-presentation"
 import { ClickTracker } from "@/components/bio/click-tracker"
+import { Optional } from "@/components/bio/optional"
 import { PageTransitions } from "@/components/bio/page-transitions"
 import { preloadPictures } from "@/components/bio/pictures"
 import { WhenArrived } from "@/components/bio/when-arrived"
@@ -149,8 +150,12 @@ export async function PublicBioPage({
           </p>
         ) : (
           <>
-            <PageTransitions pageId={data.page.id} byServer={pageLoad} />
-            <ClickTracker key={data.page.lang} />
+            <Optional>
+              <PageTransitions pageId={data.page.id} byServer={pageLoad} />
+            </Optional>
+            <Optional>
+              <ClickTracker key={data.page.lang} />
+            </Optional>
           </>
         )}
       </div>

@@ -38,6 +38,7 @@ import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
 import { Location } from "./location"
+import { Optional } from "./optional"
 import { accentOf, cardQrAddress, cardQrStyle, pageQrStyle } from "./page-qr"
 import { PageSearch } from "./page-search"
 import { cardPicture, PICTURE_SIZES } from "./pictures"
@@ -468,20 +469,26 @@ function BioCard({
     return (
       <div {...attributes}>
         {block.title && <strong>{block.title}</strong>}
-        <Stats rows={rows} italian={italian} />
+        <Optional>
+          <Stats rows={rows} italian={italian} />
+        </Optional>
       </div>
     )
   }
   if (block.block_type === "terminal")
     return (
       <div {...attributes}>
-        <Terminal text={text} />
+        <Optional>
+          <Terminal text={text} />
+        </Optional>
       </div>
     )
   if (block.block_type === "tech")
     return (
       <div {...attributes}>
-        <Tech text={text} />
+        <Optional>
+          <Tech text={text} />
+        </Optional>
       </div>
     )
   if (block.block_type === "activity")
@@ -530,36 +537,46 @@ function BioCard({
   if (block.block_type === "location")
     return (
       <div {...attributes}>
-        <Location
-          city={block.title ?? ""}
-          coords={block.subtitle ?? ""}
-          zone={block.content ?? ""}
-          classes={{
-            globe: styles.globe,
-            copy: styles.cardCopy,
-            title: styles.cardTitle,
-            subtitle: styles.cardSubtitle,
-          }}
-        />
+        <Optional
+          fallback={<div className={styles.cardTitle}>{block.title}</div>}
+        >
+          <Location
+            city={block.title ?? ""}
+            coords={block.subtitle ?? ""}
+            zone={block.content ?? ""}
+            classes={{
+              globe: styles.globe,
+              copy: styles.cardCopy,
+              title: styles.cardTitle,
+              subtitle: styles.cardSubtitle,
+            }}
+          />
+        </Optional>
       </div>
     )
   if (block.block_type === "contributions")
     return (
       <div {...attributes}>
         {preview && <small>{italian ? "Esempio" : "Example"}</small>}
-        <Contributions
-          days={preview ? sampleContributions : live?.contributions}
-          login={block.title ?? ""}
-          italian={italian}
-          sky={block.subtitle === "skyline"}
-          size={layout === "list" ? "4x1" : block.bento_size}
-          classes={{
-            root: styles.contributions,
-            weeks: styles.weeks,
-            title: styles.cardTitle,
-            subtitle: styles.cardSubtitle,
-          }}
-        />
+        <Optional
+          fallback={
+            <div className={styles.cardTitle}>GitHub · @{block.title}</div>
+          }
+        >
+          <Contributions
+            days={preview ? sampleContributions : live?.contributions}
+            login={block.title ?? ""}
+            italian={italian}
+            sky={block.subtitle === "skyline"}
+            size={layout === "list" ? "4x1" : block.bento_size}
+            classes={{
+              root: styles.contributions,
+              weeks: styles.weeks,
+              title: styles.cardTitle,
+              subtitle: styles.cardSubtitle,
+            }}
+          />
+        </Optional>
       </div>
     )
   const repository = live?.repository
@@ -664,12 +681,14 @@ function BioCard({
       )}
       {block.period && <span className={styles.period}>{block.period}</span>}
       {isCountdown && block.event_at && (
-        <Countdown
-          until={block.event_at}
-          done={block.content || (italian ? "Ci siamo!" : "It’s time!")}
-          italian={italian}
-          classes={{ timer: styles.countdown, done: styles.countdownDone }}
-        />
+        <Optional>
+          <Countdown
+            until={block.event_at}
+            done={block.content || (italian ? "Ci siamo!" : "It’s time!")}
+            italian={italian}
+            classes={{ timer: styles.countdown, done: styles.countdownDone }}
+          />
+        </Optional>
       )}
       {href && <span aria-hidden="true" className={styles.arrow} />}
     </>
@@ -1017,10 +1036,12 @@ export function BioPageView({
         {sections.length > 0 && (
           <div className={styles.sections}>
             {page.style.search && (
-              <PageSearch
-                italian={italian}
-                classes={{ field: styles.search, empty: styles.searchEmpty }}
-              />
+              <Optional>
+                <PageSearch
+                  italian={italian}
+                  classes={{ field: styles.search, empty: styles.searchEmpty }}
+                />
+              </Optional>
             )}
             {sections.map(({ heading, cards }) => {
               const words = heading?.title || heading?.subtitle
@@ -1104,35 +1125,39 @@ export function BioPageView({
         </a>
       )}
       {!still && (page.style.share || sharePhoto) && (
-        <ShareSheet
-          title={page.display_name}
-          // Shorter than /p/<slug>, so the squares of the code are larger.
-          path={`/${page.slug ?? ""}`}
-          photo={qr.photo}
-          qr={qrStyle}
-          contact={contact}
-          apps={page.style.share_apps.map((app): ShareApp => {
-            const { name, icon, href } = SHARE_APPS[app]
-            const Icon = BIO_ICONS[icon]
-            return {
-              name,
-              href,
-              icon: <Icon aria-hidden="true" size={20} color="currentColor" />,
-            }
-          })}
-          italian={italian}
-          classes={{
-            dialog: styles.shareDialog,
-            code: styles.shareCode,
-            title: styles.shareTitle,
-            address: styles.shareAddress,
-            actions: styles.shareActions,
-            main: styles.shareMain,
-            button: styles.shareButton,
-            apps: styles.shareApps,
-            close: styles.shareClose,
-          }}
-        />
+        <Optional>
+          <ShareSheet
+            title={page.display_name}
+            // Shorter than /p/<slug>, so the squares of the code are larger.
+            path={`/${page.slug ?? ""}`}
+            photo={qr.photo}
+            qr={qrStyle}
+            contact={contact}
+            apps={page.style.share_apps.map((app): ShareApp => {
+              const { name, icon, href } = SHARE_APPS[app]
+              const Icon = BIO_ICONS[icon]
+              return {
+                name,
+                href,
+                icon: (
+                  <Icon aria-hidden="true" size={20} color="currentColor" />
+                ),
+              }
+            })}
+            italian={italian}
+            classes={{
+              dialog: styles.shareDialog,
+              code: styles.shareCode,
+              title: styles.shareTitle,
+              address: styles.shareAddress,
+              actions: styles.shareActions,
+              main: styles.shareMain,
+              button: styles.shareButton,
+              apps: styles.shareApps,
+              close: styles.shareClose,
+            }}
+          />
+        </Optional>
       )}
     </main>
   )

@@ -3747,7 +3747,7 @@
   }
 }
 
-/* A QR code to scan from the card. Always square, on white with its margin,
+/* A QR code to scan from the card. Always on white with its margin,
    and above everything a style draws on the card. */
 
 .page .layout[data-layout] .card[data-widget="qr"][data-size] {
@@ -3770,13 +3770,22 @@
     container-type: size;
   }
 
+  /* A frame takes room from the code, which must not get smaller for it, and
+     draws its own white. */
+  .qr[data-framed] {
+    min-block-size: 158px;
+  }
+
   .qr svg {
     display: block;
-    inline-size: min(100cqw, 100cqh);
+    inline-size: min(100cqw, 100cqh * var(--ratio, 1));
     block-size: auto;
+    forced-color-adjust: none;
+  }
+
+  .qr:not([data-framed]) svg {
     border-radius: min(8px, var(--bio-radius));
     background: #ffffff;
-    forced-color-adjust: none;
   }
 
   .cardCopy {
@@ -3835,6 +3844,11 @@
     align-self: center;
     inline-size: var(--qr);
     block-size: var(--qr);
+  }
+
+  .qr[data-framed] {
+    inline-size: max(158px * var(--ratio, 1), var(--qr) * var(--ratio, 1));
+    block-size: max(158px, var(--qr));
   }
 
   .cardCopy {

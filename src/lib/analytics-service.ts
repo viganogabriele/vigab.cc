@@ -669,9 +669,9 @@ export class AnalyticsService {
     const now = at ?? new Date()
 
     const urlRes = await this.pool.query(
-      `SELECT id, short_code, click_count FROM urls WHERE short_code = $1
+      `SELECT id, short_code, click_count, created_at FROM urls WHERE short_code = $1
        UNION ALL
-       SELECT u.id, u.short_code, u.click_count FROM url_aliases a
+       SELECT u.id, u.short_code, u.click_count, u.created_at FROM url_aliases a
        INNER JOIN urls u ON u.id = a.url_id
        WHERE a.alias_code = $1
        LIMIT 1`,
@@ -807,6 +807,7 @@ export class AnalyticsService {
 
     return AnalyticsResult.parse({
       shortCode,
+      createdAt: urlRes.rows[0].created_at,
       generatedAt: now,
       scopes,
       conversions: conversionRes.rows,

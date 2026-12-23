@@ -103,7 +103,7 @@ nothing is public until you save.
 | **Broken links** | A daily check marks destinations that stopped answering, and can send visitors to a spare address. |
 | **Messages and webhooks** | Slack, Discord, Telegram, ntfy or signed JSON when a link breaks, ends or grows. |
 | **Reports and conversions** | Compare periods and projects, share a read-only report, and count what happens after the click. |
-| **Import and export** | Links and statistics as CSV, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. |
+| **Import and export** | Links as CSV, also from Bitly, Short.io, Dub, Rebrandly and YOURLS. Statistics as CSV, or as one JSON file ready for an AI. |
 | **From anywhere** | A browser extension, a command line, Raycast and phone shortcuts: see [`tools`](tools/README.md). |
 
 ### Statistics without surveillance
@@ -116,7 +116,7 @@ visits, and is deleted within 48 hours
 
 ## Built for agents and scripts
 
-The MCP server has 48 tools that cover links, statistics and bio pages. It signs in
+The MCP server has 49 tools that cover links, statistics and bio pages. It signs in
 through your own identity provider, so an agent gets exactly the role of the person
 using it.
 
