@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { type CSSProperties, useId } from "react"
 import type { QrStyle } from "@/lib/qr-config"
 import { renderQr } from "@/lib/qr-render"
 
@@ -18,10 +18,16 @@ export function QrDrawing({
   className: string
 }) {
   const scope = useId()
-  const { svg } = renderQr(address, look, { logo: photo, label, scope })
+  const { svg, width, height } = renderQr(address, look, {
+    logo: photo,
+    label,
+    scope,
+  })
   return (
     <div
       className={className}
+      data-framed={look.frame !== "none" || undefined}
+      style={{ "--ratio": width / height } as CSSProperties}
       // biome-ignore lint/security/noDangerouslySetInnerHtml: drawn by renderQr, which escapes every text
       dangerouslySetInnerHTML={{ __html: svg }}
     />
