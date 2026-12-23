@@ -1,8 +1,13 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useLayoutEffect } from "react"
-import { bioTarget, MAX_READY_PAGES, moveDirection } from "./page-moves"
+import {
+  bioTarget,
+  MAX_READY_PAGES,
+  moveDirection,
+  VIEW_MARKS,
+} from "./page-moves"
 
 /**
  * How long the old page may stay frozen while the new one arrives. Past this it
@@ -13,8 +18,9 @@ const PATIENCE_MS = 250
 // Each page mounts its own copy of the component, so what one leaves for the
 // next lives here.
 let arrived: (() => void) | null = null
-/** A link was followed inside the site: the server has not counted the view. */
-let uncounted = false
+let transition: ViewTransition | null = null
+/** The last address whose view was counted. The server counts the first one. */
+let counted: string | null = null
 /** The event we send again ourselves, once the old page has been captured. */
 let replayed: Event | null = null
 let latest = 0
@@ -27,13 +33,13 @@ let shown = ""
 const scrolls = new Map<string, number>()
 let restoreScroll = false
 
-const address = () => location.pathname + location.search
+const bioMain = () =>
+  document.querySelector<HTMLElement>("main[data-bio-theme]")
 
 const mayMove = () =>
   "startViewTransition" in document &&
   !matchMedia("(prefers-reduced-motion: reduce)").matches &&
-  document.querySelector<HTMLElement>("main[data-bio-theme]")?.dataset
-    .motion === "true"
+  bioMain()?.dataset.motion === "true"
 
 /** Run `change`, which renders another page, as one animation. */
 function move(direction: "forward" | "back", change: () => void) {
@@ -41,7 +47,7 @@ function move(direction: "forward" | "back", change: () => void) {
   const id = ++latest
   root.dataset.bioMove = direction
   scrolls.set(shown, window.scrollY)
-  const transition = document.startViewTransition(
+  const current = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
         const done = () => {
@@ -49,17 +55,24 @@ function move(direction: "forward" | "back", change: () => void) {
           if (arrived === done) arrived = null
           resolve()
         }
-        const timer = setTimeout(done, PATIENCE_MS)
+        const timer = setTimeout(() => {
+          // Without this, the old page would be animated into itself.
+          current.skipTransition()
+          done()
+        }, PATIENCE_MS)
         arrived = done
         change()
       })
   )
-  // A second move skips this one, which rejects `ready`.
-  transition.ready.catch(() => {})
-  transition.finished
+  transition = current
+  // A move that is skipped rejects `ready`.
+  current.ready.catch(() => {})
+  current.finished
     .catch(() => {})
     .then(() => {
-      if (id === latest) delete root.dataset.bioMove
+      if (id !== latest) return
+      delete root.dataset.bioMove
+      transition = null
     })
 }
 
@@ -103,24 +116,41 @@ function listenToHistory() {
  * change what is shared stay out of the component: React Compiler takes such
  * variables for constants, and may read them after they changed.
  */
-function arrive() {
-  shown = address()
-  const restore = restoreScroll
+function arrive(here: string) {
+  shown = here
+  // Also for a page that came too late to be animated.
+  if (restoreScroll)
+    window.scrollTo({ top: scrolls.get(shown) ?? 0, behavior: "instant" })
   restoreScroll = false
   if (!arrived) return
-  if (restore)
-    window.scrollTo({ top: scrolls.get(shown) ?? 0, behavior: "instant" })
+  const main = bioMain()
+  // The page being left may move, but this one asked for no motion.
+  if (main?.dataset.motion !== "true") transition?.skipTransition()
   // The move is the entrance: the cards must not come in a second time.
-  const main = document.querySelector("main[data-bio-theme]")
   for (const animation of main?.getAnimations({ subtree: true }) ?? [])
     if (animation.effect?.getTiming().fill === "backwards") animation.finish()
   arrived()
 }
 
-function countView(pageId: number) {
-  if (!uncounted) return
-  uncounted = false
-  navigator.sendBeacon(`/bio-views/${pageId}`)
+/** Links, Back and Forward: all of them loaded, and counted, a page before. */
+function countView(pageId: number, here: string) {
+  const first = counted === null
+  if (counted === here) return
+  counted = here
+  if (first) return
+  // The names in the address say where the visit came from (`?src=cv`).
+  const asked = new URLSearchParams(here.split("?")[1])
+  const marks = new URLSearchParams()
+  for (const name of VIEW_MARKS) {
+    const mark = asked.get(name)
+    if (mark) marks.set(name, mark)
+  }
+  navigator.sendBeacon(`/bio-views/${pageId}?${marks}`)
+}
+
+/** A link opens its page at the top, whatever Back was still waiting for. */
+function forgetScroll() {
+  restoreScroll = false
 }
 
 /**
@@ -129,10 +159,14 @@ function countView(pageId: number) {
  */
 export function PageTransitions({ pageId }: { pageId: number }) {
   const router = useRouter()
+  const path = usePathname()
+  const query = useSearchParams().toString()
+  // Some moves keep the page mounted: another language, `?src=`, `/links`.
+  const here = query ? `${path}?${query}` : path
 
-  useLayoutEffect(arrive, [])
+  useLayoutEffect(() => arrive(here), [here])
 
-  useEffect(() => countView(pageId), [pageId])
+  useEffect(() => countView(pageId, here), [pageId, here])
 
   useEffect(() => {
     const targetOf = (event: Event) => {
@@ -162,7 +196,7 @@ export function PageTransitions({ pageId }: { pageId: number }) {
       if (!url) return
       event.preventDefault()
       const open = () => {
-        uncounted = true
+        forgetScroll()
         router.push(url.pathname + url.search)
       }
       if (mayMove()) move(moveDirection(url.pathname), open)

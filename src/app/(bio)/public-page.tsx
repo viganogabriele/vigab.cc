@@ -82,11 +82,7 @@ export async function PublicBioPage({
         }}
       />
       <BioPageView page={data.page} blocks={blocks} live={await live.data} />
-      {/* Changing language keeps the page mounted, but is a move too. */}
-      <PageTransitions
-        key={`${data.page.id}-${data.page.lang}`}
-        pageId={data.page.id}
-      />
+      <PageTransitions pageId={data.page.id} />
       <ClickTracker key={data.page.lang} />
     </div>
   )

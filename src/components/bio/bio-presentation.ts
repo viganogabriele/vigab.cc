@@ -1015,6 +1015,7 @@ export function cardVariants<T extends Pick<BioBlock, "bento_size" | "look">>(
         ? "auto"
         : phone.object
   const same =
+    !look.phone_image &&
     size === block.bento_size &&
     cards === look.cards &&
     corners === look.corners &&
@@ -1023,6 +1024,7 @@ export function cardVariants<T extends Pick<BioBlock, "bento_size" | "look">>(
     ? block
     : {
         ...block,
+        ...(look.phone_image ? { image_url: look.phone_image } : {}),
         bento_size: size as T["bento_size"],
         look: { ...look, cards, corners, object },
       }

@@ -35,7 +35,13 @@ import {
   SectionTabs,
 } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
-import { type Block, blockProblem, normalizeDestination } from "./model"
+import {
+  type Block,
+  blockProblem,
+  normalizeDestination,
+  withLook,
+} from "./model"
+import { widgetFields } from "./widget-fields"
 
 export const blockNames: Record<Block["block_type"], string> = {
   link: "Link",
@@ -47,7 +53,41 @@ export const blockNames: Record<Block["block_type"], string> = {
   embed: "Player or calendar",
   countdown: "Countdown",
   feed: "Latest post",
+  contributions: "GitHub activity",
+  location: "Location",
+  stats: "Numbers",
+  now: "Now",
+  tech: "Technologies",
+  activity: "Releases",
+  terminal: "Terminal",
   experience: "Experience",
+}
+
+/** What can be translated in a block that has its own fields. */
+function translatedWidget({
+  block_type,
+  title,
+  content,
+}: Block): [keyof BioBlockTranslation, string, number, string | null][] | null {
+  switch (block_type) {
+    case "contributions":
+    case "tech":
+      return []
+    case "location":
+      return [["title", "City", 80, title]]
+    case "stats":
+    case "activity":
+      return [["title", "Title", 80, title]]
+    case "now":
+      return [
+        ["title", "Title", 80, title],
+        ["content", "Text", 1000, content],
+      ]
+    case "terminal":
+      return [["content", "Commands", 1000, content]]
+    default:
+      return null
+  }
 }
 
 /** Shows what the feed says now, so a wrong address is noticed here. */
@@ -82,16 +122,18 @@ function TranslationFields({
   update: (change: Partial<Block>, tag?: string) => void
 }) {
   const words = block.translation ?? bioBlockTranslationSchema.parse({})
-  const fields: [keyof BioBlockTranslation, string, number, string | null][] = [
-    ["title", "Title", 80, block.title],
-    ["subtitle", "Subtitle", 140, block.subtitle],
-  ]
+  const fields: [keyof BioBlockTranslation, string, number, string | null][] =
+    translatedWidget(block) ?? [
+      ["title", "Title", 80, block.title],
+      ["subtitle", "Subtitle", 140, block.subtitle],
+    ]
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
   if (["text", "countdown", "experience"].includes(block.block_type))
     fields.push(["content", "Text", 1000, block.content])
   if (block.block_type === "image")
     fields.push(["image_alt", "Image description", 140, block.image_alt])
+  if (!fields.length) return null
   return (
     <Group title={languageLabel(lang)}>
       {fields.map(([key, label, max, original]) => (
@@ -179,6 +221,7 @@ export function BlockPanel({
   const problem = blockProblem(block)
   const isExperience = type === "experience"
   const isCard = type !== "section" && type !== "social"
+  const Widget = widgetFields(type)
   const parts = sections.filter(({ value }) =>
     value === "look"
       ? // A heading has nothing to style.
@@ -267,6 +310,16 @@ export function BlockPanel({
                   value={block.image_url}
                   maxSize={1600}
                   onChange={(image_url) => update({ image_url })}
+                />
+                <ImageField
+                  label="Another image on phones (optional)"
+                  maxSize={1600}
+                  value={block.look?.phone_image ?? null}
+                  onChange={(url) =>
+                    update({
+                      look: withLook(block, { phone_image: url ?? undefined }),
+                    })
+                  }
                 />
                 <Field
                   label="Image description"
@@ -362,40 +415,48 @@ export function BlockPanel({
                 )}
               </Field>
             )}
-            <Field
-              label={
-                type === "feed"
-                  ? "Label"
-                  : isExperience
-                    ? "Role or course"
-                    : "Title"
-              }
-              count={[block.title.length, 80]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={80}
-                  value={block.title}
-                  onChange={(e) => update({ title: e.target.value }, "title")}
-                />
-              )}
-            </Field>
-            <Field
-              label={isExperience ? "Company or school" : "Subtitle"}
-              count={[block.subtitle?.length ?? 0, 140]}
-            >
-              {(id) => (
-                <Input
-                  id={id}
-                  maxLength={140}
-                  value={block.subtitle ?? ""}
-                  onChange={(e) =>
-                    update({ subtitle: e.target.value || null }, "subtitle")
+            {Widget ? (
+              <Widget block={block} update={update} readUrls={readUrls} />
+            ) : (
+              <>
+                <Field
+                  label={
+                    type === "feed"
+                      ? "Label"
+                      : isExperience
+                        ? "Role or course"
+                        : "Title"
                   }
-                />
-              )}
-            </Field>
+                  count={[block.title.length, 80]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={80}
+                      value={block.title}
+                      onChange={(e) =>
+                        update({ title: e.target.value }, "title")
+                      }
+                    />
+                  )}
+                </Field>
+                <Field
+                  label={isExperience ? "Company or school" : "Subtitle"}
+                  count={[block.subtitle?.length ?? 0, 140]}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      maxLength={140}
+                      value={block.subtitle ?? ""}
+                      onChange={(e) =>
+                        update({ subtitle: e.target.value || null }, "subtitle")
+                      }
+                    />
+                  )}
+                </Field>
+              </>
+            )}
             {isExperience && (
               <Field label="When">
                 {(id) => (

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-vi.mock("@/env", () => ({ env: {} }))
+vi.mock("@/env", () => ({ env: { GITHUB_TOKEN: "test" } }))
 vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }))
 vi.mock("./feed", () => ({ fetchLatestItem: vi.fn() }))
 
@@ -43,4 +43,43 @@ it("does not hold the page back for a site that hangs", async () => {
   answer(item)
   await vi.advanceTimersByTimeAsync(0)
   expect(finished).toHaveBeenCalledOnce()
+})
+vi.mock("./safe-fetch", () => ({ safeFetch: vi.fn() }))
+it("keeps the page available when GitHub is down", async () => {
+  const { safeFetch } = await import("./safe-fetch")
+  vi.mocked(safeFetch).mockRejectedValueOnce(Error("offline"))
+  expect(
+    await loadBioLiveData([
+      { id: 3, block_type: "contributions", title: "test", direct_url: null },
+    ]).data
+  ).toEqual({})
+  expect(safeFetch).toHaveBeenCalledOnce()
+})
+it("keeps manual statistics, hides clicks by default and ignores malformed releases", async () => {
+  const { safeFetch } = await import("./safe-fetch")
+  vi.mocked(safeFetch)
+    .mockResolvedValueOnce({
+      status: 200,
+      body: Buffer.from("{}"),
+      headers: {},
+      url: "",
+    })
+    .mockRejectedValueOnce(Error("offline"))
+  const result = await loadBioLiveData([
+    { id: 1, block_type: "activity", direct_url: null, content: "org/public" },
+    {
+      id: 2,
+      block_type: "stats",
+      direct_url: null,
+      content: "One=10\nTwo=12\nPrivate=clicks\nRepos=repos:org",
+    },
+  ]).data
+  expect(result).toEqual({
+    2: {
+      stats: [
+        { label: "One", value: 10 },
+        { label: "Two", value: 12 },
+      ],
+    },
+  })
 })

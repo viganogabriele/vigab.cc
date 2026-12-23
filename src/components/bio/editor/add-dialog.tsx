@@ -2,13 +2,20 @@ import {
   ArrowLeft,
   Briefcase,
   CalendarClock,
+  ChartNoAxesColumn,
   CirclePlay,
+  Clock,
   Copy,
+  Cpu,
+  Grid3x3,
   Heading,
   ImageIcon,
   Link2,
+  MapPin,
+  Package,
   Rss,
   Search,
+  SquareTerminal,
   Timer,
   Type,
 } from "lucide-react"
@@ -43,6 +50,13 @@ export type Placement = "link" | "social"
 const otherBlocks = [
   ["section", "Heading", "Split the page into parts", Heading],
   ["text", "Text", "A short note", Type],
+  ["contributions", "GitHub activity", "Your last year on GitHub", Grid3x3],
+  ["location", "Location", "Your city on a globe, with its time", MapPin],
+  ["stats", "Numbers", "Stars, clicks or your own numbers", ChartNoAxesColumn],
+  ["now", "Now", "What you are up to, with its date", Clock],
+  ["tech", "Technologies", "A row of logos", Cpu],
+  ["activity", "Releases", "The latest of a GitHub repository", Package],
+  ["terminal", "Terminal", "Visitors type a command", SquareTerminal],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
@@ -117,6 +131,10 @@ function AddContent({ placement, readUrls, add }: Props) {
       newBlock({
         block_type,
         title: block_type === "section" ? "New section" : "",
+        content:
+          block_type === "location"
+            ? Intl.DateTimeFormat().resolvedOptions().timeZone
+            : null,
         bento_size:
           block_type === "image"
             ? "2x2"

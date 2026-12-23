@@ -5,7 +5,11 @@ import { BioService } from "./bio-service"
 import { DATABASE_BOOTSTRAP_SQL } from "./db-schema"
 import { resetDatabase } from "./test-postgres"
 import { UrlService } from "./url-service"
-import { bioBlockSchema, bioPageSchema } from "./validations"
+import {
+  bioBlockLookSchema,
+  bioBlockSchema,
+  bioPageSchema,
+} from "./validations"
 
 let pool: Pool
 let bio: BioService
@@ -136,6 +140,33 @@ it("sees a card image in use, by its path or its full address", async () => {
   }
   expect(await exists(path)).toBe(true)
   expect(await exists(full)).toBe(true)
+  expect(await exists(unused)).toBe(false)
+})
+
+it("sees the other pictures of a card in use", async () => {
+  await setAvatar(null)
+  const [second, third, phone_image] = [
+    await upload(),
+    await upload(),
+    await upload(),
+  ]
+  const unused = await upload()
+  await bio.createBlock({
+    block_type: "link",
+    direct_url: "https://a.it",
+    look: bioBlockLookSchema.parse({
+      object: "stack",
+      second,
+      third,
+      phone_image,
+    }),
+  })
+  for (let i = 0; i < 3; i++) {
+    await daysPass(2)
+    await upload()
+  }
+  for (const url of [second, third, phone_image])
+    expect(await exists(url)).toBe(true)
   expect(await exists(unused)).toBe(false)
 })
 

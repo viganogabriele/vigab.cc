@@ -10,6 +10,8 @@ export const PICTURE_SIZES = {
   cover: "(min-width: 640px) 640px, 100vw",
   object: "(min-width: 640px) 420px, 60vw",
   thumbnail: "96px",
+  /** The prints behind the first one of a stack. */
+  print: "320px",
 }
 
 type Block = Pick<
@@ -59,6 +61,13 @@ export function preloadPictures(
     const sizes =
       PICTURE_SIZES[object ? "object" : isImage ? "cover" : "thumbnail"]
     wanted.set(`${src} ${sizes}`, { src, sizes })
+    if (object !== "stack") continue
+    for (const print of [block.look?.second, block.look?.third])
+      if (print)
+        wanted.set(`${print} ${PICTURE_SIZES.print}`, {
+          src: print,
+          sizes: PICTURE_SIZES.print,
+        })
   }
   for (const { src, sizes } of [...wanted.values()].slice(0, MAX_PRELOADED)) {
     const { props } = getImageProps({ src, sizes, alt: "", fill: true })

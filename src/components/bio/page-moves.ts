@@ -4,6 +4,9 @@ const BIO_PATH = /^\/(?:links|p\/[\w-]+)?$/
 /** Addresses of other pages worth having ready before anyone asks for them. */
 export const MAX_READY_PAGES = 6
 
+/** Parameters of an address that name where a visit came from. */
+export const VIEW_MARKS = ["src", "utm_source"] as const
+
 /** The bio page a link opens in this same site, or `null` for any other. */
 export function bioTarget(href: string, here: string): URL | null {
   let url: URL

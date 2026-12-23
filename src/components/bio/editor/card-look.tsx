@@ -61,6 +61,7 @@ const objectNames: Record<BioBlockLook["object"], string> = {
   book: "Book",
   coin: "Coin",
   stack: "Prints",
+  document: "Document",
   globe: "Globe",
 }
 
@@ -253,6 +254,30 @@ export function CardPicture({
           )}
           onChange={(object) => update({ look: withPhone(block, { object }) })}
         />
+      )}
+      {screen === "phone" ? (
+        <ImageField
+          label="Phone picture"
+          maxSize={1600}
+          value={block.look?.phone_image ?? null}
+          onChange={(url) =>
+            update({ look: withLook(block, { phone_image: url ?? undefined }) })
+          }
+        />
+      ) : (
+        (block.look?.object === "stack" ||
+          block.look?.phone?.object === "stack") &&
+        (["second", "third"] as const).map((key) => (
+          <ImageField
+            key={key}
+            label={key === "second" ? "Second picture" : "Third picture"}
+            value={block.look?.[key] ?? null}
+            maxSize={1600}
+            onChange={(url) =>
+              update({ look: withLook(block, { [key]: url ?? undefined }) })
+            }
+          />
+        ))
       )}
       {block.bento_size.endsWith("x0") && (
         <p className="text-xs text-muted-foreground">

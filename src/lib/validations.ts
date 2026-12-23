@@ -2,7 +2,15 @@ import { z } from "zod"
 import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
+import { cityCoordinates, validZone } from "./city"
 import type { Device } from "./click-dimensions"
+import { githubLogin } from "./contributions"
+import {
+  repositoryName,
+  validStats,
+  validTech,
+  validTerminal,
+} from "./widget-data"
 
 export const shortCodeValidator = z
   .string()
@@ -309,6 +317,7 @@ export const BIO_OBJECTS = [
   "book",
   "coin",
   "stack",
+  "document",
   "globe",
 ] as const
 /** Columns by rows; "x0" is a thin strip, half a row. */
@@ -380,6 +389,10 @@ export const bioBlockLookSchema = z
     corners: cardCorners,
     /** Shows the picture, or the icon, on something in 3D. */
     object: cardObject,
+    second: imageUrl.optional(),
+    third: imageUrl.optional(),
+    phone_image: imageUrl.optional(),
+    publish_clicks: z.boolean().optional(),
     effect: z.enum(["auto", ...BIO_EFFECTS]).default("auto"),
     /** The screens that show the card. Phones are narrower than 640px. */
     show: z.enum(["all", "desktop", "phone"]).default("all"),
@@ -570,6 +583,13 @@ const storedBioBlockFields = z
       "embed",
       "countdown",
       "feed",
+      "contributions",
+      "location",
+      "stats",
+      "now",
+      "tech",
+      "activity",
+      "terminal",
       "experience",
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -654,6 +674,40 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         block_type: z.literal("countdown"),
         event_at: timestamp,
         period: unused,
+      }),
+      prose.extend({
+        block_type: z.literal("contributions"),
+        title: z.string().regex(githubLogin),
+        subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
+      }),
+      prose.extend({
+        block_type: z.literal("location"),
+        title: z.string().trim().min(1).max(80),
+        subtitle: z
+          .string()
+          .refine(cityCoordinates)
+          .transform((v) => cityCoordinates(v)?.join(",") ?? v),
+        content: z.string().max(80).refine(validZone),
+      }),
+      prose.extend({
+        block_type: z.literal("stats"),
+        content: z.string().max(1000).refine(validStats),
+      }),
+      prose.extend({
+        block_type: z.literal("now"),
+        content: z.string().trim().min(1).max(1000),
+      }),
+      prose.extend({
+        block_type: z.literal("tech"),
+        content: z.string().max(300).refine(validTech),
+      }),
+      prose.extend({
+        block_type: z.literal("activity"),
+        content: z.string().regex(repositoryName),
+      }),
+      prose.extend({
+        block_type: z.literal("terminal"),
+        content: z.string().max(1000).refine(validTerminal),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       pictured.extend({

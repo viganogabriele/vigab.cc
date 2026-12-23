@@ -1,4 +1,5 @@
 import { after } from "next/server"
+import { VIEW_MARKS } from "@/components/bio/page-moves"
 import { analyticsService } from "@/lib/analytics-service"
 import { bioViewFrom } from "@/lib/bio-view"
 import { isVisit } from "@/lib/request-ip"
@@ -17,7 +18,9 @@ export async function POST(request: Request, { params }: Props) {
   const h = request.headers
   const site = h.get("sec-fetch-site")
   if (id.success && isVisit(h) && (!site || site === "same-origin")) {
-    const view = bioViewFrom(h, id.data)
+    const { searchParams } = new URL(request.url)
+    const marks = VIEW_MARKS.map((name) => searchParams.get(name))
+    const view = bioViewFrom(h, id.data, marks)
     after(() => analyticsService.recordBioViewSafely(view))
   }
   return new Response(null, { status: 204 })
