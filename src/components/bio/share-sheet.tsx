@@ -212,21 +212,23 @@ export function ShareSheet({
             </a>
           )}
         </div>
-        <ul className={classes.apps}>
-          {apps.map(({ name, icon, href }) => (
-            <li key={name}>
-              <a
-                href={origin === null ? undefined : fill(href)}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={name}
-                title={name}
-              >
-                {icon}
-              </a>
-            </li>
-          ))}
-        </ul>
+        {apps.length > 0 && (
+          <ul className={classes.apps}>
+            {apps.map(({ name, icon, href }) => (
+              <li key={name}>
+                <a
+                  href={origin === null ? undefined : fill(href)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={name}
+                  title={name}
+                >
+                  {icon}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </dialog>
   )

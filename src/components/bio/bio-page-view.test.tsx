@@ -650,3 +650,25 @@ describe("widgets", () => {
     }
   )
 })
+
+it("offers only the chosen ways to share, in their order", () => {
+  const names = (style: Partial<typeof page.style>) => {
+    const html = renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          style: bioStyleSchema.parse({ share: true, ...style }),
+        }}
+        blocks={[]}
+      />
+    )
+    const list = html.split(`class="${styles.shareApps}"`)[1] ?? ""
+    return [...list.matchAll(/ title="([^"]+)"/g)].map((match) => match[1])
+  }
+  expect(names({})).toEqual(["Telegram", "LinkedIn", "Email"])
+  expect(names({ share_apps: ["x", "whatsapp"] })).toEqual(["X", "WhatsApp"])
+  expect(names({ share_apps: [] })).toEqual([])
+  expect(bioStyleSchema.safeParse({ share_apps: ["x", "x"] }).success).toBe(
+    false
+  )
+})

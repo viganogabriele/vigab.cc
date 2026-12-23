@@ -40,6 +40,7 @@ import { accentOf, pageQrStyle } from "./page-qr"
 import { PageSearch } from "./page-search"
 import { cardPicture, PICTURE_SIZES } from "./pictures"
 import { Scene } from "./scene"
+import { SHARE_APPS } from "./share-apps"
 import { type ShareApp, ShareSheet, ShareTrigger } from "./share-sheet"
 import { Stats, Tech, Terminal } from "./widgets"
 
@@ -145,19 +146,6 @@ const embedIcons = {
   Figma: "figma",
   "Google Slides": "file-text",
 } as const satisfies Record<BioEmbed["provider"], BioIconKey>
-
-/** Where people send a page. These only open; nothing is loaded from them. */
-const shareApps: [name: string, icon: BioIconKey, href: string][] = [
-  ["WhatsApp", "whatsapp", "https://wa.me/?text={url}"],
-  ["Telegram", "telegram", "https://t.me/share/url?url={url}&text={text}"],
-  [
-    "LinkedIn",
-    "linkedin",
-    "https://www.linkedin.com/sharing/share-offsite/?url={url}",
-  ],
-  ["X", "x", "https://x.com/intent/post?url={url}&text={text}"],
-  ["Email", "mail", "mailto:?subject={text}&body={url}"],
-]
 
 function SocialLinks({
   blocks,
@@ -1062,7 +1050,8 @@ export function BioPageView({
             name: page.display_name,
           })}
           contact={contact}
-          apps={shareApps.map(([name, icon, href]): ShareApp => {
+          apps={page.style.share_apps.map((app): ShareApp => {
+            const { name, icon, href } = SHARE_APPS[app]
             const Icon = BIO_ICONS[icon]
             return {
               name,
