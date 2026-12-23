@@ -343,6 +343,7 @@ export function DesignPanel({
                     ...saved,
                     share: style.share,
                     share_photo: style.share_photo,
+                    share_apps: style.share_apps,
                     search: style.search,
                     menu: style.menu,
                   },

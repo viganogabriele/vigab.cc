@@ -652,6 +652,18 @@ export const storedBioBlockLookSchema = bioBlockLookSchema
   .extend({ phone: bioPhoneLookSchema.strip().nullable().default(null) })
   .strip()
 
+/** Ways to send a page that its QR code sheet can offer. */
+export const BIO_SHARE_APPS = [
+  "telegram",
+  "linkedin",
+  "mail",
+  "whatsapp",
+  "x",
+  "bluesky",
+  "threads",
+] as const
+export type BioShareApp = (typeof BIO_SHARE_APPS)[number]
+
 /** Look options on top of the theme. "auto" keeps the theme's own choice. */
 export const bioStyleSchema = z.object({
   base_color: hexColor,
@@ -725,6 +737,12 @@ export const bioStyleSchema = z.object({
   share: z.boolean().default(false),
   /** Pressing the photo opens the same QR code. */
   share_photo: z.boolean().default(true),
+  /** Apps under that QR code, in this order. Empty shows none. */
+  share_apps: z
+    .array(z.enum(BIO_SHARE_APPS))
+    .max(BIO_SHARE_APPS.length)
+    .refine((apps) => new Set(apps).size === apps.length, "Repeated app")
+    .default(["telegram", "linkedin", "mail"]),
   /** Shape of the dots of that QR code; "auto" follows the corners. */
   qr: z.enum(["auto", ...QR_DOTS]).default("auto"),
   /** Search field above the cards. */
