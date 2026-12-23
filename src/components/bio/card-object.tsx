@@ -8,9 +8,11 @@ type Shape = (typeof BIO_OBJECTS)[number]
 
 /** Copies of one outline, one behind the other: together they are thick. */
 const LAYERS = [1, 2, 3, 4, 5, 6]
-/** A coin is round all the way, so its edge needs them closer. */
+/** Closer, for a coin, which is round all the way, and for a deep box. */
 const COIN_LAYERS = Array.from({ length: 14 }, (_, i) => i + 1)
 const SIDES = [0, 1, 2, 3]
+/** The cuts of a gem: four above its waist and four below. */
+const FACETS = [0, 1, 2, 3, 4, 5, 6, 7]
 /** The prints of a stack, the ones behind first. */
 const PRINTS = [-1, 1, 0]
 const MERIDIANS = [0, 1, 2, 3, 4, 5]
@@ -87,6 +89,17 @@ function Body({
         <span className={styles.lid} />
       </>
     )
+  if (shape === "gem")
+    return FACETS.map((facet) => (
+      <span
+        key={facet}
+        className={styles.facet}
+        data-below={facet > 3 || undefined}
+        style={{ "--side": facet % 4 } as CSSProperties}
+      >
+        {facet < 4 && face}
+      </span>
+    ))
   const front = (
     <span className={styles.face}>
       {face}
@@ -137,12 +150,63 @@ function Body({
         {front}
       </>
     )
+  if (shape === "monitor")
+    return (
+      <>
+        <span className={styles.foot} />
+        <span className={styles.neck} />
+        {LAYERS.slice(0, 3).map((layer) => (
+          <i key={layer} style={{ "--layer": layer } as CSSProperties} />
+        ))}
+        {front}
+      </>
+    )
+  if (shape === "tv")
+    return (
+      <>
+        <span className={styles.antenna} />
+        {COIN_LAYERS.map((layer) => (
+          <i key={layer} style={{ "--layer": layer } as CSSProperties} />
+        ))}
+        <span className={styles.cabinet}>
+          <b />
+          <b />
+          <u />
+        </span>
+        {front}
+      </>
+    )
+  if (shape === "pass")
+    return (
+      <>
+        <span className={styles.lanyard} />
+        {LAYERS.slice(0, 3).map((layer) => (
+          <i key={layer} style={{ "--layer": layer } as CSSProperties} />
+        ))}
+        {front}
+        <span className={styles.slot} />
+      </>
+    )
+  if (shape === "cassette")
+    return (
+      <>
+        {LAYERS.map((layer) => (
+          <i key={layer} style={{ "--layer": layer } as CSSProperties} />
+        ))}
+        {front}
+        <span className={styles.reels}>
+          <b />
+          <b />
+        </span>
+      </>
+    )
   return (
     <>
       {(shape === "coin" ? COIN_LAYERS : LAYERS).map((layer) => (
         <i key={layer} style={{ "--layer": layer } as CSSProperties} />
       ))}
       {front}
+      {shape === "card" && <span className={styles.chip} />}
       {shape === "coin" && (
         <span className={`${styles.face} ${styles.back}`}>{face}</span>
       )}

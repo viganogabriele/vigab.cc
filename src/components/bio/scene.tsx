@@ -28,6 +28,7 @@ const LOOPER = [
 const PLATES = Array.from({ length: 12 }, (_, i) => i)
 const SPHERES = [0, 1, 2, 3, 4]
 const THREE = [0, 1, 2]
+const FACETS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 /** What moves behind the page. Only drawn for the backgrounds that need it. */
 export function Scene({ background }: { background: BioStyle["background"] }) {
@@ -109,6 +110,41 @@ export function Scene({ background }: { background: BioStyle["background"] }) {
             ))}
           </span>
         )}
+      </span>
+    )
+  if (background === "meteors")
+    return (
+      <span className={styles.meteors}>
+        <u />
+        {PLATES.map((step) => (
+          <i key={step} style={{ "--step": step } as CSSProperties} />
+        ))}
+      </span>
+    )
+  if (background === "lava")
+    return (
+      <span className={styles.lava}>
+        {PLATES.slice(0, 7).map((step) => (
+          <i key={step} style={{ "--step": step } as CSSProperties} />
+        ))}
+      </span>
+    )
+  if (background === "crystals")
+    return (
+      <span className={styles.stage} data-scene>
+        {SPHERES.map((gem) => (
+          <span key={gem} className={styles.crystal}>
+            <span>
+              {FACETS.map((facet) => (
+                <i
+                  key={facet}
+                  data-below={facet > 3 || undefined}
+                  style={{ "--side": facet % 4 } as CSSProperties}
+                />
+              ))}
+            </span>
+          </span>
+        ))}
       </span>
     )
   if (background === "stars")

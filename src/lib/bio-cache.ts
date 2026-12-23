@@ -37,7 +37,7 @@ export async function getBioPagesCached(now = new Date()) {
 
 const readPageCached = unstable_cache(
   (slug: string | null) => bioService.getPublicPage(slug),
-  ["bio-page-v12"],
+  ["bio-page-v13"],
   options
 )
 

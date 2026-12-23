@@ -29,7 +29,13 @@ import {
 import { uploadImage } from "./api"
 import { languageLabel } from "./extras"
 import { Choice, Field, ImageField, More, SwitchField } from "./fields"
-import { type Block, emptyItem, readMessage, writeMessage } from "./model"
+import {
+  type Block,
+  emptyItem,
+  hasPictures,
+  readMessage,
+  writeMessage,
+} from "./model"
 
 type Props = {
   block: Block
@@ -41,6 +47,12 @@ const words = {
   faq: { title: "Question", text: "Answer", add: "Add a question" },
   list: { title: "Name", text: "Details", add: "Add a row" },
   gallery: { title: "Caption", text: "Description", add: "Add pictures" },
+  carousel: { title: "Caption", text: "Description", add: "Add pictures" },
+  compare: {
+    title: "Word on the picture",
+    text: "Description",
+    add: "Add both pictures",
+  },
 }
 
 /** The questions, rows or pictures of a block. */
@@ -49,7 +61,8 @@ export function ItemsField({ block, set }: Props) {
   const type = block.block_type as keyof typeof words
   const labels = words[type]
   const items = block.extra?.items ?? []
-  const room = BIO_MAX_ITEMS - items.length
+  const pictures = hasPictures(type)
+  const room = (type === "compare" ? 2 : BIO_MAX_ITEMS) - items.length
   const change = (index: number, values: Partial<BioItem>, tag: string) =>
     set(
       { items: items.with(index, { ...items[index], ...values }) },
@@ -82,9 +95,15 @@ export function ItemsField({ block, set }: Props) {
             key={index}
             className="space-y-2 rounded-lg border bg-input/10 p-2"
           >
-            {type === "gallery" && (
+            {pictures && (
               <ImageField
-                label={`Picture ${index + 1}`}
+                label={
+                  type === "compare"
+                    ? index
+                      ? "After"
+                      : "Before"
+                    : `Picture ${index + 1}`
+                }
                 value={item.image_url}
                 maxSize={1200}
                 onChange={(image_url) => change(index, { image_url }, "image")}
@@ -151,7 +170,7 @@ export function ItemsField({ block, set }: Props) {
               <Input
                 aria-label={`${labels.text} ${index + 1}`}
                 placeholder={
-                  type === "gallery"
+                  pictures
                     ? "Description, for people who cannot see it"
                     : `${labels.text} (optional)`
                 }
@@ -162,21 +181,23 @@ export function ItemsField({ block, set }: Props) {
                 }
               />
             )}
-            <Input
-              aria-label={`Link ${index + 1}`}
-              placeholder="Link (optional)"
-              inputMode="url"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={item.url ?? ""}
-              onChange={(e) =>
-                change(index, { url: e.target.value || null }, "url")
-              }
-            />
+            {type !== "compare" && (
+              <Input
+                aria-label={`Link ${index + 1}`}
+                placeholder="Link (optional)"
+                inputMode="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={item.url ?? ""}
+                onChange={(e) =>
+                  change(index, { url: e.target.value || null }, "url")
+                }
+              />
+            )}
           </li>
         ))}
       </ol>
-      {type === "gallery" ? (
+      {pictures ? (
         <Button
           asChild
           variant="outline"

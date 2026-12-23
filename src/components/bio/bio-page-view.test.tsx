@@ -706,3 +706,50 @@ it("offers only the chosen ways to share, in their order", () => {
     false
   )
 })
+
+describe("cards to play with", () => {
+  const item = (image_url: string | null, title = "") => ({
+    title,
+    text: "",
+    detail: "",
+    image_url,
+    url: null,
+  })
+  const draw = (...cards: Block[]) =>
+    renderToStaticMarkup(<BioPageView page={page} blocks={cards} />)
+  const picture = "/bio-assets/avatar.png"
+
+  it("fills the ring of a carousel, and reads each picture once", () => {
+    const html = draw(
+      block(0, {
+        block_type: "carousel",
+        extra: { items: [item(picture, "One"), item(picture, "Two")] },
+      })
+    )
+    expect(html).toContain("--count:6")
+    expect(html.match(/<li aria-hidden="true" style="--place/g)).toHaveLength(4)
+  })
+
+  it("compares only when both pictures are there", () => {
+    const compare = (...items: ReturnType<typeof item>[]) =>
+      draw(block(0, { block_type: "compare", extra: { items } }))
+    expect(compare(item(picture))).not.toContain('type="range"')
+    const html = compare(item(picture), item(picture))
+    expect(html).toContain('type="range"')
+    expect(html).toContain("Prima")
+  })
+
+  it("keeps the words under the foil readable for a screen reader", () => {
+    const html = draw(block(0, { block_type: "scratch", content: "Secret" }))
+    expect(html).toContain(">Secret</div>")
+    expect(html).toContain('aria-label="Scopri senza grattare"')
+  })
+
+  it("reads each phrase of a running text once", () => {
+    const html = draw(
+      block(0, { block_type: "marquee", content: "First\nSecond" })
+    )
+    expect(html.match(/<li>First/g)?.length).toBe(2)
+    expect(html).toContain('<ul aria-hidden="true">')
+  })
+})

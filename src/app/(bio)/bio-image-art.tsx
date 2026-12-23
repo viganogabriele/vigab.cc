@@ -86,7 +86,11 @@ export function imageBackground(
     case "orbit":
       return { backgroundImage: blob("88% 40%", "700px 560px", accent, 0.3) }
     case "stars":
+    case "meteors":
+    case "crystals":
       return { backgroundImage: blob("100% 0%", "760px 520px", accent, 0.32) }
+    case "lava":
+      return { backgroundImage: blob("80% 100%", "760px 520px", accent, 0.35) }
     case "dots":
       return {
         backgroundImage: `radial-gradient(circle at 14px 14px, ${fade(text, 0.16)} 2px, transparent 2px)`,
@@ -197,6 +201,40 @@ function Ring({ accent, base }: { accent: string; base: string }) {
   )
 }
 
+/** Where the gems float: the middle of each, and half of its width. */
+const GEMS = [
+  [1040, 190, 120],
+  [850, 500, 70],
+  [1130, 500, 48],
+] as const
+
+/** Each gem seen from the front: two faces above its waist, two below. */
+function Gems({ accent }: { accent: string }) {
+  return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: rendered to a PNG
+    <svg width={1200} height={630} viewBox="0 0 1200 630">
+      {GEMS.flatMap(([x, y, half]) => {
+        const tall = half * 1.4
+        // The edge in front is nearer to one side, and lower than the waist.
+        const front = `${x + half * 0.2},${y + half * 0.18}`
+        return [
+          [-1, -1, 0.2, 0],
+          [1, -1, 0.06, 24],
+          [-1, 1, -0.06, 30],
+          [1, 1, -0.2, -20],
+        ].map(([side, way, light, turn]) => (
+          <polygon
+            key={`${x} ${side} ${way}`}
+            points={`${x},${y + way * tall} ${x + side * half},${y} ${front}`}
+            fill={shift(accent, turn, light)}
+            opacity={0.9}
+          />
+        ))
+      })}
+    </svg>
+  )
+}
+
 /** The solid shapes of the page, around the photo. */
 export function ImageScene({
   background,
@@ -296,6 +334,30 @@ export function ImageScene({
       })
     }
   }
+  if (background === "meteors") {
+    for (let i = 0; i < 9; i++) {
+      const length = 150 + ((i * 53) % 140)
+      shapes.push({
+        position: "absolute",
+        left: 560 + ((i * 197) % 560),
+        top: 20 + ((i * 131) % 520),
+        width: length,
+        height: 4,
+        borderRadius: 4,
+        backgroundImage: `linear-gradient(90deg, ${fade(accent, 0.9)}, ${fade(shift(accent, 50), 0)})`,
+        transform: "rotate(-36deg)",
+      })
+    }
+  }
+  if (background === "lava") {
+    for (const [left, top, size, turn] of [
+      [820, 350, 360, 0],
+      [1010, 60, 210, 24],
+      [760, 90, 130, -20],
+      [1080, 330, 150, 40],
+    ])
+      shapes.push(ball(size, shift(accent, turn), { left, top }))
+  }
   if (background === "coil") {
     for (let i = 0; i < 12; i++)
       shapes.push({
@@ -357,6 +419,7 @@ export function ImageScene({
       }}
     >
       {background === "ring" && <Ring accent={accent} base={base} />}
+      {background === "crystals" && <Gems accent={accent} />}
       {shapes.map((style) => (
         <div key={`${style.width} ${style.left}`} style={style} />
       ))}

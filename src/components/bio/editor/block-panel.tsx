@@ -47,6 +47,7 @@ import { type BioLinks, blockAvailability, blockStatus } from "./links"
 import {
   type Block,
   blockProblem,
+  hasItems,
   normalizeDestination,
   withExtra,
   withLook,
@@ -77,6 +78,10 @@ export const blockNames: Record<Block["block_type"], string> = {
   gallery: "Gallery",
   list: "Price list or program",
   qr: "QR code",
+  carousel: "3D carousel",
+  compare: "Before and after",
+  scratch: "Scratch card",
+  marquee: "Running text",
 }
 
 /** What can be translated in a block that has its own fields. */
@@ -101,6 +106,11 @@ function translatedWidget({
       ]
     case "terminal":
       return [["content", "Commands", 1000, content]]
+    case "marquee":
+      return [
+        ["title", "Title", 80, title],
+        ["content", "Phrases, one per line", 1000, content],
+      ]
     default:
       return null
   }
@@ -146,9 +156,15 @@ function TranslationFields({
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
   if (
-    ["text", "countdown", "experience", "event", "faq", "list"].includes(
-      block.block_type
-    )
+    [
+      "text",
+      "countdown",
+      "experience",
+      "event",
+      "faq",
+      "list",
+      "scratch",
+    ].includes(block.block_type)
   )
     fields.push(["content", "Text", 1000, block.content])
   if (block.block_type === "image")
@@ -245,7 +261,7 @@ export function BlockPanel({
   // A copy would start to publish clicks, which needs the right to see them.
   const locked = !readUrls && !!block.look?.publish_clicks
   const isExperience = type === "experience"
-  const isItems = type === "faq" || type === "gallery" || type === "list"
+  const isItems = hasItems(type)
   const set = (change: BioBlockExtra, tag?: string) =>
     update({ extra: withExtra(block, change) }, tag && `extra.${tag}`)
   const isCard = type !== "section" && type !== "social"
@@ -529,6 +545,7 @@ export function BlockPanel({
               type === "event" ||
               type === "faq" ||
               type === "list" ||
+              type === "scratch" ||
               isExperience) && (
               <Field
                 label={
@@ -536,7 +553,9 @@ export function BlockPanel({
                     ? "What you do there"
                     : type === "text"
                       ? "Text"
-                      : "Introduction (optional)"
+                      : type === "scratch"
+                        ? "Under the foil"
+                        : "Introduction (optional)"
                 }
                 count={[block.content?.length ?? 0, 1000]}
               >

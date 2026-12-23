@@ -4853,6 +4853,8 @@ button.socialLink {
   .card:is(
     [data-kind="faq"],
     [data-kind="gallery"],
+    [data-kind="carousel"],
+    [data-kind="compare"],
     [data-kind="list"],
     [data-kind="event"],
     [data-kind="feed"]
@@ -5158,7 +5160,9 @@ button.socialLink {
   [data-background="coil"],
   [data-background="corona"],
   [data-background="records"],
-  [data-background="tunnel"]
+  [data-background="tunnel"],
+  [data-background="lava"],
+  [data-background="crystals"]
 )
 .grain {
   background: linear-gradient(
@@ -6966,4 +6970,1358 @@ button.socialLink {
 
 .card[data-widget="contributions"][data-size$="x0"] :is(.weeks, .weeksView) {
   display: none;
+}
+
+/* Aurora: a card with colors that drift slowly inside it. */
+
+:is(.page, .card)[data-cards="aurora"] {
+  --a1: oklch(from var(--bio-accent) calc(0.62 + var(--light) * 0.18) 0.16 h);
+  --a2: oklch(
+    from var(--bio-accent) calc(0.58 + var(--light) * 0.2) 0.16 calc(h + 70)
+  );
+  --a3: oklch(
+    from var(--bio-accent) calc(0.56 + var(--light) * 0.24) 0.15 calc(h - 80)
+  );
+  --bio-card-border: color-mix(in srgb, var(--a1) 34%, transparent);
+  --bio-card-shadow: 0 18px 40px -26px var(--a2);
+  --bio-card-hover-shadow: 0 26px 50px -24px var(--a1);
+}
+
+.page
+  .card[data-cards="aurora"]:not(
+    [data-kind="image"],
+    [data-kind="experience"],
+    [data-filled="true"]
+  )::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  /* A square, so it covers the card also while it turns. */
+  inset: 50% auto auto 50%;
+  inline-size: max(170%, 34rem);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  rotate: calc(var(--index, 0) * 47deg);
+  pointer-events: none;
+  background:
+    radial-gradient(
+      closest-side at 34% 38%,
+      color-mix(in srgb, var(--a1) 52%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      closest-side at 66% 42%,
+      color-mix(in srgb, var(--a2) 46%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      closest-side at 48% 68%,
+      color-mix(in srgb, var(--a3) 46%, transparent),
+      transparent
+    );
+}
+
+/* Metal: brushed, with a light that turns as the card leans. */
+
+:is(.page, .card)[data-cards="metal"] {
+  --bio-card-border: color-mix(in srgb, var(--bio-text) 26%, transparent);
+  --bio-card-shadow:
+    inset 0 1px 0 rgb(255 255 255 / calc(0.28 + var(--light) * 0.6)), inset 0
+    -1px 0 rgb(0 0 0 / 0.3), 0 14px 26px -18px rgb(0 0 0 / 0.7);
+  --bio-card-hover-shadow:
+    inset 0 1px 0 rgb(255 255 255 / calc(0.4 + var(--light) * 0.6)), inset 0
+    -1px 0 rgb(0 0 0 / 0.3), 0 22px 34px -18px rgb(0 0 0 / 0.7);
+}
+
+.page
+  .card[data-cards="metal"]:not([data-kind="image"], [data-kind="experience"]) {
+  background-image: repeating-linear-gradient(
+    91deg,
+    rgb(255 255 255 / calc(0.028 + var(--light) * 0.2)) 0 1px,
+    transparent 1px 3px,
+    rgb(0 0 0 / 0.045) 3px 4px,
+    transparent 4px 7px
+  );
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 50% auto auto 50%;
+    inline-size: max(160%, 34rem);
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    rotate: calc(18deg + var(--lean-y, 0deg) * 7 - var(--lean-x, 0deg) * 4);
+    pointer-events: none;
+    background: conic-gradient(
+      transparent 4%,
+      rgb(255 255 255 / calc(0.17 + var(--light) * 0.5)) 11%,
+      transparent 19% 30%,
+      rgb(0 0 0 / calc(0.24 - var(--light) * 0.14)) 38%,
+      transparent 47% 54%,
+      rgb(255 255 255 / calc(0.13 + var(--light) * 0.5)) 61%,
+      transparent 69% 80%,
+      rgb(0 0 0 / calc(0.24 - var(--light) * 0.14)) 88%,
+      transparent 97%
+    );
+    transition: rotate 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/* Window: a title bar with its three buttons. The bar is the top border, so
+   pictures and objects start under it by themselves. */
+
+:is(.page, .card)[data-cards="window"] {
+  --bar: 26px;
+  --bio-card-border: color-mix(in srgb, var(--bio-text) 22%, transparent);
+  --bio-card-shadow: 0 16px 30px -20px rgb(0 0 0 / 0.55);
+  --bio-card-hover-shadow: 0 26px 42px -20px rgb(0 0 0 / 0.6);
+}
+
+.page
+  .layout[data-layout]
+  .card[data-cards="window"]:not([data-size$="x0"], [data-kind="experience"]) {
+  border-block-start: var(--bar) solid transparent;
+  background-image:
+    radial-gradient(circle, #ff5f57 4.5px, transparent 5px),
+    radial-gradient(circle, #febc2e 4.5px, transparent 5px),
+    radial-gradient(circle, #28c840 4.5px, transparent 5px),
+    linear-gradient(
+      transparent calc(100% - 1px),
+      var(--bio-card-border) calc(100% - 1px)
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--bio-text) 9%, var(--bio-surface)),
+      color-mix(in srgb, var(--bio-text) 14%, var(--bio-surface))
+    );
+  background-origin: border-box;
+  background-clip: border-box;
+  background-repeat: no-repeat;
+  background-position:
+    10px 0,
+    26px 0,
+    42px 0,
+    0 0,
+    0 0;
+  background-size:
+    14px var(--bar),
+    14px var(--bar),
+    14px var(--bar),
+    100% var(--bar),
+    100% var(--bar);
+
+  &:hover {
+    border-block-start-color: transparent;
+  }
+}
+
+/* Pixel: steps instead of corners, like a box of an old game. */
+
+:is(.page, .card)[data-cards="pixel"] {
+  --px: 4px;
+  --line: color-mix(in srgb, var(--bio-border) 80%, var(--bio-text));
+  --bio-card-border: transparent;
+  --bio-card-shadow:
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 rgb(0 0 0 / 0.22),
+    inset var(--px) var(--px) 0 rgb(
+      255 255 255 /
+      calc(0.1 + var(--light) * 0.7)
+    ), var(--px) 0 0 var(--line),
+    calc(var(--px) * -1) 0 0 var(--line), 0 var(--px) 0 var(--line), 0
+    calc(var(--px) * -1) 0 var(--line);
+  --bio-card-hover-shadow:
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 rgb(0 0 0 / 0.22),
+    inset var(--px) var(--px) 0 rgb(
+      255 255 255 /
+      calc(0.1 + var(--light) * 0.7)
+    ), var(--px) 0 0 var(--bio-accent),
+    calc(var(--px) * -1) 0 0 var(--bio-accent), 0 var(--px) 0
+    var(--bio-accent), 0 calc(var(--px) * -1) 0 var(--bio-accent);
+}
+
+.page .card[data-cards="pixel"]:not([data-kind="experience"]),
+.page[data-cards="pixel"] .socialLink {
+  border: 0;
+  border-radius: 0;
+}
+
+.page[data-cards="pixel"] .section {
+  --gap: 20px;
+}
+
+.page[data-motion="true"] :is(a, button).card[data-cards="pixel"] {
+  /* It moves in steps, as everything did then. */
+  transition: transform 160ms steps(3);
+}
+
+/* Even more things in 3D. */
+
+.object[data-shape="monitor"] .solid {
+  --w: min(78cqw, 108cqh);
+  --h: calc(var(--w) * 0.6);
+  --round: calc(var(--w) * 0.035);
+  --thick: calc(var(--w) * 0.045);
+  --layers: 3;
+  --bezel: calc(var(--w) * 0.02);
+  --pitch: -9deg;
+  --yaw: -26deg;
+}
+
+.object[data-shape="monitor"] .turn > * {
+  margin-block-start: calc(var(--h) * -0.64);
+}
+
+.object[data-shape="monitor"] .turn > .neck {
+  inline-size: calc(var(--w) * 0.16);
+  block-size: calc(var(--w) * 0.22);
+  margin: calc(var(--h) * 0.3) 0 0 calc(var(--w) * -0.08);
+  border-radius: 0;
+  background: linear-gradient(90deg, #6f737e, #c5c8d0 45%, #7d818c);
+  transform: translateZ(calc(var(--thick) * -0.8));
+}
+
+.object[data-shape="monitor"] .turn > .foot {
+  inline-size: calc(var(--w) * 0.44);
+  block-size: calc(var(--w) * 0.26);
+  margin: calc(var(--h) * 0.3 + var(--w) * 0.09) 0 0 calc(var(--w) * -0.22);
+  border-radius: calc(var(--w) * 0.04);
+  background: linear-gradient(120deg, #d2d5dc, #858994);
+  transform: rotateX(90deg);
+}
+
+.object[data-shape="monitor"]::after {
+  --fall: min(36cqw, 48cqh);
+}
+
+.object[data-shape="tv"] .solid {
+  --w: min(70cqw, 92cqh);
+  --h: calc(var(--w) * 0.74);
+  --round: calc(var(--w) * 0.06);
+  --thick: calc(var(--w) * 0.34);
+  --layers: 14;
+  --bezel: calc(var(--w) * 0.018);
+  --pitch: -10deg;
+  --yaw: -30deg;
+  --case: #1a1512;
+  --wood: oklch(from var(--bio-accent) 0.56 min(c, 0.13) h);
+}
+
+.object[data-shape="tv"] .turn > * {
+  margin-block-start: calc(var(--h) * -0.42);
+}
+
+.object[data-shape="tv"] .turn > i {
+  background: color-mix(
+    in srgb,
+    var(--wood),
+    #000000 calc(16% + var(--layer) * 3%)
+  );
+}
+
+.object[data-shape="tv"] .turn > .cabinet {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--wood), #ffffff 18%),
+    var(--wood)
+  );
+  transform: translateZ(calc(var(--thick) / 2));
+
+  b {
+    position: absolute;
+    inset: 14% 8% auto auto;
+    inline-size: 12%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+      linear-gradient(#2b2521, #2b2521) 50% / 16% 100% no-repeat,
+      radial-gradient(circle at 34% 28%, #f7ead2, #a08c6c);
+  }
+
+  b:nth-of-type(2) {
+    inset-block-start: 36%;
+    rotate: 62deg;
+  }
+
+  u {
+    position: absolute;
+    inset: 62% 7% auto auto;
+    inline-size: 14%;
+    block-size: 24%;
+    background: repeating-linear-gradient(
+      rgb(0 0 0 / 0.5) 0 2px,
+      transparent 2px 5px
+    );
+  }
+}
+
+.object[data-shape="tv"] .turn > .face {
+  inline-size: calc(var(--w) * 0.68);
+  block-size: calc(var(--h) * 0.82);
+  margin: calc(var(--h) * -0.33) 0 0 calc(var(--w) * -0.44);
+  /* The glass of a tube is round on every side. */
+  border-radius: 14% / 18%;
+  transform: translateZ(calc(var(--thick) / 2 + 1px));
+
+  &::after {
+    background:
+      radial-gradient(
+        ellipse at 30% 18%,
+        rgb(255 255 255 / 0.42),
+        transparent 42%
+      ), radial-gradient(ellipse, transparent 56%, rgb(0 0 0 / 0.5)),
+      repeating-linear-gradient(rgb(0 0 0 / 0.2) 0 1px, transparent 1px 3px);
+  }
+}
+
+.object[data-shape="tv"] .turn > .antenna {
+  inline-size: 0;
+  block-size: 0;
+  margin: calc(var(--h) * -0.42) 0 0;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 -1px;
+    inline-size: 2.5px;
+    block-size: calc(var(--h) * 0.4);
+    border-radius: 2px;
+    background: linear-gradient(#f2f2f4, #7c7e86);
+    transform-origin: 50% 100%;
+    transform: rotate(-34deg);
+  }
+
+  &::after {
+    transform: rotate(34deg);
+  }
+}
+
+.object[data-shape="tv"]::after {
+  --fall: min(32cqw, 44cqh);
+}
+
+.object[data-shape="pass"] .solid {
+  --h: min(74cqh, 104cqw);
+  --w: calc(var(--h) * 0.7);
+  --round: calc(var(--w) * 0.07);
+  --thick: calc(var(--w) * 0.035);
+  --layers: 3;
+  --bezel: calc(var(--w) * 0.05);
+  --pitch: 4deg;
+  --yaw: -20deg;
+  --case: #ffffff;
+}
+
+.object[data-shape="pass"] .turn {
+  /* It hangs from the ribbon. */
+  transform-origin: 0 calc(var(--h) * -0.9);
+}
+
+.object[data-shape="pass"] .turn > * {
+  margin-block-start: calc(var(--h) * -0.4);
+}
+
+.object[data-shape="pass"] .turn > .lanyard {
+  inline-size: 0;
+  block-size: 0;
+  margin: calc(var(--h) * -0.36) 0 0;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 calc(var(--w) * -0.05);
+    inline-size: calc(var(--w) * 0.1);
+    block-size: calc(var(--h) * 0.9);
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--bio-accent), #000000 22%),
+      var(--bio-accent) 30% 70%,
+      color-mix(in srgb, var(--bio-accent), #000000 22%)
+    );
+    transform-origin: 50% 100%;
+    transform: translateZ(-1px) rotate(-16deg);
+  }
+
+  &::after {
+    transform: rotate(16deg);
+  }
+}
+
+.object[data-shape="pass"] .turn > .slot {
+  inline-size: calc(var(--w) * 0.24);
+  block-size: calc(var(--w) * 0.06);
+  margin: calc(var(--h) * -0.4 + var(--w) * 0.075) 0 0 calc(var(--w) * -0.12);
+  border-radius: 99px;
+  background: #17171b;
+  box-shadow: 0 0 0 calc(var(--w) * 0.018) #ffffff;
+  transform: translateZ(calc(var(--thick) / 2 + 1px));
+}
+
+.object[data-shape="card"] .solid {
+  --w: min(80cqw, 124cqh);
+  --h: calc(var(--w) * 0.63);
+  --round: calc(var(--w) * 0.055);
+  --thick: calc(var(--w) * 0.024);
+  --bezel: 0px;
+  --pitch: 22deg;
+  --yaw: -26deg;
+  --roll: 8deg;
+}
+
+.object[data-shape="card"] .turn > .chip {
+  inline-size: calc(var(--w) * 0.13);
+  block-size: calc(var(--w) * 0.1);
+  margin: calc(var(--w) * -0.1) 0 0 calc(var(--w) * -0.41);
+  border-radius: calc(var(--w) * 0.018);
+  background:
+    linear-gradient(#0004, #0004) 50% / 100% 1px no-repeat,
+    linear-gradient(#0004, #0004) 33% / 1px 100% no-repeat,
+    linear-gradient(#0004, #0004) 67% / 1px 100% no-repeat,
+    linear-gradient(135deg, #fbe9a8, #c79a3a 60%, #f3d680);
+  transform: translateZ(calc(var(--thick) / 2 + 1px));
+}
+
+/* The light of the card goes across it, instead of staying on the glass. */
+.object[data-shape="card"] .face::after {
+  inset: 0 -60%;
+  background: linear-gradient(
+    112deg,
+    transparent 40%,
+    rgb(255 255 255 / 0.42) 48%,
+    rgb(255 255 255 / 0.12) 53%,
+    transparent 60%
+  );
+}
+
+.object[data-shape="card"]::after {
+  --fall: min(32cqw, 46cqh);
+}
+
+/* A gem is eight triangles: half as tall again as it is wide. */
+.object[data-shape="gem"] .solid {
+  --w: min(54cqw, 56cqh);
+  --h: var(--w);
+  --round: 0px;
+  --pitch: -12deg;
+  --yaw: -20deg;
+}
+
+.facet,
+.crystal i {
+  --long: calc(var(--w) * 0.9014);
+  position: absolute;
+  inline-size: var(--w);
+  block-size: var(--long);
+  margin: calc(var(--long) * -1) 0 0 calc(var(--w) / -2);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 100%;
+  transform: rotateY(calc(var(--side) * 90deg)) translateZ(calc(var(--w) / 2))
+    rotateX(33.69deg);
+
+  &[data-below] {
+    margin-block-start: 0;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    transform-origin: 50% 0;
+    transform: rotateY(calc(var(--side) * 90deg)) translateZ(calc(var(--w) / 2))
+      rotateX(-33.69deg);
+  }
+}
+
+.object[data-shape="gem"] .facet {
+  display: grid;
+  place-items: center;
+  margin: calc(var(--long) * -1) 0 0 calc(var(--w) / -2);
+  background: linear-gradient(
+    calc(150deg + var(--side) * 40deg),
+    oklch(from var(--tone) calc(l + 0.26) c h),
+    oklch(from var(--tone) calc(l - 0.04 - var(--side) * 0.03) c calc(h + 24))
+  );
+  color: #ffffff;
+
+  &[data-below] {
+    margin-block-start: 0;
+    background: linear-gradient(
+      calc(20deg + var(--side) * 30deg),
+      oklch(from var(--tone) calc(l + 0.1) c calc(h + 40)),
+      oklch(from var(--tone) calc(l - 0.18 + var(--side) * 0.04) c h)
+    );
+  }
+
+  img {
+    object-fit: cover;
+  }
+
+  svg {
+    inline-size: 24%;
+    block-size: auto;
+    margin-block-start: 34%;
+  }
+
+  /* An edge that catches the light. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      102deg,
+      rgb(255 255 255 / 0.5) 20%,
+      transparent 48%,
+      rgb(0 0 0 / 0.22)
+    );
+  }
+}
+
+.object[data-shape="cassette"] .solid {
+  --w: min(80cqw, 122cqh);
+  --h: calc(var(--w) * 0.63);
+  --round: calc(var(--w) * 0.035);
+  --thick: calc(var(--w) * 0.1);
+  --bezel: 0px;
+  --pitch: 14deg;
+  --yaw: -26deg;
+  --roll: 4deg;
+  --case: #2a2b32;
+}
+
+.object[data-shape="cassette"] .turn > .face {
+  inline-size: calc(var(--w) * 0.86);
+  block-size: calc(var(--h) * 0.68);
+  margin: calc(var(--h) * -0.41) 0 0 calc(var(--w) * -0.43);
+  border-radius: calc(var(--w) * 0.02);
+  transform: translateZ(calc(var(--thick) / 3 + 1px));
+
+  > svg {
+    inline-size: 13%;
+    margin-block-end: 26%;
+  }
+}
+
+.reels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.object[data-shape="cassette"] .turn > .reels {
+  inline-size: calc(var(--w) * 0.5);
+  block-size: calc(var(--w) * 0.15);
+  margin: calc(var(--w) * -0.06) 0 0 calc(var(--w) * -0.25);
+  border-radius: calc(var(--w) * 0.075);
+  background: #15151a;
+  padding: calc(var(--w) * 0.018);
+  transform: translateZ(calc(var(--thick) / 3 + 2px));
+
+  b {
+    block-size: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, #15151a 34%, transparent 36%),
+      repeating-conic-gradient(#15151a 0 14deg, #f1f1f4 14deg 60deg);
+  }
+}
+
+.object[data-shape="cassette"]::after {
+  --fall: min(34cqw, 48cqh);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] {
+    :is([data-shape="monitor"], [data-shape="tv"], [data-shape="cassette"])
+      > .solid
+      > .turn {
+      animation: sway 8s ease-in-out infinite alternate;
+    }
+
+    [data-shape="card"] > .solid > .turn {
+      animation: sway 6s ease-in-out infinite alternate;
+    }
+
+    [data-shape="card"] .face::after {
+      animation: glint 6s ease-in-out infinite;
+    }
+
+    [data-shape="pass"] > .solid > .turn {
+      animation: dangle 4.6s ease-in-out infinite alternate;
+    }
+
+    [data-shape="gem"] > .solid > .turn {
+      animation: spinCube 16s linear infinite;
+    }
+
+    .reels b {
+      animation: spinDisc 5s linear infinite;
+    }
+
+    .card[data-cards="aurora"]:not(
+        [data-kind="image"],
+        [data-kind="experience"],
+        [data-filled="true"]
+      )::before {
+      animation: drift 26s linear calc(var(--index, 0) * -3s) infinite;
+    }
+  }
+}
+
+@keyframes glint {
+  0%,
+  25% {
+    transform: translateX(-46%);
+  }
+  75%,
+  100% {
+    transform: translateX(46%);
+  }
+}
+
+@keyframes dangle {
+  from {
+    transform: rotateZ(-5deg) rotateY(-14deg);
+  }
+  to {
+    transform: rotateZ(5deg) rotateY(16deg);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* What shows a picture turns to face who points at its card. */
+@media (hover: hover) and (pointer: fine) and (
+    prefers-reduced-motion: no-preference
+  ) {
+  .page[data-motion="true"] :is(a, button).card:hover .object {
+    &:is(
+        [data-shape="screen"],
+        [data-shape="phone"],
+        [data-shape="card"],
+        [data-shape="cassette"],
+        [data-shape="pass"],
+        [data-shape="document"]
+      )
+      .solid {
+      --pitch: 3deg;
+      --yaw: -9deg;
+      --roll: 0deg;
+      transition-duration: 420ms;
+    }
+
+    &:is([data-shape="laptop"], [data-shape="monitor"], [data-shape="tv"])
+      .solid {
+      --pitch: -10deg;
+      --yaw: -8deg;
+      transition-duration: 420ms;
+    }
+  }
+}
+
+/* Meteors: they fall one at a time over a still sky. */
+
+.meteors {
+  position: absolute;
+  inset: 0;
+
+  u {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 30% 40%, var(--bio-text) 1px, transparent 1.6px)
+      0 0 / 113px 127px,
+      radial-gradient(
+        circle at 70% 20%,
+        var(--bio-accent) 1.3px,
+        transparent 1.9px
+      )
+      0 0 / 197px 173px;
+    opacity: calc(0.42 - var(--light) * 0.14);
+  }
+
+  i {
+    position: absolute;
+    inset-inline-start: calc(mod(var(--step) * 37, 100) * 1.1%);
+    inset-block-start: calc(mod(var(--step) * 29, 96) * 1%);
+    inline-size: calc(7rem + mod(var(--step) * 5, 7) * 1.3rem);
+    block-size: 2px;
+    border-radius: 2px;
+    background: linear-gradient(
+      90deg,
+      color-mix(
+        in srgb,
+        var(--bio-accent),
+        #ffffff calc((1 - var(--light)) * 60%)
+      ),
+      var(--bio-accent) 12%,
+      transparent
+    );
+    rotate: -36deg;
+    opacity: calc(0.7 - mod(var(--step), 4) * 0.12);
+  }
+}
+
+/* Lava: drops that go up, change shape and come back down. */
+
+.lava {
+  position: absolute;
+  inset: 0;
+
+  i {
+    --size: calc(6rem + mod(var(--step) * 5, 7) * 2.1rem);
+    position: absolute;
+    inset-inline-start: calc(mod(var(--step) * 43, 100) * 1% - 3rem);
+    inset-block-end: calc(mod(var(--step) * 31, 90) * 1% - 4rem);
+    inline-size: var(--size);
+    block-size: calc(var(--size) * 1.12);
+    border-radius: 56% 44% 48% 52% / 46% 54% 44% 56%;
+    background: radial-gradient(
+      circle at 36% 28%,
+      oklch(from var(--bio-accent) calc(l + 0.16) c calc(h + 24)),
+      oklch(from var(--bio-accent) l c calc(h - var(--step) * 7)) 48%,
+      oklch(from var(--bio-accent) calc(l - 0.16) c calc(h - 34))
+    );
+    opacity: calc(0.78 - var(--light) * 0.28);
+  }
+}
+
+.page[data-background="lava"] .backdrop {
+  background: linear-gradient(
+    transparent 40%,
+    color-mix(in srgb, var(--bio-accent) 26%, transparent)
+  );
+}
+
+/* Crystals that float around the page, each at its own distance. */
+
+.crystal {
+  --w: min(15cqi, 11rem);
+  position: absolute;
+  inset: 20% auto auto 89%;
+  transform-style: preserve-3d;
+  transform: rotateX(-14deg) rotateZ(14deg);
+
+  > span {
+    position: absolute;
+    transform-style: preserve-3d;
+    transform: rotateY(24deg);
+  }
+
+  &:nth-child(2) {
+    --w: min(19cqi, 14rem);
+    inset: 80% auto auto 5%;
+    transform: rotateX(-10deg) rotateZ(-18deg);
+  }
+
+  &:nth-child(3) {
+    --w: min(7cqi, 5rem);
+    inset: 7% auto auto 66%;
+  }
+
+  &:nth-child(4) {
+    --w: min(9cqi, 6.5rem);
+    inset: 74% auto auto 90%;
+    transform: rotateX(-18deg) rotateZ(-10deg);
+  }
+
+  &:nth-child(5) {
+    --w: min(5cqi, 3.4rem);
+    inset: 92% auto auto 58%;
+  }
+
+  i {
+    background: linear-gradient(
+      calc(140deg + var(--side) * 50deg),
+      color-mix(in srgb, var(--bio-accent), #ffffff 62%),
+      oklch(from var(--bio-accent) l c calc(h + var(--side) * 26)) 46%,
+      oklch(from var(--bio-accent) calc(l - 0.24) c calc(h - 30))
+    );
+    opacity: calc(0.72 - var(--light) * 0.16);
+  }
+
+  i[data-below] {
+    opacity: calc(0.56 - var(--light) * 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] {
+    .meteors i {
+      animation: meteor calc(7s + mod(var(--step) * 3, 5) * 1.4s) linear
+        calc(var(--step) * -1.9s) infinite;
+    }
+
+    .lava i {
+      animation:
+        lavaRise calc(17s + mod(var(--step) * 3, 5) * 3s) ease-in-out
+        calc(var(--step) * -5s) infinite alternate,
+        lavaShape 11s ease-in-out calc(var(--step) * -2s) infinite alternate;
+    }
+
+    .crystal > span {
+      animation: spinGem 24s linear infinite;
+    }
+
+    .crystal:nth-child(even) > span {
+      animation-duration: 34s;
+      animation-direction: reverse;
+    }
+  }
+}
+
+/* It crosses the window in a third of its time, and waits out of sight. */
+@keyframes meteor {
+  0% {
+    transform: translateX(46rem);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.85;
+  }
+  26% {
+    opacity: 0.7;
+  }
+  34%,
+  100% {
+    transform: translateX(-46rem);
+    opacity: 0;
+  }
+}
+
+@keyframes lavaRise {
+  from {
+    translate: 0 14vh;
+  }
+  to {
+    translate: 1.6rem -46vh;
+  }
+}
+
+@keyframes lavaShape {
+  from {
+    transform: rotate(-14deg) scale(0.94, 1.1);
+  }
+  to {
+    transform: rotate(38deg) scale(1.1, 0.92);
+  }
+}
+
+@keyframes spinGem {
+  from {
+    transform: rotateY(24deg);
+  }
+  to {
+    transform: rotateY(384deg);
+  }
+}
+
+/* More ways to come in, and more things a card does by itself. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"][data-entrance="unfold"] :is(.card, .sectionHeader) {
+    animation-name: unfoldIn;
+    animation-duration: 720ms;
+    animation-delay: calc(var(--index, 0) * 70ms);
+  }
+
+  .page[data-motion="true"][data-entrance="drop"] :is(.card, .sectionHeader) {
+    animation-name: dropIn;
+    animation-duration: 640ms;
+    animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+    animation-delay: calc(var(--index, 0) * 60ms);
+  }
+
+  .page[data-motion="true"][data-entrance="door"] :is(.card, .sectionHeader) {
+    animation-name: doorIn;
+    animation-duration: 760ms;
+    animation-delay: calc(var(--index, 0) * 70ms);
+  }
+
+  .page[data-motion="true"] .layout .card[data-effect="swing"] {
+    animation:
+      rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--index, 0) * 45ms)
+      backwards,
+      swing 3.2s ease-in-out calc(var(--index, 0) * -0.7s) infinite alternate;
+  }
+
+  .page[data-motion="true"] .layout .card[data-effect="jelly"] {
+    animation:
+      rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--index, 0) * 45ms)
+      backwards,
+      jelly 4.4s ease-in-out 1.4s infinite;
+  }
+
+  .page[data-motion="true"] .layout .card[data-effect="turn"] {
+    animation:
+      rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--index, 0) * 45ms)
+      backwards,
+      turnRound 8s cubic-bezier(0.645, 0.045, 0.355, 1) 2s infinite;
+  }
+}
+
+@keyframes unfoldIn {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateX(-82deg);
+    transform-origin: 50% 0;
+  }
+  to {
+    transform: perspective(900px) rotateX(0deg);
+    transform-origin: 50% 0;
+  }
+}
+
+@keyframes dropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-64px) rotate(-3deg);
+  }
+}
+
+@keyframes doorIn {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateY(74deg);
+    transform-origin: 0 50%;
+  }
+  to {
+    transform: perspective(1000px) rotateY(0deg);
+    transform-origin: 0 50%;
+  }
+}
+
+@keyframes swing {
+  from {
+    rotate: -1.8deg;
+    transform-origin: 50% -30px;
+  }
+  to {
+    rotate: 1.8deg;
+    transform-origin: 50% -30px;
+  }
+}
+
+@keyframes jelly {
+  0%,
+  76%,
+  100% {
+    scale: 1 1;
+  }
+  80% {
+    scale: 1.04 0.95;
+  }
+  85% {
+    scale: 0.97 1.035;
+  }
+  90% {
+    scale: 1.018 0.985;
+  }
+  95% {
+    scale: 0.994 1.006;
+  }
+}
+
+@keyframes turnRound {
+  0%,
+  86% {
+    rotate: y 0deg;
+  }
+  100% {
+    rotate: y 360deg;
+  }
+}
+
+/* A ring of pictures in 3D, turned by `carousel.tsx`. */
+
+.carousel {
+  container-type: inline-size;
+  margin-inline: calc(var(--pad) * -1);
+  perspective: 1100px;
+  perspective-origin: 50% -20%;
+  overflow: clip;
+  /* Fingers going up and down still scroll the page. */
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--bio-text);
+    outline-offset: -3px;
+  }
+
+  > ul {
+    --wide: clamp(132px, 30cqi, 230px);
+    --radius: calc(var(--wide) * 0.57 / tan(180deg / var(--count)));
+    position: relative;
+    inline-size: var(--wide);
+    aspect-ratio: 4 / 5;
+    margin: 52px auto 14px;
+    transform-style: preserve-3d;
+    translate: 0 0 calc(var(--radius) * -1);
+    list-style: none;
+  }
+
+  li {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transform: rotateY(calc(var(--place) * 360deg / var(--count)))
+      translateZ(var(--radius));
+  }
+
+  /* The back of a picture, as of a print. */
+  li::before,
+  li > * {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: min(16px, var(--bio-radius));
+    backface-visibility: hidden;
+  }
+
+  li::before {
+    content: "";
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--bio-accent) 34%, var(--bio-surface)),
+      color-mix(in srgb, var(--bio-text) 14%, var(--bio-surface))
+    );
+    transform: rotateY(180deg);
+  }
+
+  img {
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  li span {
+    position: absolute;
+    inset: auto 0 0;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
+    padding: 36px 14px 12px;
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}
+
+/* Before and after. */
+
+.compare {
+  position: relative;
+  overflow: clip;
+  aspect-ratio: 16 / 10;
+  border-radius: min(16px, var(--bio-radius));
+  background: color-mix(in srgb, currentColor 8%, transparent);
+
+  &:has(input:focus-visible) {
+    outline: 3px solid var(--bio-text);
+    outline-offset: 3px;
+  }
+
+  > span[data-side] {
+    position: absolute;
+    inset: 0;
+  }
+
+  > span[data-side="before"] {
+    clip-path: inset(0 calc(100% - var(--at)) 0 0);
+  }
+
+  img {
+    object-fit: cover;
+  }
+
+  small {
+    position: absolute;
+    inset: 12px 12px auto auto;
+    border-radius: 99px;
+    background: rgb(0 0 0 / 0.62);
+    padding: 4px 11px;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  [data-side="before"] small {
+    inset-inline: 12px auto;
+  }
+
+  /* Wider than the pictures by half of its handle on each side, so that the
+     middle of the handle is where the line is. */
+  input {
+    position: absolute;
+    inset: 0 -24px;
+    inline-size: calc(100% + 48px);
+    block-size: 100%;
+    margin: 0;
+    appearance: none;
+    background: none;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+
+    &::-webkit-slider-runnable-track {
+      block-size: 100%;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      inline-size: 48px;
+      block-size: 100%;
+    }
+
+    &::-moz-range-thumb {
+      inline-size: 48px;
+      block-size: 100%;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+}
+
+.compareLine {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--at);
+  inline-size: 0;
+  pointer-events: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 -1.5px;
+    background: #ffffff;
+    box-shadow: 0 0 8px rgb(0 0 0 / 0.45);
+  }
+
+  svg {
+    position: absolute;
+    inset: 50% auto auto 0;
+    translate: -50% -50%;
+    box-sizing: content-box;
+    border-radius: 50%;
+    background: #ffffff;
+    padding: 11px;
+    color: #17171b;
+    box-shadow: 0 4px 14px -2px rgb(0 0 0 / 0.6);
+    transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+.compare input:active + .compareLine svg {
+  scale: 0.9;
+}
+
+/* Foil to scratch. */
+
+.page .layout[data-layout] .card[data-widget="scratch"] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 12px;
+}
+
+.scratch {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-block-size: 96px;
+  overflow: clip;
+  border-radius: min(14px, var(--bio-radius));
+  background: color-mix(in srgb, var(--bio-accent) 18%, transparent);
+}
+
+.card[data-size$="x0"] .scratch {
+  min-block-size: 36px;
+}
+
+.secret {
+  align-self: center;
+  padding: 14px 16px;
+  font-size: clamp(1rem, 2.4cqi, 1.5rem);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.foil {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  background: #b4b8c3;
+  cursor: grab;
+  touch-action: none;
+
+  &[data-painted] {
+    background: none;
+  }
+}
+
+.foilHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: #1c1d22;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  /* The finger reaches the foil under it; the keyboard still presses it. */
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.page .foilHint:focus-visible {
+  outline-offset: -4px;
+  outline-color: #1c1d22;
+}
+
+.foil[data-touched] + .foilHint,
+.scratch[data-open] .foilHint {
+  opacity: 0;
+}
+
+.foil {
+  transition: opacity 420ms ease;
+}
+
+.scratch[data-open] .foil {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (scripting: none) {
+  .foil,
+  .foilHint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] .scratch[data-open] .secret {
+    animation: found 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+}
+
+@keyframes found {
+  from {
+    scale: 0.92;
+  }
+}
+
+/* A line of words that never ends. */
+
+.marquee {
+  display: flex;
+  overflow: hidden;
+  font-size: clamp(1.375rem, 4.4cqi, 2.75rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+
+  ul {
+    display: flex;
+    flex: none;
+    list-style: none;
+  }
+
+  li {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  li::after {
+    content: "✦" / "";
+    margin-inline: 0.55em;
+    color: var(--bio-accent);
+    font-size: 0.6em;
+    vertical-align: 0.2em;
+  }
+}
+
+.card[data-filled="true"] .marquee li::after {
+  color: inherit;
+}
+
+/* As wide as the card, and faint at both ends. */
+.page .layout[data-layout] .card[data-widget="marquee"] {
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: 0;
+
+  > strong {
+    padding-inline: var(--pad);
+    font-size: 0.875rem;
+    opacity: 0.75;
+  }
+
+  > .marquee {
+    mask: linear-gradient(90deg, transparent, black 8% 92%, transparent);
+  }
+}
+
+.card[data-widget="marquee"][data-size$="x0"] .marquee {
+  font-size: 1.125rem;
+}
+
+/* Standing still, it shows each phrase once, on as many lines as it takes. */
+.page:not([data-motion="true"]) .marquee,
+.page[data-still="true"] .marquee {
+  padding-inline: var(--pad);
+
+  ul {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+
+  :is(ul, li)[aria-hidden] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    padding-inline: var(--pad);
+
+    ul {
+      flex: 1;
+      flex-wrap: wrap;
+    }
+
+    :is(ul, li)[aria-hidden] {
+      display: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"]:not([data-still="true"]) .marquee ul {
+    animation: runPast var(--lap) linear infinite;
+  }
+
+  .page[data-motion="true"] .marquee[data-back] ul {
+    animation-direction: reverse;
+  }
+
+  .page[data-motion="true"] .marquee:hover ul {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes runPast {
+  to {
+    transform: translateX(-100%);
+  }
 }

@@ -20,6 +20,7 @@ import {
   Clock,
   Copy,
   Cpu,
+  Eraser,
   Eye,
   EyeOff,
   Grid3x3,
@@ -31,9 +32,12 @@ import {
   ListOrdered,
   MapPin,
   MessageCircleQuestion,
+  MoveHorizontal,
   Package,
   QrCode,
+  Rotate3d,
   Rss,
+  SquareSplitHorizontal,
   SquareTerminal,
   Star,
   Timer,
@@ -82,6 +86,10 @@ const typeIcons = {
   gallery: Images,
   list: ListOrdered,
   qr: QrCode,
+  carousel: Rotate3d,
+  compare: SquareSplitHorizontal,
+  scratch: Eraser,
+  marquee: MoveHorizontal,
 }
 
 /** Where a block leads, short enough for one line. */

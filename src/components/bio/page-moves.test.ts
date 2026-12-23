@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { bioTarget, entranceDelays, followTrail, goesBack } from "./page-moves"
+import {
+  bioTarget,
+  entranceDelays,
+  followTrail,
+  goesBack,
+  moveKind,
+} from "./page-moves"
 
 const here = "https://vigab.cc/"
 
@@ -49,4 +55,24 @@ it("never makes the last card wait for long", () => {
   expect(entranceDelays(3, 100)).toEqual([100, 145, 190])
   expect(entranceDelays(40, 100).at(-1)).toBeLessThan(420)
   expect(entranceDelays(0, 100)).toEqual([])
+})
+
+describe("moveKind", () => {
+  const usual = {
+    still: false,
+    chosen: "auto",
+    same: false,
+    card: true,
+  } as const
+
+  it("chooses by itself until the owner of the page does", () => {
+    expect(moveKind(usual)).toBe("open")
+    expect(moveKind({ ...usual, card: false })).toBe("drift")
+    expect(moveKind({ ...usual, same: true })).toBe("same")
+    expect(moveKind({ ...usual, chosen: "cube", same: true })).toBe("cube")
+  })
+
+  it("only fades for who wants less motion", () => {
+    expect(moveKind({ ...usual, still: true, chosen: "cube" })).toBe("fade")
+  })
 })
