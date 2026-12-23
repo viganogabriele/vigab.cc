@@ -4076,19 +4076,27 @@
     prefers-reduced-motion: no-preference
   ) {
   .page[data-motion="true"] {
-    --spring: linear(
-      0,
-      0.22 6%,
-      0.62 14%,
-      0.93 23%,
-      1.07 31%,
-      1.09 37%,
-      1.05 46%,
-      1.005 57%,
-      0.985 67%,
-      0.995 80%,
-      1
-    );
+    --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Safari learned it with 17.2. A curve it does not know would take the whole
+     transition away. */
+  @supports (transition-timing-function: linear(0, 1)) {
+    .page[data-motion="true"] {
+      --spring: linear(
+        0,
+        0.22 6%,
+        0.62 14%,
+        0.93 23%,
+        1.07 31%,
+        1.09 37%,
+        1.05 46%,
+        1.005 57%,
+        0.985 67%,
+        0.995 80%,
+        1
+      );
+    }
   }
 
   .page[data-depth="tilt"][data-motion="true"]

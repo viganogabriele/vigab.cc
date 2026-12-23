@@ -13,12 +13,14 @@ export function restCards(page: HTMLElement) {
     },
     { rootMargin: "25% 0px" }
   )
+  const cards = page.querySelectorAll("[data-size]")
   const timer = setTimeout(() => {
-    for (const card of page.querySelectorAll("[data-size]"))
-      observer.observe(card)
+    for (const card of cards) observer.observe(card)
   }, ENTERED_MS)
   return () => {
     clearTimeout(timer)
     observer.disconnect()
+    // The page can stay, in another language.
+    for (const card of cards) card.removeAttribute("data-away")
   }
 }

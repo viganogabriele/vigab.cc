@@ -88,8 +88,8 @@ import { DeleteUrlDialog } from "./delete-url-dialog"
 import { useDomain } from "./domain-provider"
 import { EditUrlDialog } from "./edit-url-dialog"
 import { IconButton } from "./icon-button"
-import { Insights, ProjectFilter } from "./insights"
 import { PaginationControls } from "./pagination"
+import { ProjectFilter } from "./project-filter"
 import { Badge } from "./ui/badge"
 import { Checkbox } from "./ui/checkbox"
 import { Toggle } from "./ui/toggle"
@@ -99,6 +99,8 @@ import { MobileRow, UrlRecordRow } from "./url-record-row"
 function ReloadNotice() {
   useEffect(() => {
     toast.error("This part of the dashboard could not be loaded.", {
+      // Many parts can be missing at once: one notice is enough.
+      id: "reload",
       duration: Number.POSITIVE_INFINITY,
       action: { label: "Reload", onClick: () => window.location.reload() },
     })
@@ -115,6 +117,19 @@ const BioEditor = dynamic(loadBioEditor, {
   ssr: false,
   loading: () => <BioEditorSkeleton />,
 })
+const Insights = dynamic(
+  () =>
+    import("./insights").then(
+      (insights) => insights.Insights,
+      () => ReloadNotice
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div aria-busy="true" className="h-96 animate-pulse rounded-xl bg-card" />
+    ),
+  }
+)
 const QrCodeDialog = dynamic(
   () =>
     import("./qr-code-dialog").then(

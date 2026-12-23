@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { Bot, Copy, Download, Share2, X } from "lucide-react"
 import { useId, useState } from "react"
-import { apiPath, useOverview, useProjects, useReports } from "@/hooks/platform"
+import { apiPath, useOverview, useReports } from "@/hooks/platform"
 import { useAction } from "@/hooks/use-action"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,7 @@ import { request } from "./bio/editor/api"
 import { useDomain } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { OverviewView } from "./overview"
+import { ProjectFilter } from "./project-filter"
 import { Button } from "./ui/button"
 import {
   Card,
@@ -39,42 +40,6 @@ import {
   SelectValue,
 } from "./ui/select"
 import { Toggle } from "./ui/toggle"
-
-const ALL = "__all__"
-
-export function ProjectFilter({
-  value,
-  onChange,
-  className,
-}: {
-  value?: string
-  onChange: (project?: string) => void
-  className?: string
-}) {
-  const { data: projects = [] } = useProjects()
-  return (
-    <Select
-      value={value ?? ALL}
-      onValueChange={(next) => onChange(next === ALL ? undefined : next)}
-      disabled={!projects.length && !value}
-    >
-      <SelectTrigger
-        aria-label="Filter by project"
-        className={cn("w-full", className)}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL}>All projects</SelectItem>
-        {projects.map(({ name }) => (
-          <SelectItem key={name} value={name}>
-            {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
 
 /** Pages with these numbers for people without an account. */
 function ReportsDialog({
