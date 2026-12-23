@@ -18,12 +18,15 @@ function Segmented<T extends string>({
   options,
   onChange,
   className,
+  iconOnly,
 }: {
   label: string
   value: T
   options: readonly { value: T; label: string; icon?: React.ReactNode }[]
   onChange: (value: T) => void
   className?: string
+  /** Shows only the icons, with the labels as their names. */
+  iconOnly?: boolean
 }) {
   return (
     <ToggleGroup.Root
@@ -38,13 +41,15 @@ function Segmented<T extends string>({
         <ToggleGroup.Item
           key={option.value}
           value={option.value}
+          aria-label={iconOnly ? option.label : undefined}
+          title={iconOnly ? option.label : undefined}
           className={cn(
             segmentedItem,
             "data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
           )}
         >
           {option.icon}
-          {option.label}
+          {!iconOnly && option.label}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>

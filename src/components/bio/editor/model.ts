@@ -16,9 +16,11 @@ import {
   type BioBlockLook,
   type BioItem,
   type BioPhoneLook,
+  type BioTabletLook,
   bioBlockLookSchema,
   bioFeedUrlSchema,
   bioPhoneLookSchema,
+  bioTabletLookSchema,
   fitsBioQr,
   isSafeHref,
   isSafeHttpUrl,
@@ -31,6 +33,7 @@ import {
   validTech,
   validTerminal,
 } from "@/lib/widget-data"
+import { type BioScreen, showsOn } from "../bio-presentation"
 
 export type Block = Pick<
   BioBlock,
@@ -355,6 +358,7 @@ export function applyCover(doc: Doc, original: Block, image_url: string): Doc {
 
 const plainLook = bioBlockLookSchema.parse({})
 const plainPhone = bioPhoneLookSchema.parse({})
+const plainTablet = bioTabletLookSchema.parse({})
 
 /** One change of the look; without any left, the card is like the page. */
 export function withLook(b: Block, change: Partial<BioBlockLook>) {
@@ -365,25 +369,93 @@ export function withLook(b: Block, change: Partial<BioBlockLook>) {
   return plain ? null : look
 }
 
-/** What phones do differently with a card. */
+/** What phones or tablets do differently with a card. */
 export const phoneLook = (b: Block): BioPhoneLook => ({
   ...plainPhone,
   ...b.look?.phone,
 })
+export const tabletLook = (b: Block): BioTabletLook => ({
+  ...plainTablet,
+  ...b.look?.tablet,
+})
 
-/** One change of the look on phones. */
-export function withPhone(b: Block, change: Partial<BioPhoneLook>) {
-  const phone = { ...phoneLook(b), ...change }
-  const same = Object.values(phone).every((value) => value === "auto")
-  return withLook(b, { phone: same ? null : phone })
+/** One change of the look on phones or tablets. */
+export function withScreen(
+  b: Block,
+  screen: "phone" | "tablet",
+  change: Partial<BioPhoneLook>
+) {
+  const own = {
+    ...(screen === "phone" ? phoneLook(b) : tabletLook(b)),
+    ...change,
+  }
+  const same = Object.values(own).every((value) => value === "auto")
+  return withLook(b, { [screen]: same ? null : own })
+}
+
+/** A card put on one kind of screen, or taken away from it. */
+export function withPresence(b: Block, screen: BioScreen, on: boolean) {
+  if (screen === "tablet") {
+    const like = showsOn(b.look, "desktop") === on
+    const show = like ? "auto" : on ? "on" : "off"
+    const tablet = { ...tabletLook(b), show } as const
+    const same = Object.values(tablet).every((value) => value === "auto")
+    return withLook(b, { tablet: same ? null : tablet })
+  }
+  const other = screen === "phone" ? "desktop" : "phone"
+  return withLook(b, { show: on ? "all" : other })
 }
 
 /** Whether a card ignores the card style of the page. */
 export const hasOwnStyle = ({ look }: Block) =>
   !!look &&
-  [look, look.phone].some(
+  [look, look.phone, look.tablet].some(
     (part) => !!part && (part.cards !== "auto" || part.corners !== "auto")
   )
+
+/* Moving and resizing on the page itself */
+
+/** The size a card has on one kind of screen. */
+export function sizeOn(b: Block, screen: BioScreen): Block["bento_size"] {
+  const own = screen === "desktop" ? "auto" : b.look?.[screen]?.size
+  return own && own !== "auto" ? own : b.bento_size
+}
+
+/** Another size on one kind of screen. Large screens decide for the others. */
+export function resize(
+  b: Block,
+  screen: BioScreen,
+  size: Block["bento_size"]
+): Block {
+  if (screen === "desktop") return { ...b, bento_size: size }
+  const own = size === b.bento_size ? "auto" : size
+  return { ...b, look: withScreen(b, screen, { size: own }) }
+}
+
+/** What moves together: a heading takes the cards below it along. */
+export function movedWith(blocks: Block[], key: string): string[] {
+  const from = blocks.findIndex((b) => b.key === key)
+  if (blocks[from]?.block_type !== "section") return [key]
+  const next = blocks.findIndex(
+    (b, index) => index > from && b.block_type === "section"
+  )
+  return blocks
+    .slice(from, next < 0 ? undefined : next)
+    .filter((b) => b.block_type !== "social")
+    .map((b) => b.key)
+}
+
+/** Where something can be dropped: beside a block that stays where it is. */
+export type Spot = { side: "before" | "after"; of: string }
+
+export function place(blocks: Block[], keys: string[], { side, of }: Spot) {
+  if (keys.includes(of)) return blocks
+  const moved = blocks.filter((b) => keys.includes(b.key))
+  const rest = blocks.filter((b) => !keys.includes(b.key))
+  const index = rest.findIndex((b) => b.key === of)
+  if (index < 0) return blocks
+  return rest.toSpliced(index + (side === "after" ? 1 : 0), 0, ...moved)
+}
 
 /** Tell a link, an email or a phone number from words typed to search. */
 export function looksLikeLink(raw: string) {

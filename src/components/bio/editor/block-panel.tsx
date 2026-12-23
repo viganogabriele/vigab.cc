@@ -203,6 +203,7 @@ export type BlockTab = (typeof sections)[number]["value"]
 
 export function BlockPanel({
   block,
+  slug,
   onCover,
   tab,
   setTab,
@@ -218,6 +219,8 @@ export function BlockPanel({
   remove,
 }: {
   block: Block
+  /** The page this block is on; null for the main one. */
+  slug: string | null
   onCover: (url: string) => void
   tab: BlockTab
   setTab: (tab: BlockTab) => void
@@ -594,7 +597,7 @@ export function BlockPanel({
                 )
               }
             />
-            <AudienceFields block={block} page={page} set={set} />
+            <AudienceFields block={block} page={page} slug={slug} set={set} />
           </>
         )}
 

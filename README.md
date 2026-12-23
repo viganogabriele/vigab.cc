@@ -47,7 +47,7 @@ vendor, no per-click pricing.
 
 30 themes that differ in structure, not only in color. Each one is a starting
 point: mix 21 backgrounds, 16 card styles, 11 fonts and 4 header layouts, or give a
-single card its own look, on every screen or only on phones.
+single card its own look, on every screen or only on phones or tablets.
 
 <p align="center">
   <img src="docs/media/themes-reel.webp" alt="The same bio page in ten themes, one after the other" width="100%">

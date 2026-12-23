@@ -5768,16 +5768,22 @@ button.socialLink {
     100% 0 / 51% 100% no-repeat;
 }
 
-/* A card for one kind of screen leaves the other. */
+/* A card made for some kinds of screen leaves the others. */
 
-@container bio-page (min-width: 640px) {
-  .sections [data-screen="phone"][data-screen] {
+@container bio-page (max-width: 639.98px) {
+  .sections [data-screen]:not([data-screen~="phone"]) {
     display: none;
   }
 }
 
-@container bio-page (max-width: 639.98px) {
-  .sections [data-screen="desktop"][data-screen] {
+@container bio-page (min-width: 640px) and (max-width: 1023.98px) {
+  .sections [data-screen]:not([data-screen~="tablet"]) {
+    display: none;
+  }
+}
+
+@container bio-page (min-width: 1024px) {
+  .sections [data-screen]:not([data-screen~="desktop"]) {
     display: none;
   }
 }
