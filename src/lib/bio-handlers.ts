@@ -118,7 +118,7 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
-        const { slug, from, document } = body
+        const { slug, from, document, project } = body
         const publishClicks = canReadUrls(auth.caller.roles)
         if (
           !publishClicks &&
@@ -134,7 +134,7 @@ export function createBioHandlers(service: BioService = bioService) {
           return FORBIDDEN_RESPONSE
         const page = await service.createPage(
           slug,
-          { from, document },
+          { from, document, project },
           { publishClicks }
         )
         revalidateUrlCodes([body.slug])
@@ -142,6 +142,18 @@ export function createBioHandlers(service: BioService = bioService) {
         return { status: 201, body: page }
       } catch (error) {
         return mapBioError(error, [400, 403, 404, 409])
+      }
+    },
+
+    movePages: async ({ body }) => {
+      const auth = await authorizeApi(canWriteBio)
+      if (!auth.ok) return auth.response
+      try {
+        await service.movePages(body.slugs, body.project)
+        revalidateBio()
+        return { status: 204, body: undefined }
+      } catch (error) {
+        return mapBioError(error, [404])
       }
     },
 

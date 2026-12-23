@@ -1097,6 +1097,22 @@ describe("PUT /bio/document", () => {
     expect(second.status).toBe(409)
   })
 
+  it("moves pages to a project only for those who can edit", async () => {
+    poolHolder.current = await resetDatabase()
+    await bioService.createPage("cv")
+    const move = (slugs: string[]) =>
+      callApi("PATCH", "/bio/pages", { slugs, project: "Mine" })
+    setCaller(["viewer"])
+    expect((await move(["cv"])).status).toBe(403)
+    setCaller(["bio"])
+    expect((await move([])).status).toBe(400)
+    expect((await move(["gone"])).status).toBe(404)
+    expect((await move(["cv"])).status).toBe(204)
+    expect(await bioService.listPages()).toMatchObject([
+      { slug: "cv", project: "Mine" },
+    ])
+  })
+
   it("reads the blocks once, and refuses a block of another page", async () => {
     const pool = await resetDatabase()
     poolHolder.current = pool
