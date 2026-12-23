@@ -299,7 +299,12 @@ describe("bio API permission matrix", () => {
       (await callApi("PATCH", `/bio/blocks/${id}`, { look: stats.look })).status
     ).toBe(200)
     expect(
-      (await save([{ id, fields: stats }, { id: null, fields: stats }])).status
+      (
+        await save([
+          { id, fields: stats },
+          { id: null, fields: stats },
+        ])
+      ).status
     ).toBe(403)
   })
 
