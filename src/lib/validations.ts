@@ -790,6 +790,8 @@ export const bioStyleSchema = z.object({
   spacing: z.enum(["roomy", "compact"]).default("roomy"),
   /** Public "Share" button with a QR code of the page. */
   share: z.boolean().default(false),
+  /** "icon" makes it a QR code icon, in the row of the social icons. */
+  share_button: z.enum(["label", "icon"]).default("label"),
   /** Pressing the photo opens the same QR code. */
   share_photo: z.boolean().default(true),
   /** Apps under that QR code, in this order. Empty shows none. */

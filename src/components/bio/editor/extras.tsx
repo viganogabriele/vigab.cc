@@ -81,6 +81,18 @@ export function Extras({
           onChange={(share) => setStyle({ share })}
         />
         <SwitchField
+          label="As a QR code icon"
+          hint={
+            style.share
+              ? "Next to your social links, instead of the word."
+              : "Works once the share button is on."
+          }
+          checked={style.share_button === "icon"}
+          onChange={(icon) =>
+            setStyle({ share_button: icon ? "icon" : "label" })
+          }
+        />
+        <SwitchField
           label="Also by pressing your photo"
           hint={
             page.avatar_url ? undefined : "Works once the page has a photo."
