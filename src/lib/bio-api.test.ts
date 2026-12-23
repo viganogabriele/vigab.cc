@@ -51,7 +51,7 @@ import sitemap from "@/app/sitemap"
 import { BIO_CACHE_TAG } from "./bio-cache"
 import { BioPageWithBlocksResponse } from "./bio-contract"
 import { bioService } from "./bio-service"
-import { bioStyleSchema } from "./validations"
+import { bioPageSchema, bioStyleSchema } from "./validations"
 
 const FULL_PAGE = {
   display_name: "Gabriele",
@@ -238,6 +238,132 @@ describe("bio API permission matrix", () => {
       expect(response.status).toBe(403)
     }
     expect(revalidateTagMock).not.toHaveBeenCalled()
+  })
+
+  it("saves all widget types through the API and rounds coordinates", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    for (const input of [
+      {
+        block_type: "location",
+        title: "Milano",
+        subtitle: "45.464,9.190",
+        content: "Europe/Rome",
+      },
+      { block_type: "contributions", title: "example", subtitle: "skyline" },
+      { block_type: "stats", content: "One=1\nTwo=2" },
+      { block_type: "now", content: "Building" },
+      { block_type: "tech", content: "React, Docker" },
+      { block_type: "activity", content: "org/repo" },
+      { block_type: "terminal", content: "projects=Hello" },
+    ]) {
+      const res = await callApi("POST", "/bio/blocks", input)
+      expect(res.status, input.block_type).toBe(201)
+      if (input.block_type === "location")
+        expect((await res.json()).subtitle).toBe("45.5,9.2")
+    }
+    setCaller(["bio"])
+    expect(
+      (
+        await callApi("POST", "/bio/blocks", {
+          block_type: "stats",
+          content: "Total=clicks\nTwo=2",
+          look: { publish_clicks: true },
+        })
+      ).status
+    ).toBe(403)
+  })
+
+  it("lets a bio editor save a page that already publishes clicks", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const stats = {
+      block_type: "stats",
+      content: "Total=clicks\nTwo=2",
+      look: { publish_clicks: true },
+    }
+    const { id } = await (await callApi("POST", "/bio/blocks", stats)).json()
+
+    setCaller(["bio"])
+    const save = async (blocks: unknown[]) => {
+      const { page } = await (await callApi("GET", "/bio/page")).json()
+      const { slug: _, updated_at, ...rest } = page
+      return callApi("PUT", "/bio/document", {
+        revision: updated_at,
+        page: bioPageSchema.strip().parse(rest),
+        blocks,
+      })
+    }
+    expect((await save([{ id, fields: stats }])).status).toBe(200)
+    expect(
+      (await callApi("PATCH", `/bio/blocks/${id}`, { look: stats.look })).status
+    ).toBe(200)
+    expect(
+      (
+        await save([
+          { id, fields: stats },
+          { id: null, fields: stats },
+        ])
+      ).status
+    ).toBe(403)
+  })
+
+  it("checks the right to publish clicks on the locked page", async () => {
+    await bioService.upsertBioPage(FULL_PAGE)
+    const look = { publish_clicks: true }
+    const { id } = await bioService.createBlock({
+      block_type: "stats",
+      content: "Total=clicks\nTwo=2",
+      look,
+    })
+    // Someone turns it off just before the save of a bio editor gets the lock.
+    const save = bioService.updateBlock.bind(bioService)
+    const spy = vi
+      .spyOn(bioService, "updateBlock")
+      .mockImplementationOnce(async (...args) => {
+        await save(id, { look: null })
+        return save(...args)
+      })
+    setCaller(["bio"])
+    const response = await callApi("PATCH", `/bio/blocks/${id}`, { look })
+    spy.mockRestore()
+    expect(response.status).toBe(403)
+    const root = await bioService.getBioPage(null, false)
+    expect(root?.blocks[0].look?.publish_clicks).toBeFalsy()
+  })
+
+  it("keeps the commands of a terminal in its translation", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const create = async (content: string) =>
+      (
+        await callApi("POST", "/bio/blocks", {
+          block_type: "terminal",
+          content: "projects=Hello",
+          translation: { content },
+        })
+      ).status
+    expect(await create("projects=Ciao")).toBe(201)
+    expect(await create("")).toBe(201)
+    expect(await create("Progetti=Ciao")).toBe(400)
+  })
+
+  it("moves the date of a block only when the block changes", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+    const now = { block_type: "now" as const, content: "Building" }
+    const { id, updated_at } = await bioService.createBlock(now)
+    const other = await bioService.createBlock({ ...now, content: "Other" })
+    const date = async (blockId: number) =>
+      (await bioService.getBioPage(null, false))?.blocks.find(
+        (block) => block.id === blockId
+      )?.updated_at
+
+    await bioService.updateBlock(id, now)
+    await bioService.reorderBlocks({ ids: [other.id, id] })
+    expect(await date(id)).toEqual(updated_at)
+    await bioService.updateBlock(id, { content: "Shipping" })
+    expect(+((await date(id)) ?? 0)).toBeGreaterThan(+updated_at)
   })
 
   it("enforces url_id restrictions and opaque short-link references for bio-only callers", async () => {

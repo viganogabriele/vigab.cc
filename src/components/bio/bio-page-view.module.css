@@ -5690,3 +5690,68 @@ button.socialLink {
     transform: translate3d(0, -6%, 24px) rotateY(12deg);
   }
 }
+
+/* Logos wrap where nothing moves; otherwise two copies scroll without end. */
+.page [data-tech] > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  row-gap: 10px;
+}
+.page [data-tech] > div[aria-hidden="true"] {
+  display: none;
+}
+@keyframes techScroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-motion="true"] [data-tech] {
+    display: flex;
+    width: max-content;
+    animation: techScroll 22s linear infinite;
+  }
+  .page[data-motion="true"] [data-tech]:is([data-seen="false"], :hover) {
+    animation-play-state: paused;
+  }
+  .page[data-motion="true"] [data-tech] > div {
+    display: flex;
+    flex-wrap: nowrap;
+    /* Few logos still fill the card, so the row never shows its end. */
+    min-inline-size: 100cqi;
+  }
+}
+
+/* Blocks with their own drawing sit in the middle of their card. */
+.layout[data-layout="bento"] .card[data-widget]:not([data-kind="image"]) {
+  justify-content: safe center;
+  align-items: center;
+  overflow-wrap: anywhere;
+  gap: 4px;
+}
+.card[data-widget] > * {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.card[data-widget="activity"] p {
+  font-size: 0.85em;
+  margin-block-start: 0.35em;
+}
+.card[data-widget="now"] small {
+  display: block;
+  margin-block-start: 0.6em;
+}
+.card[data-widget="location"] > div {
+  justify-content: center;
+}
+.card[data-widget="stats"] {
+  text-align: center;
+}
+.card[data-widget="contributions"] svg {
+  margin-block: 4px;
+}
+.card[data-widget="contributions"][data-size="1x1"] svg,
+.card[data-widget="contributions"][data-size$="x0"] svg {
+  display: none;
+}

@@ -5,6 +5,12 @@ import { isLanguageTag } from "./bio-language"
 import { cityCoordinates, validZone } from "./city"
 import type { Device } from "./click-dimensions"
 import { githubLogin } from "./contributions"
+import {
+  repositoryName,
+  validStats,
+  validTech,
+  validTerminal,
+} from "./widget-data"
 
 export const shortCodeValidator = z
   .string()
@@ -386,6 +392,7 @@ export const bioBlockLookSchema = z
     second: imageUrl.optional(),
     third: imageUrl.optional(),
     phone_image: imageUrl.optional(),
+    publish_clicks: z.boolean().optional(),
     effect: z.enum(["auto", ...BIO_EFFECTS]).default("auto"),
     /** The screens that show the card. Phones are narrower than 640px. */
     show: z.enum(["all", "desktop", "phone"]).default("all"),
@@ -578,6 +585,11 @@ const storedBioBlockFields = z
       "feed",
       "contributions",
       "location",
+      "stats",
+      "now",
+      "tech",
+      "activity",
+      "terminal",
       "experience",
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -676,6 +688,30 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
           .refine(cityCoordinates)
           .transform((v) => cityCoordinates(v)?.join(",") ?? v),
         content: z.string().max(80).refine(validZone),
+      }),
+      prose.extend({
+        block_type: z.literal("stats"),
+        content: z.string().max(1000).refine(validStats),
+      }),
+      prose.extend({
+        block_type: z.literal("now"),
+        content: z.string().trim().min(1).max(1000),
+      }),
+      prose.extend({
+        block_type: z.literal("tech"),
+        content: z.string().max(300).refine(validTech),
+      }),
+      prose.extend({
+        block_type: z.literal("activity"),
+        content: z.string().regex(repositoryName),
+      }),
+      prose.extend({
+        block_type: z.literal("terminal"),
+        content: z.string().max(1000).refine(validTerminal),
+        translation: base.shape.translation.refine(
+          (words) => !words?.content || validTerminal(words.content),
+          "Translate only the answers of a terminal, not its commands"
+        ),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       pictured.extend({

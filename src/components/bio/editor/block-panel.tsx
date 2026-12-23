@@ -55,7 +55,39 @@ export const blockNames: Record<Block["block_type"], string> = {
   feed: "Latest post",
   contributions: "GitHub activity",
   location: "Location",
+  stats: "Numbers",
+  now: "Now",
+  tech: "Technologies",
+  activity: "Releases",
+  terminal: "Terminal",
   experience: "Experience",
+}
+
+/** What can be translated in a block that has its own fields. */
+function translatedWidget({
+  block_type,
+  title,
+  content,
+}: Block): [keyof BioBlockTranslation, string, number, string | null][] | null {
+  switch (block_type) {
+    case "contributions":
+    case "tech":
+      return []
+    case "location":
+      return [["title", "City", 80, title]]
+    case "stats":
+    case "activity":
+      return [["title", "Title", 80, title]]
+    case "now":
+      return [
+        ["title", "Title", 80, title],
+        ["content", "Text", 1000, content],
+      ]
+    case "terminal":
+      return [["content", "Commands", 1000, content]]
+    default:
+      return null
+  }
 }
 
 /** Shows what the feed says now, so a wrong address is noticed here. */
@@ -91,14 +123,10 @@ function TranslationFields({
 }) {
   const words = block.translation ?? bioBlockTranslationSchema.parse({})
   const fields: [keyof BioBlockTranslation, string, number, string | null][] =
-    block.block_type === "contributions"
-      ? []
-      : block.block_type === "location"
-        ? [["title", "City", 80, block.title]]
-        : [
-            ["title", "Title", 80, block.title],
-            ["subtitle", "Subtitle", 140, block.subtitle],
-          ]
+    translatedWidget(block) ?? [
+      ["title", "Title", 80, block.title],
+      ["subtitle", "Subtitle", 140, block.subtitle],
+    ]
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
   if (["text", "countdown", "experience"].includes(block.block_type))
@@ -191,6 +219,8 @@ export function BlockPanel({
       : null
   const [settledFeed] = useDebounce(feedUrl, 700)
   const problem = blockProblem(block)
+  // A copy would start to publish clicks, which needs the right to see them.
+  const locked = !readUrls && !!block.look?.publish_clicks
   const isExperience = type === "experience"
   const isCard = type !== "section" && type !== "social"
   const Widget = widgetFields(type)
@@ -213,8 +243,12 @@ export function BlockPanel({
           variant="ghost"
           size="icon-sm"
           aria-label="Duplicate block"
-          title="Duplicate"
-          disabled={block.opaque}
+          title={
+            locked
+              ? "Only people who can see the links can copy a card that publishes clicks"
+              : "Duplicate"
+          }
+          disabled={block.opaque || locked}
           onClick={duplicate}
         >
           <CopyPlus />
@@ -388,7 +422,7 @@ export function BlockPanel({
               </Field>
             )}
             {Widget ? (
-              <Widget block={block} update={update} />
+              <Widget block={block} update={update} readUrls={readUrls} />
             ) : (
               <>
                 <Field

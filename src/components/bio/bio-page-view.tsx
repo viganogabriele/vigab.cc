@@ -7,6 +7,7 @@ import type { BioLiveData } from "@/lib/bio-live"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
 import { isAllowedImageUrl } from "@/lib/validations"
+import { entries } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
 import {
   type BioScreen,
@@ -29,6 +30,7 @@ import { EmbedCard } from "./embed-card"
 import { Location } from "./location"
 import { Scene } from "./scene"
 import { ShareButton } from "./share-button"
+import { Stats, Tech, Terminal } from "./widgets"
 
 type Profile = Pick<
   BioPage,
@@ -69,7 +71,7 @@ type Block = Pick<
   | "look"
   | "event_at"
   | "period"
->
+> & { updated_at?: Date }
 
 export type BioPageViewProps = {
   page: Profile
@@ -164,7 +166,7 @@ function languageName(lang: string) {
   }
 }
 
-function shortDate(date: string, lang: string, italian: boolean) {
+function shortDate(date: Date | string, lang: string, italian: boolean) {
   const options = { dateStyle: "medium", timeZone: "UTC" } as const
   try {
     return new Date(date).toLocaleDateString(lang, options)
@@ -205,6 +207,7 @@ function BioCard({
   live,
   block,
   italian,
+  lang,
   index,
   layout,
   pageCards,
@@ -214,6 +217,7 @@ function BioCard({
   preview: boolean
   block: Block
   italian: boolean
+  lang: string
   index: number
   layout: BioPage["layout_mode"]
   /** The card style of the page. */
@@ -286,6 +290,17 @@ function BioCard({
     className: styles.card,
     style,
     "data-block-id": block.id,
+    "data-widget": [
+      "location",
+      "contributions",
+      "stats",
+      "tech",
+      "now",
+      "activity",
+      "terminal",
+    ].includes(block.block_type)
+      ? block.block_type
+      : undefined,
     "data-kind": isImage
       ? "image"
       : object
@@ -322,6 +337,65 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !block.subtitle
       ? href || block.content
       : null)
+  const text = block.content ?? ""
+  if (block.block_type === "now")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || (italian ? "Ora" : "Now")}</strong>
+          <p>{text}</p>
+          {block.updated_at && (
+            <small>
+              {italian ? "Aggiornato il" : "Updated"}{" "}
+              {shortDate(block.updated_at, lang, italian)}
+            </small>
+          )}
+        </div>
+      </div>
+    )
+  if (block.block_type === "stats") {
+    // The editor does not ask GitHub: live numbers show a sample there.
+    const rows =
+      live?.stats ??
+      entries(text).flatMap(({ label, value }) =>
+        /^\d+$/.test(value)
+          ? [{ label, value: Number(value) }]
+          : preview && label && value
+            ? [{ label, value: 128 }]
+            : []
+      )
+    return (
+      <div {...attributes}>
+        {block.title && <strong>{block.title}</strong>}
+        <Stats rows={rows} italian={italian} />
+      </div>
+    )
+  }
+  if (block.block_type === "terminal")
+    return (
+      <div {...attributes}>
+        <Terminal text={text} />
+      </div>
+    )
+  if (block.block_type === "tech")
+    return (
+      <div {...attributes}>
+        <Tech text={text} />
+      </div>
+    )
+  if (block.block_type === "activity")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || text}</strong>
+          {live?.releases?.map((r) => (
+            <p key={r.name}>
+              {r.name} · {shortDate(r.date, lang, italian)}
+            </p>
+          ))}
+        </div>
+      </div>
+    )
   if (block.block_type === "location")
     return (
       <div {...attributes}>
@@ -490,6 +564,11 @@ function isCard(block: Block) {
   switch (block.block_type) {
     case "contributions":
     case "location":
+    case "stats":
+    case "now":
+    case "tech":
+    case "activity":
+    case "terminal":
     case "section":
     case "text":
       return true
@@ -746,6 +825,7 @@ export function BioPageView({
                         <BioCard
                           preview={!live}
                           italian={italian}
+                          lang={page.lang}
                           key={`${block.id}-${screen ?? "all"}`}
                           live={live?.[block.id]}
                           block={block}

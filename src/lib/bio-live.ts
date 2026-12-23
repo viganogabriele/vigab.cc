@@ -1,16 +1,20 @@
 import { unstable_cache } from "next/cache"
+import { z } from "zod"
 import { env } from "@/env"
 import { calendar } from "./contributions"
 import { type FeedItem, fetchLatestItem } from "./feed"
 import { githubRepository } from "./repository"
 import { safeFetch } from "./safe-fetch"
 import type { BioBlock } from "./schemas"
+import { entries, repositoryName, validStats } from "./widget-data"
 
 export type RepositoryFacts = { stars: number; language: string | null }
 /** What other sites say about a block, by block id. */
 export type BioLiveData = Record<
   number,
   {
+    stats?: { label: string; value: number }[]
+    releases?: { name: string; date: string }[]
     contributions?: ReturnType<typeof calendar>
     item?: FeedItem
     repository?: RepositoryFacts
@@ -73,11 +77,41 @@ async function quietly<T>(key: string, load: () => Promise<T>) {
 export function loadBioLiveData(
   blocks: readonly (Pick<BioBlock, "id" | "block_type" | "direct_url"> & {
     title?: string
+    content?: string | null
+    look?: BioBlock["look"]
   })[]
 ): { data: Promise<BioLiveData>; done: Promise<unknown> } {
   const data: BioLiveData = {}
   const done = Promise.all(
-    blocks.map(async ({ id, block_type, direct_url, title }) => {
+    blocks.map(async ({ id, block_type, direct_url, title, content, look }) => {
+      if (
+        block_type === "activity" &&
+        content &&
+        repositoryName.test(content)
+      ) {
+        const path = `repos/${content}/releases?per_page=3`
+        const releases = await quietly(path, () => publicData(path))
+        if (Array.isArray(releases)) data[id] = { releases }
+      }
+      if (block_type === "stats" && content && validStats(content)) {
+        const rows = await Promise.all(
+          entries(content).map(async ({ label, value }) => {
+            if (/^\d+$/.test(value)) return { label, value: Number(value) }
+            if (value === "clicks" && !look?.publish_clicks) return null
+            const path = value.startsWith("repos:")
+              ? `users/${value.slice(6)}`
+              : `repos/${value.slice(6)}`
+            const n =
+              value === "clicks"
+                ? await quietly("clicks", async () =>
+                    (await import("./url-service")).urlService.totalBioClicks()
+                  )
+                : await quietly(path, () => publicData(path))
+            return typeof n === "number" ? { label, value: n } : null
+          })
+        )
+        data[id] = { stats: rows.filter((r) => r !== null) }
+      }
       if (block_type === "contributions" && title && env.GITHUB_TOKEN) {
         const contributions = await quietly(`calendar:${title}`, () =>
           cachedCalendar(title)
@@ -132,4 +166,39 @@ const cachedCalendar = unstable_cache(
   },
   ["bio-calendar"],
   { revalidate: 4 * HOUR }
+)
+
+// These requests are deliberately anonymous, even when a private token is installed.
+const publicData = unstable_cache(
+  async (path: string) => {
+    const response = await safeFetch(`https://api.github.com/${path}`, {
+      headers: { "user-agent": "bio-page" },
+      maxRedirects: 0,
+      maxBytes: 512 * 1024,
+      timeoutMs: 5000,
+    })
+    if (response.status !== 200) throw Error("Unavailable")
+    const json = JSON.parse(String(response.body))
+    if (path.includes("/releases?"))
+      return z
+        .array(
+          z.object({
+            tag_name: z.string().min(1).max(128),
+            published_at: z.string().datetime(),
+            draft: z.literal(false),
+          })
+        )
+        .min(1)
+        .parse(json)
+        .map((r) => ({ name: r.tag_name, date: r.published_at.slice(0, 10) }))
+    return z
+      .number()
+      .int()
+      .nonnegative()
+      .parse(
+        path.startsWith("users/") ? json.public_repos : json.stargazers_count
+      )
+  },
+  ["bio-public-github"],
+  { revalidate: HOUR }
 )

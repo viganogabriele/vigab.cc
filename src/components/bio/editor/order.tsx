@@ -14,8 +14,11 @@ import {
 } from "@dnd-kit/sortable"
 import {
   Briefcase,
+  ChartNoAxesColumn,
   CirclePlay,
+  Clock,
   Copy,
+  Cpu,
   Eye,
   EyeOff,
   Grid3x3,
@@ -24,7 +27,9 @@ import {
   ImageIcon,
   Link2,
   MapPin,
+  Package,
   Rss,
+  SquareTerminal,
   Star,
   Timer,
   TriangleAlert,
@@ -61,6 +66,11 @@ const typeIcons = {
   feed: Rss,
   contributions: Grid3x3,
   location: MapPin,
+  stats: ChartNoAxesColumn,
+  now: Clock,
+  tech: Cpu,
+  activity: Package,
+  terminal: SquareTerminal,
   experience: Briefcase,
 }
 

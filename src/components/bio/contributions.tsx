@@ -47,9 +47,11 @@ export function Contributions({
   const peak = Math.max(1, ...days.map((d) => d.contributionCount))
   const end = new Date(days[days.length - 1].date).getUTCDay()
   const cols =
-    full && width >= 230 && !phone ? 54 : Math.min(26, Math.floor(width / 9))
+    full && width >= 230 && !phone
+      ? 54
+      : Math.min(phone ? 40 : 26, Math.floor(width / 9))
   const shown = days.slice(-((cols - 1) * 7 + end + 1))
-  const step = Math.min(9, width / (cols + (sky ? 7 : 0)))
+  const step = Math.min(full && !phone ? 13 : 9, width / (cols + (sky ? 7 : 0)))
   return (
     <div
       ref={ref}
