@@ -497,6 +497,7 @@ function Editor({
         <Pages
           slug={slug}
           dirty={dirty}
+          writeBio={writeBio}
           step={step}
           setStep={setStep}
           go={go}

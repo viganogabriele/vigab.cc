@@ -1264,6 +1264,14 @@ export const bioSettingsPatchSchema = z
   })
   .partial()
   .strict()
+/** Pages to put in one project; the main page has its own settings. */
+export const bioMoveSchema = z
+  .object({
+    slugs: z.array(z.string().min(1).max(25)).min(1).max(500),
+    /** Null takes them out of their project. */
+    project: projectName.nullable(),
+  })
+  .strict()
 export type BioSettingsPatch = z.infer<typeof bioSettingsPatchSchema>
 export const bioOrderSchema = z.object({ ids: z.array(bioIdSchema) }).strict()
 

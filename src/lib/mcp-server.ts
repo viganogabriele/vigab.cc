@@ -8,6 +8,7 @@ import {
   BIO_QR_SIZES,
   bioBlockPatchSchema,
   bioIdSchema,
+  bioMoveSchema,
   bioPagePatchSchema,
   bioPageQuerySchema,
   bioSettingsPatchSchema,
@@ -342,8 +343,16 @@ export function createMcpServer(api: ApiCall, domain: string) {
       slug: bioSlugSchema,
       from: z.string().max(25).nullable().optional(),
       document: bioDocumentSchema.optional(),
+      project: projectName.nullable().optional(),
     },
     (input) => api("POST", "/bio/pages", input)
+  )
+  tool(
+    "move_bio_pages",
+    "Put bio pages in a project, which the editor shows as a folder. null takes them out of theirs. The main page has update_bio_settings.",
+    DESTRUCTIVE,
+    bioMoveSchema.shape,
+    (input) => api("PATCH", "/bio/pages", input)
   )
   tool(
     "rename_bio_page",
