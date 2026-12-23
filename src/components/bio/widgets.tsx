@@ -95,8 +95,11 @@ export function Stats({
     if (
       page?.dataset.motion === "false" ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
+    ) {
+      // A count that was interrupted before motion was turned off.
+      set(1)
       return
+    }
     let id = 0,
       last = performance.now()
     function tick(now: number) {

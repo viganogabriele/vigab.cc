@@ -11,7 +11,7 @@ export const toolsList = [
   "Go",
 ] as const
 export const repositoryName =
-  /^[a-zA-Z0-9-]{1,39}\/[a-zA-Z0-9_][a-zA-Z0-9._-]{0,99}$/
+  /^[a-zA-Z0-9-]{1,39}\/(?!\.{1,2}$)[a-zA-Z0-9._-]{1,100}$/
 export function lines(text: string) {
   return text
     .split("\n")
