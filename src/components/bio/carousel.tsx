@@ -44,7 +44,10 @@ export function Carousel({
     let frame = 0
     let last = 0
 
-    const moves = () => !calm.matches && page?.dataset.motion !== "false"
+    const moves = () =>
+      !calm.matches &&
+      page?.dataset.motion !== "false" &&
+      page?.dataset.still !== "true"
     const draw = () => {
       ring.style.rotate = `y ${angle.toFixed(2)}deg`
     }
@@ -80,7 +83,12 @@ export function Carousel({
       if (event.button) return
       goal = null
       speed = 0
-      grip = { id: event.pointerId, x: event.clientX, at: last, far: false }
+      grip = {
+        id: event.pointerId,
+        x: event.clientX,
+        at: event.timeStamp,
+        far: false,
+      }
     }
     const drag = (event: PointerEvent) => {
       if (grip?.id !== event.pointerId) return
@@ -115,6 +123,8 @@ export function Carousel({
       wake()
     }
     const key = (event: KeyboardEvent) => {
+      // With Alt or Command they are Back and Forward of the browser.
+      if (event.altKey || event.ctrlKey || event.metaKey) return
       const by = { ArrowLeft: 1, ArrowRight: -1 }[event.key]
       if (!by) return
       event.preventDefault()
@@ -132,11 +142,13 @@ export function Carousel({
     }
     const leave = () => {
       hovered = false
+      // Not captured yet, so letting go out there would never be heard.
+      if (!grip?.far) grip = null
       wake()
     }
 
-    const sight = new IntersectionObserver(([entry]) => {
-      seen = entry.isIntersecting
+    const sight = new IntersectionObserver((entries) => {
+      seen = entries.at(-1)?.isIntersecting ?? false
       if (seen) wake()
       else {
         cancelAnimationFrame(frame)

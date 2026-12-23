@@ -32,7 +32,8 @@ export function Scratch({
     let touched = false
 
     const paint = () => {
-      const { width, height } = canvas.getBoundingClientRect()
+      // Its own size: on screen a card that is still coming in is turned.
+      const { clientWidth: width, clientHeight: height } = canvas
       if (!width || !height) return
       const scale = Math.min(2, devicePixelRatio)
       canvas.width = Math.round(width * scale)
@@ -84,8 +85,11 @@ export function Scratch({
       return points ? clear / points : 0
     }
     const place = (event: PointerEvent) => {
-      const { left, top } = canvas.getBoundingClientRect()
-      return [event.clientX - left, event.clientY - top] as const
+      const box = canvas.getBoundingClientRect()
+      return [
+        ((event.clientX - box.left) * canvas.clientWidth) / box.width,
+        ((event.clientY - box.top) * canvas.clientHeight) / box.height,
+      ] as const
     }
     const down = (event: PointerEvent) => {
       if (event.button) return

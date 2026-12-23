@@ -309,7 +309,10 @@ export function BeforeAfter({
       classes={{ root: styles.compare, line: styles.compareLine }}
     >
       {[after, before].map((item, index) => (
-        <span key={names[1 - index]} data-side={index ? "before" : "after"}>
+        <span
+          key={index ? "before" : "after"}
+          data-side={index ? "before" : "after"}
+        >
           <Image
             src={item.image_url ?? ""}
             alt={item.text || names[1 - index]}
