@@ -306,6 +306,16 @@ describe("numbers", () => {
     })
     expect(empty).toMatchObject({ days: 1, undated: 0 })
 
+    // The name of something every object has is a valid code too.
+    const odd = await urls.createShortUrl("https://c.example", "constructor")
+    await visit(odd.id, { at })
+    const named = StatisticsExport.parse(
+      await insights.exportStatistics({ ...options, bio: false })
+    )
+    expect(
+      named.links.find((l) => l.short_code === "constructor")?.addresses
+    ).toEqual({ constructor: 1 })
+
     const urlsOnly = await insights.exportStatistics({ ...options, bio: false })
     expect(urlsOnly.bio_pages).toBeNull()
     const none = await insights.exportStatistics({

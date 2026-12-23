@@ -181,6 +181,25 @@ export function BarChart({
   )
 }
 
+/**
+ * When the clicks of a link begin. A link merged into it can bring some from
+ * before it was created. A month says nothing about the day, so it counts only
+ * when it is over before the link was created.
+ */
+export function firstDay(
+  { daily, monthly }: Pick<AnalyticsScope, "daily" | "monthly">,
+  createdAt: Date
+): Date {
+  const month = Date.UTC(createdAt.getUTCFullYear(), createdAt.getUTCMonth())
+  return new Date(
+    Math.min(
+      createdAt.getTime(),
+      ...daily.map((p) => p.bucketStart.getTime()),
+      ...monthly.map((p) => p.bucketStart.getTime()).filter((t) => t < month)
+    )
+  )
+}
+
 /** Every click since the link was created: by day at first, then by month. */
 export function LifetimeChart({
   scope,
@@ -191,13 +210,7 @@ export function LifetimeChart({
   createdAt: Date
   now?: Date
 }) {
-  // A link merged into this one can bring clicks from before it existed.
-  const first = new Date(
-    Math.min(
-      createdAt.getTime(),
-      ...scope.monthly.map((p) => p.bucketStart.getTime())
-    )
-  )
+  const first = firstDay(scope, createdAt)
   const day = 86_400_000
   const days =
     Math.floor(now.getTime() / day) - Math.floor(first.getTime() / day) + 1

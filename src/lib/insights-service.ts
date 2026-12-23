@@ -28,7 +28,7 @@ const ABOUT = [
   "`uniques` adds up the estimated unique visitors of each day: someone who comes back on another day counts again.",
   "`addresses` splits clicks by the code that was opened (the link's own or an alias), `sources` counts those from the bio page and from QR codes, `places` the scans of each printed QR code, `variants` the sides of a split test.",
   "Referrer `Direct` means that the browser sent no site, common for apps and chats.",
-  "`bio_pages` counts views of each page and clicks on its blocks; the page without a slug is the main one. Clicks on a block that is a short link are also in `links`.",
+  "`bio_pages` counts views of each page and clicks on its blocks; the page without a slug is the main one. Clicks on a block that is a short link are also in `links`; here they are only those the page's script reported, so `sources.bio` of that link can be higher.",
 ]
 
 type Counts = Record<string, number>
@@ -39,7 +39,8 @@ function group(rows: readonly CountRow[]) {
   const groups = new Map<string, Counts>()
   for (const { id, kind, value, total } of rows) {
     const key = `${id} ${kind}`
-    const counts = groups.get(key) ?? {}
+    // Without a prototype: a short code can be called `constructor`.
+    const counts: Counts = groups.get(key) ?? Object.create(null)
     counts[value] = (counts[value] ?? 0) + total
     groups.set(key, counts)
   }
