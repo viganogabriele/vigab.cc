@@ -328,7 +328,7 @@ describe("blocks with content of other sites", () => {
     const html = render([block(0, { direct_url: "https://github.com/a/b" })], {
       1: { repository },
     })
-    expect(html).toContain("12K · Rust")
+    expect(html).toContain("12K, Rust")
   })
 })
 
@@ -650,7 +650,7 @@ describe("widgets", () => {
 
   it.each([
     ["4x1", "flat", "0 0 52.85 6.85"],
-    ["2x1", "skyline", "0 0 60 7"],
+    ["2x1", "skyline", "0 -0.78 60 7.78"],
     ["2x2", "flat", "0 0 26.85 14.85"],
     ["1x2", "flat", "0 0 17.85 22.85"],
   ] as const)(
@@ -667,7 +667,12 @@ describe("widgets", () => {
       )
       expect(html).toContain(`viewBox="${viewBox}"`)
       expect(html.match(/<g transform/g)).toHaveLength(367)
-      expect(html).toContain("<title>2025-12-22 · 1</title>")
+      expect(html).toContain("<title>2025-12-22: 1</title>")
+      expect(html).toContain("nell’ultimo anno")
+      // Visitors can switch to the other view, whichever comes first.
+      expect(html).toContain(
+        `role="switch" aria-checked="${subtitle === "skyline"}"`
+      )
     }
   )
 })

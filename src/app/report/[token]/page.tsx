@@ -27,9 +27,9 @@ export default async function ReportPage({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{report.name}</h1>
         <p className="text-sm text-muted-foreground">
-          {report.project ?? `All links of ${env.DOMAIN}`} · last{" "}
-          {overview.days} days, until {overview.to}. Anonymous totals, without
-          automated requests.
+          {report.project ?? `All links of ${env.DOMAIN}`}, last {overview.days}{" "}
+          days, until {overview.to}. Anonymous totals, without automated
+          requests.
         </p>
       </header>
       <OverviewView overview={overview} domain={env.DOMAIN} />

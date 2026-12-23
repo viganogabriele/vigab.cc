@@ -183,7 +183,7 @@ export function WebhooksDialog({
                     : hook.last_error
                       ? `Failed ${relativeTime(hook.last_at)}: ${hook.last_error}`
                       : `Worked ${relativeTime(hook.last_at)}`}
-                  {hook.waiting > 0 && ` · ${hook.waiting} waiting to be sent`}
+                  {hook.waiting > 0 && `. ${hook.waiting} waiting to be sent`}
                 </p>
               </div>
               <IconButton

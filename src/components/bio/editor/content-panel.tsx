@@ -84,7 +84,7 @@ export function ContentPanel({
                   `${clicks.data[b.id]} clicks in 30 days`,
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               className={cn(
                 "relative grid size-9 place-items-center rounded-md bg-muted outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 !b.is_active && "text-muted-foreground/60",

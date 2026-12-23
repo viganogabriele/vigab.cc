@@ -270,4 +270,4 @@ export const backupSummary = (draft: LinkSettingsDraft) =>
     draft.trackConversions && "Conversions",
   ]
     .filter(Boolean)
-    .join(" · ") || "None"
+    .join(", ") || "None"

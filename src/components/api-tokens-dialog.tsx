@@ -236,7 +236,7 @@ export function ApiTokensDialog({
                     {token.last_used_at
                       ? `Last used ${relativeTime(token.last_used_at)}`
                       : "Never used"}
-                    {" · "}
+                    {". "}
                     {token.expires_at
                       ? `${expired ? "Expired" : "Expires"} ${token.expires_at.toLocaleDateString()}`
                       : "Does not expire"}

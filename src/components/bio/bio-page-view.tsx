@@ -240,7 +240,7 @@ function feedCard(
   return {
     ...block,
     title: item.title,
-    subtitle: [label, block.subtitle, date].filter(Boolean).join(" · "),
+    subtitle: [label, block.subtitle, date].filter(Boolean).join(", "),
     direct_url: item.url,
   }
 }
@@ -500,7 +500,7 @@ function BioCard({
           <strong>{block.title || text}</strong>
           {live?.releases?.map((r) => (
             <p key={r.name}>
-              {r.name} · {shortDate(r.date, lang, italian)}
+              {r.name}, {shortDate(r.date, lang, italian)}
             </p>
           ))}
         </div>
@@ -546,8 +546,10 @@ function BioCard({
             city={block.title ?? ""}
             coords={block.subtitle ?? ""}
             zone={block.content ?? ""}
+            italian={italian}
             classes={{
               globe: styles.globe,
+              hint: styles.globeHint,
               copy: styles.cardCopy,
               title: styles.cardTitle,
               subtitle: styles.cardSubtitle,
@@ -562,7 +564,7 @@ function BioCard({
         {preview && <small>{italian ? "Esempio" : "Example"}</small>}
         <Optional
           fallback={
-            <div className={styles.cardTitle}>GitHub · @{block.title}</div>
+            <div className={styles.cardTitle}>GitHub @{block.title}</div>
           }
         >
           <Contributions
@@ -574,6 +576,9 @@ function BioCard({
             classes={{
               root: styles.contributions,
               weeks: styles.weeks,
+              period: styles.lastYear,
+              foot: styles.weeksFoot,
+              view: styles.weeksView,
               title: styles.cardTitle,
               subtitle: styles.cardSubtitle,
             }}
@@ -673,7 +678,7 @@ function BioCard({
               {new Intl.NumberFormat(italian ? "it" : "en", {
                 notation: "compact",
               }).format(repository.stars)}
-              {repository.language && ` · ${repository.language}`}
+              {repository.language && `, ${repository.language}`}
             </p>
           )}
         </div>

@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://vigab.cc"><b>See it live</b></a> ·
-  <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="#how-it-compares"><b>Comparison</b></a> ·
-  <a href="docs/self-hosting.md"><b>Self-hosting</b></a> ·
+  <a href="https://vigab.cc"><b>See it live</b></a> |
+  <a href="#quick-start"><b>Quick start</b></a> |
+  <a href="#how-it-compares"><b>Comparison</b></a> |
+  <a href="docs/self-hosting.md"><b>Self-hosting</b></a> |
   <a href="https://vigab.cc/api"><b>API docs</b></a>
 </p>
 

@@ -139,7 +139,7 @@ export function HistoryDialog({
                     className="text-muted-foreground"
                     title={change.changed_at.toLocaleString()}
                   >
-                    {" · "}
+                    {", "}
                     {relativeTime(change.changed_at)}
                   </span>
                 </p>

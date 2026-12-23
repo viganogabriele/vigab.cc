@@ -17,7 +17,7 @@ const LEAN = 6
  */
 export function Contributions({
   days,
-  sky,
+  sky: skyFirst,
   size,
   login,
   italian,
@@ -28,10 +28,16 @@ export function Contributions({
   size: BioBlock["bento_size"]
   login: string
   italian: boolean
-  classes: { root: string; weeks: string; title: string; subtitle: string }
+  classes: Record<
+    "root" | "weeks" | "title" | "subtitle" | "period" | "foot" | "view",
+    string
+  >
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(false)
+  // What the visitor chose, as long as the page still opens on the same view.
+  const [chosen, choose] = useState<{ first: boolean; sky: boolean }>()
+  const sky = chosen?.first === skyFirst ? chosen.sky : skyFirst
   const rises = !!days && sky
   useEffect(() => {
     const node = ref.current
@@ -42,7 +48,7 @@ export function Contributions({
     visible.observe(node)
     return () => visible.disconnect()
   }, [rises])
-  if (!days) return <div className={classes.title}>GitHub · @{login}</div>
+  if (!days) return <div className={classes.title}>GitHub @{login}</div>
   const { total, current, longest } = streaks(days)
   const peak = Math.max(1, ...days.map((d) => d.contributionCount))
   /** Cells free above the first day, whose week may have started before. */
@@ -52,11 +58,20 @@ export function Contributions({
   /** The last week is always the last one of its row. */
   const skipped = cols * rows - Math.ceil((start + days.length) / 7)
   const width = cols + (sky ? LEAN + 1 : -0.15)
-  const height = rows * 8 - (sky ? 1 : 1.15)
+  // In a single row both views have the same shape, so the card never changes
+  // its height; the skyline has the room that is left above it.
+  const room =
+    sky && rows === 1
+      ? Math.round(((width * 6.85) / (cols - 0.15) - 7) * 100) / 100
+      : 0
+  const height = rows * 8 - (sky ? 1 : 1.15) + room
   return (
     <div className={classes.root}>
       <div className={classes.title}>
-        {total} {italian ? "contributi" : "contributions"}
+        {total} {italian ? "contributi" : "contributions"}{" "}
+        <span className={classes.period}>
+          {italian ? "nell’ultimo anno" : "in the last year"}
+        </span>
       </div>
       <div
         ref={ref}
@@ -65,9 +80,11 @@ export function Contributions({
         data-rows={rows > 1 || undefined}
       >
         <svg
+          key={sky ? "sky" : "flat"}
+          data-changed={!!chosen || undefined}
           role="img"
           aria-label={`GitHub @${login}`}
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 ${room ? -room : 0} ${width} ${height}`}
           preserveAspectRatio={rows > 1 ? "xMidYMid" : "xMaxYMid slice"}
         >
           {/* One string: React leaves out a title made of parts. */}
@@ -77,7 +94,7 @@ export function Contributions({
               x = week % cols,
               y = (start + i) % 7,
               top = Math.floor(week / cols) * 8
-            const h = (n * 3) / peak
+            const h = (n * (3 + room)) / peak
             const fill = `color-mix(in srgb,var(--bio-accent) ${n ? 30 + 70 * Math.sqrt(n / peak) : 0}%,currentColor 12%)`
             return (
               <g
@@ -85,7 +102,7 @@ export function Contributions({
                 transform={`translate(${sky ? x + LEAN - y : x} ${top + (sky ? 3 + (x / cols + y / 7) * 1.7 : y)})`}
                 fill={fill}
               >
-                <title>{`${date} · ${n}`}</title>
+                <title>{`${date}: ${n}`}</title>
                 {sky ? (
                   <g
                     data-tower=""
@@ -104,10 +121,23 @@ export function Contributions({
           })}
         </svg>
       </div>
-      <p className={classes.subtitle}>
-        {italian ? "Serie" : "Streak"} {current} · {italian ? "Record" : "Best"}{" "}
-        {longest}
-      </p>
+      <div className={classes.foot}>
+        <p className={classes.subtitle}>
+          {italian ? "Serie" : "Streak"} {current},{" "}
+          {italian ? "record" : "best"} {longest}
+        </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sky}
+          aria-label={italian ? "Vista in 3D" : "3D view"}
+          className={classes.view}
+          onClick={() => choose({ first: skyFirst, sky: !sky })}
+        >
+          <span>2D</span>
+          <span>3D</span>
+        </button>
+      </div>
     </div>
   )
 }

@@ -150,7 +150,7 @@ export function Terminal({ text }: { text: string }) {
   const commands = new Map(
     entries(text).map(({ label, value }) => [label, value])
   )
-  const help = commands.get("help") ?? ["help", ...commands.keys()].join(" · ")
+  const help = commands.get("help") ?? ["help", ...commands.keys()].join(", ")
   const [result, set] = useState("")
   return (
     <form

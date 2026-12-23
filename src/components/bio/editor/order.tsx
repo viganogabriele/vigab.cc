@@ -208,10 +208,7 @@ function Row({
                   {status.label}
                 </span>
               )}
-              <span className="truncate">
-                {status && "· "}
-                {details.join(" · ")}
-              </span>
+              <span className="truncate">{details.join(", ")}</span>
             </span>
           )}
         </span>

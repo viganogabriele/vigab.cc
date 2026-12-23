@@ -182,7 +182,7 @@ export function EventDetails({
   const count = { "data-block-id": block.id }
   return (
     <div className={styles.event}>
-      <p>{[when, event.location].filter(Boolean).join(" · ")}</p>
+      <p>{[when, event.location].filter(Boolean).join(", ")}</p>
       <div>
         {href && (
           <a {...count} href={href}>

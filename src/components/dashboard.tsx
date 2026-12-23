@@ -304,7 +304,7 @@ function DashboardHeader({
     </>
   )
   const readOnly = !writeUrls && !writeBio
-  const account = user && `${user.email || user.name} · ${userRole}`
+  const account = user && `${user.email || user.name}, ${userRole}`
   // Icons side by side on large screens, one menu on small ones.
   const links = [
     {
@@ -357,7 +357,7 @@ function DashboardHeader({
             variant="secondary"
             className="mr-1 text-xs uppercase max-md:hidden"
           >
-            {userRole} · Read-only
+            {userRole}, read-only
           </Badge>
         )}
         <div className="flex items-center gap-1 text-muted-foreground max-md:hidden">
@@ -410,7 +410,7 @@ function DashboardHeader({
               <>
                 <DropdownMenuLabel>
                   {account ?? userRole}
-                  {readOnly && " · Read-only"}
+                  {readOnly && ", read-only"}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
               </>
