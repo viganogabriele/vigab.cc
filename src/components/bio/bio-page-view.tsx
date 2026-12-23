@@ -474,7 +474,12 @@ function BioCard({
         />
       )}
       {object ? (
-        <CardObject shape={object} picture={picture} playable={playable}>
+        <CardObject
+          extra={[block.look?.second, block.look?.third]}
+          shape={object}
+          picture={picture}
+          playable={playable}
+        >
           <Glyph aria-hidden="true" size={24} color="currentColor" />
         </CardObject>
       ) : thin ? null : isImage ? (

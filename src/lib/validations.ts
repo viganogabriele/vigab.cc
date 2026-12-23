@@ -558,6 +558,7 @@ export const BIO_OBJECTS = [
   "book",
   "coin",
   "stack",
+  "document",
   "globe",
 ] as const
 /** Columns by rows; "x0" is a thin strip, half a row. */
@@ -629,6 +630,9 @@ export const bioBlockLookSchema = z
     corners: cardCorners,
     /** Shows the picture, or the icon, on something in 3D. */
     object: cardObject,
+    second: imageUrl.optional(),
+    third: imageUrl.optional(),
+    phone_image: imageUrl.optional(),
     effect: z.enum(["auto", ...BIO_EFFECTS]).default("auto"),
     /** The screens that show the card. Phones are narrower than 640px. */
     show: z.enum(["all", "desktop", "phone"]).default("all"),

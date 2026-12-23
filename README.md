@@ -116,7 +116,7 @@ visits, and is deleted within 48 hours
 
 ## Built for agents and scripts
 
-The MCP server has 47 tools that cover links, statistics and bio pages. It signs in
+The MCP server has 48 tools that cover links, statistics and bio pages. It signs in
 through your own identity provider, so an agent gets exactly the role of the person
 using it.
 

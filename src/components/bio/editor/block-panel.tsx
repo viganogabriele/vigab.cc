@@ -49,6 +49,7 @@ import {
   blockProblem,
   normalizeDestination,
   withExtra,
+  withLook,
 } from "./model"
 import { widgetFields } from "./widget-fields"
 
@@ -310,6 +311,16 @@ export function BlockPanel({
                   value={block.image_url}
                   maxSize={1600}
                   onChange={(image_url) => update({ image_url })}
+                />
+                <ImageField
+                  label="Another image on phones (optional)"
+                  maxSize={1600}
+                  value={block.look?.phone_image ?? null}
+                  onChange={(url) =>
+                    update({
+                      look: withLook(block, { phone_image: url ?? undefined }),
+                    })
+                  }
                 />
                 <Field
                   label="Image description"

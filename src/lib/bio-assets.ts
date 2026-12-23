@@ -33,7 +33,7 @@ type Db = Pick<Pool | PoolClient, "query">
  */
 const USED_NAMES = `SELECT (regexp_matches(text, '/bio-assets/(u-[\\w-]+\\.\\w+)', 'g'))[1]
  FROM (SELECT concat_ws(' ', avatar_url, draft::text) AS text FROM bio_pages
- UNION ALL SELECT concat_ws(' ', image_url, extra::text) FROM bio_blocks
+ UNION ALL SELECT concat_ws(' ', image_url, extra::text, look::text) FROM bio_blocks
  UNION ALL SELECT concat_ws(' ', og_image, notice::text) FROM urls
  UNION ALL SELECT document::text FROM bio_versions
  UNION ALL SELECT data::text FROM presets
