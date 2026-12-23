@@ -530,6 +530,34 @@ function DashboardHeader({
   )
 }
 
+/**
+ * As tall as the list it stands for: rows of the table, cards on small screens,
+ * then the pagination. A shorter one makes the page grow when the links arrive.
+ */
+function ListSkeleton({ rows }: { rows: number }) {
+  return (
+    <div aria-busy="true" className="animate-pulse space-y-4">
+      <output className="sr-only">Loading…</output>
+      <div
+        aria-hidden
+        className="flex flex-col max-lg:gap-3 lg:border-t-40 lg:border-transparent"
+      >
+        {Array.from({ length: rows }, (_, row) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
+            key={row}
+            className="flex items-center max-lg:h-37 max-lg:rounded-lg max-lg:border max-lg:px-3 lg:h-12.25 lg:border-b"
+          >
+            <div className="h-4 w-full rounded-md bg-muted" />
+          </div>
+        ))}
+      </div>
+      {/* Stacked below 48rem, one line above. */}
+      <div aria-hidden className="h-27 md:h-9" />
+    </div>
+  )
+}
+
 function ShortLinks({
   writeUrls: canWrite,
   openBio,
@@ -978,15 +1006,7 @@ function ShortLinks({
 
           {/* Table */}
           {loading ? (
-            <div aria-busy="true" className="animate-pulse divide-y">
-              <output className="sr-only">Loading…</output>
-              {Array.from({ length: qp.limit ?? 10 }, (_, row) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
-                <div key={row} aria-hidden className="flex h-12 items-center">
-                  <div className="h-4 w-full rounded-md bg-muted" />
-                </div>
-              ))}
-            </div>
+            <ListSkeleton rows={qp.limit ?? 10} />
           ) : error && urls.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-6 text-muted-foreground">
               Your links could not be loaded.
