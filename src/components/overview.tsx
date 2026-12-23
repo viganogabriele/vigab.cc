@@ -1,3 +1,5 @@
+"use client"
+
 import {
   CalendarClock,
   Eye,
@@ -23,7 +25,14 @@ const day = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 })
 const number = new Intl.NumberFormat("en")
-const at = (date: string) => day.format(new Date(`${date}T00:00:00Z`))
+const dayOfYear = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "2-digit",
+  timeZone: "UTC",
+})
+const at = (date: string, withYear = false) =>
+  (withYear ? dayOfYear : day).format(new Date(`${date}T00:00:00Z`))
 
 /** "+12%" against the period before, or "new" where that one was empty. */
 function Change({ now, before }: { now: number; before: number }) {
@@ -78,8 +87,32 @@ function Tile({
 
 const [WIDTH, HEIGHT] = [720, 180]
 
+/** Weeks that end today, named after their first day. */
+function byWeek(days: Overview["daily"]) {
+  const weeks: Overview["daily"] = []
+  for (let end = days.length; end > 0; end -= 7) {
+    const week = days.slice(Math.max(0, end - 7), end)
+    weeks.unshift({
+      date: week[0].date,
+      clicks: week.reduce((total, d) => total + d.clicks, 0),
+      previous: week.reduce((total, d) => total + d.previous, 0),
+    })
+  }
+  return weeks
+}
+
 /** Clicks of every day, over a line with the same days of the period before. */
-function Daily({ daily }: { daily: Overview["daily"] }) {
+function Daily({
+  daily: days,
+  compare,
+}: {
+  daily: Overview["daily"]
+  compare: boolean
+}) {
+  // Past a year the days would be thinner than a pixel.
+  const weekly = days.length > 366
+  const daily = weekly ? byWeek(days) : days
+  const title = weekly ? "Clicks by week" : "Clicks by day"
   const max = Math.max(1, ...daily.flatMap((d) => [d.clicks, d.previous]))
   const step = WIDTH / daily.length
   const bar = Math.max(1, step - Math.min(4, step * 0.25))
@@ -89,16 +122,20 @@ function Daily({ daily }: { daily: Overview["daily"] }) {
     <figure className="flex flex-col gap-2">
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="mr-auto text-sm font-medium text-foreground">
-          Clicks by day
+          {title}
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-xs bg-blue-500/80" />
-          This period
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-4 border-t-2 border-dashed border-amber-400" />
-          The one before
-        </span>
+        {compare && (
+          <>
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-xs bg-blue-500/80" />
+              This period
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-4 border-t-2 border-dashed border-amber-400" />
+              The one before
+            </span>
+          </>
+        )}
         <span className="tabular-nums">Highest: {number.format(max)}</span>
       </figcaption>
       <svg
@@ -125,21 +162,23 @@ function Daily({ daily }: { daily: Overview["daily"] }) {
               className="fill-transparent hover:fill-foreground/5"
             >
               <title>
-                {`${at(d.date)}: ${d.clicks} clicks (${d.previous} the period before)`}
+                {`${weekly ? "Week from " : ""}${at(d.date, weekly)}: ${d.clicks} clicks${compare ? ` (${d.previous} the period before)` : ""}`}
               </title>
             </rect>
           </g>
         ))}
-        <polyline
-          points={daily
-            .map((d, index) => `${(index + 0.5) * step},${y(d.previous)}`)
-            .join(" ")}
-          fill="none"
-          vectorEffect="non-scaling-stroke"
-          className="pointer-events-none stroke-amber-400"
-          strokeWidth={1.5}
-          strokeDasharray="4 4"
-        />
+        {compare && (
+          <polyline
+            points={daily
+              .map((d, index) => `${(index + 0.5) * step},${y(d.previous)}`)
+              .join(" ")}
+            fill="none"
+            vectorEffect="non-scaling-stroke"
+            className="pointer-events-none stroke-amber-400"
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+          />
+        )}
       </svg>
       <div
         className="flex text-[10px] text-muted-foreground"
@@ -147,26 +186,26 @@ function Daily({ daily }: { daily: Overview["daily"] }) {
       >
         {daily.map((d, index) => (
           <span key={d.date} className="w-0 flex-1 whitespace-nowrap">
-            {index % labels === 0 && at(d.date)}
+            {index % labels === 0 && at(d.date, weekly)}
           </span>
         ))}
       </div>
       <div className="sr-only">
         <table>
-          <caption>Clicks by day</caption>
+          <caption>{title}</caption>
           <thead>
             <tr>
-              <th>Day</th>
+              <th>{weekly ? "Week from" : "Day"}</th>
               <th>Clicks</th>
-              <th>The period before</th>
+              {compare && <th>The period before</th>}
             </tr>
           </thead>
           <tbody>
             {daily.map((d) => (
               <tr key={d.date}>
-                <td>{at(d.date)}</td>
+                <td>{at(d.date, weekly)}</td>
                 <td>{d.clicks}</td>
-                <td>{d.previous}</td>
+                {compare && <td>{d.previous}</td>}
               </tr>
             ))}
           </tbody>
@@ -188,13 +227,14 @@ export function OverviewView({
   onLink?: (shortCode: string) => void
 }) {
   const { totals, daily, links, health, conversions } = overview
+  const compare = !overview.all_time
   const name =
     "block max-w-full truncate text-left font-mono text-sm hover:underline"
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile icon={<Pointer />} label="Clicks" value={totals.clicks}>
-          <Change now={totals.clicks} before={totals.previous} />
+          {compare && <Change now={totals.clicks} before={totals.previous} />}
         </Tile>
         <Tile
           icon={<Users />}
@@ -203,10 +243,18 @@ export function OverviewView({
         />
         <Tile icon={<QrCode />} label="QR scans" value={totals.scans} />
         <Tile icon={<Eye />} label="Bio visits" value={totals.views}>
-          <Change now={totals.views} before={totals.previous_views} />
+          {compare && (
+            <Change now={totals.views} before={totals.previous_views} />
+          )}
         </Tile>
       </div>
-      <Daily daily={daily} />
+      {overview.undated > 0 && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Not included: {number.format(overview.undated)} older clicks that were
+          counted without a date.
+        </p>
+      )}
+      <Daily daily={daily} compare={compare} />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="flex min-w-0 flex-col gap-2">
           <h3 className="flex items-center gap-1.5 text-sm font-medium">
@@ -247,7 +295,7 @@ export function OverviewView({
                     {displayUrl(link.original_url)}
                   </p>
                 </div>
-                <Change now={link.clicks} before={link.previous} />
+                {compare && <Change now={link.clicks} before={link.previous} />}
                 <span className="w-12 text-right text-sm font-medium tabular-nums">
                   {number.format(link.clicks)}
                 </span>
@@ -275,7 +323,7 @@ export function OverviewView({
                 ],
                 [
                   <Target key="i" />,
-                  "new in this period",
+                  compare ? "new in this period" : "created in all",
                   health.created,
                   false,
                 ],

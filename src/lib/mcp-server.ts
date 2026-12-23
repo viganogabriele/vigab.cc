@@ -73,6 +73,10 @@ async function result(response: Response) {
   }
 }
 
+const period = z
+  .union([z.literal("all"), z.number().int().min(1).max(365)])
+  .default(30)
+  .describe('How many days back from today, or "all" since the first link')
 const READ = { readOnlyHint: true }
 const WRITE = { readOnlyHint: false, destructiveHint: false }
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true }
@@ -262,10 +266,20 @@ export function createMcpServer(api: ApiCall, domain: string) {
     "Get clicks, scans, conversions and top links of all links or one project, next to the period before.",
     READ,
     {
-      days: z.number().int().min(1).max(365).default(30),
+      days: period,
       project: projectName.optional(),
     },
     (input) => api("GET", withQuery("/overview", input))
+  )
+  tool(
+    "export_statistics",
+    "Get everything that was counted in a period in one answer: the overview, then every link and bio page with days, countries, sites, devices and sources. Best for an analysis; it can be long, so use get_overview for a quick look.",
+    READ,
+    {
+      days: period,
+      project: projectName.optional(),
+    },
+    (input) => api("GET", withQuery("/export/statistics", input))
   )
   tool(
     "list_changes",

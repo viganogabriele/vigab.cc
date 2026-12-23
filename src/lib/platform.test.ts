@@ -7,6 +7,7 @@ import { InsightsService } from "./insights-service"
 import { LibraryService } from "./library-service"
 import { parseLinksCsv } from "./links-csv"
 import { DEFAULT_QR_STYLE } from "./qr-config"
+import { StatisticsExport } from "./schemas"
 import { resetDatabase } from "./test-postgres"
 import { UrlService } from "./url-service"
 import { WebhookService, webhookRequest } from "./webhook-service"
@@ -232,6 +233,97 @@ describe("numbers", () => {
     expect(overview.daily).toHaveLength(7)
     const all = await insights.getOverview({ days: 7, bots: true, at })
     expect(all.totals.clicks).toBe(4)
+  })
+
+  it("exports every link and bio page of a period", async () => {
+    const at = new Date("2026-12-20T12:00:00Z")
+    const insights = new InsightsService({ pool })
+    const link = await urls.createShortUrl(
+      "https://a.example",
+      "promo",
+      [],
+      ["party"]
+    )
+    await urls.createShortUrl("https://b.example", "quiet")
+    await visit(link.id, { at, referer: null })
+    await visit(link.id, { at, ip: "10.0.0.2", source: "qr" })
+    await visit(link.id, { at, userAgent: "curl/8.0" })
+    await visit(link.id, { at: new Date("2026-12-01T12:00:00Z") })
+    const { rows } = await pool.query(
+      `INSERT INTO bio_pages (is_root, display_name) VALUES (TRUE, 'Me')
+       RETURNING id`
+    )
+    await pool.query(
+      `INSERT INTO bio_page_views (page_id, bucket_date, views_count, unique_estimated_count)
+       VALUES ($1, '2026-12-19', 5, 3), ($1, '2026-12-01', 9, 9)`,
+      [rows[0].id]
+    )
+
+    const options = { days: 7, domain: "vigab.test", at }
+    const all = StatisticsExport.parse(
+      await insights.exportStatistics({ ...options, bio: true })
+    )
+    expect(all.links.map((l) => l.short_code)).toEqual(["promo", "quiet"])
+    expect(all.links[0]).toMatchObject({
+      tags: ["party"],
+      clicks: 2,
+      bots: 1,
+      daily: { "2026-12-20": 3 },
+      addresses: { promo: 3 },
+      sources: { qr: 1 },
+      countries: { IT: 3 },
+      devices: { Desktop: 2, Bot: 1 },
+    })
+    expect(all.links[0].clicks).toBe(all.overview.links[0].clicks)
+    expect(all.links[1]).toMatchObject({ clicks: 0, daily: {} })
+    expect(all.bio_pages?.[0]).toMatchObject({
+      slug: null,
+      views: 5,
+      uniques: 3,
+    })
+
+    // The first link was created after the test's date, so clicks set the start.
+    const ever = await insights.exportStatistics({
+      ...options,
+      days: "all",
+      bio: true,
+    })
+    expect(ever.overview).toMatchObject({
+      all_time: true,
+      from: "2026-12-01",
+      days: 20,
+      totals: { clicks: 3, previous: 0, views: 14 },
+      undated: 0,
+    })
+    await pool.query("UPDATE urls SET click_count = 10 WHERE id = $1", [
+      link.id,
+    ])
+    expect((await insights.getOverview({ days: "all", at })).undated).toBe(6)
+    const empty = await insights.getOverview({
+      days: "all",
+      project: "Launch",
+      at,
+    })
+    expect(empty).toMatchObject({ days: 1, undated: 0 })
+
+    // The name of something every object has is a valid code too.
+    const odd = await urls.createShortUrl("https://c.example", "constructor")
+    await visit(odd.id, { at })
+    const named = StatisticsExport.parse(
+      await insights.exportStatistics({ ...options, bio: false })
+    )
+    expect(
+      named.links.find((l) => l.short_code === "constructor")?.addresses
+    ).toEqual({ constructor: 1 })
+
+    const urlsOnly = await insights.exportStatistics({ ...options, bio: false })
+    expect(urlsOnly.bio_pages).toBeNull()
+    const none = await insights.exportStatistics({
+      ...options,
+      bio: true,
+      project: "Launch",
+    })
+    expect(none.links).toEqual([])
   })
 
   it("adds up conversions of links that ask for them", async () => {
