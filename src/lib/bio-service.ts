@@ -230,11 +230,21 @@ async function patchBlock(
     position: position ?? row.position,
   })
   const result = await db.query(
-    `UPDATE bio_blocks SET (${c.names})=(${c.params}),updated_at=clock_timestamp()
+    `UPDATE bio_blocks SET (${c.names})=(${c.params})
  WHERE page_id=$${c.values.length + 1} AND id=$${c.values.length + 2} RETURNING *`,
     [...c.values, row.page_id, row.id]
   )
-  return BioBlockRecord.parse(result.rows[0])
+  // Saving the page writes every block, but only a real change moves the date
+  // that a "now" card shows.
+  const content = (block: BlockRow) =>
+    JSON.stringify({ ...block, position: 0, updated_at: null })
+  if (content(result.rows[0]) === content(row))
+    return BioBlockRecord.parse(result.rows[0])
+  const dated = await db.query(
+    "UPDATE bio_blocks SET updated_at=clock_timestamp() WHERE id=$1 RETURNING *",
+    [row.id]
+  )
+  return BioBlockRecord.parse(dated.rows[0])
 }
 
 /** The page on its own, as versions and copies keep it. */
@@ -892,6 +902,14 @@ export class BioService {
     )
   }
 
+  /** Blocks that already show the clicks of all links to everyone. */
+  async listClickPublishers(): Promise<Set<number>> {
+    const { rows } = await this.pool.query<{ id: number }>(
+      "SELECT id FROM bio_blocks WHERE look->>'publish_clicks' = 'true'"
+    )
+    return new Set(rows.map(({ id }) => id))
+  }
+
   reorderBlocks(input: { ids: number[] }, slug?: Slug) {
     return this.mutate({ slug }, async (client, pageId) => {
       const { ids } = bioOrderSchema.parse(input)
@@ -907,7 +925,7 @@ export class BioService {
       )
         throw new BioError(400, "Include each block of this page exactly once")
       await client.query(
-        `UPDATE bio_blocks b SET position=seq.n-1,updated_at=clock_timestamp()
+        `UPDATE bio_blocks b SET position=seq.n-1
  FROM unnest($2::int[]) WITH ORDINALITY AS seq(id,n) WHERE b.page_id=$1 AND b.id=seq.id`,
         [pageId, ids]
       )

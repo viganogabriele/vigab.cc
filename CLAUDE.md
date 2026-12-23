@@ -40,6 +40,7 @@ src/app/bio-assets/[name]/route.ts    uploaded bio images, read from PostgreSQL
 src/app/api/mcp/route.ts              MCP endpoint; tools in src/lib/mcp-server.ts
 src/app/api/cron/check-links/route.ts daily job, needs CRON_SECRET (schedule in vercel.json)
 src/app/bio-clicks/[id]/route.ts      click beacon of the public bio page
+src/app/bio-views/[id]/route.ts       view beacon of a bio page opened from another one
 src/app/api/route.tsx                 Scalar API docs at /api
 src/app/openapi.json/route.ts         OpenAPI doc generated from contract
 src/app/(bio)/contact.vcf/route.ts   public contact card, only when enabled in the editor
@@ -188,8 +189,10 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 
 - `BioPageView` renders both `/links` and the editor preview, so it must stay free of server-only code.
 - `BioPageView` gets `live` data only on the public page; without it (editor) feeds show a sample. `loadBioLiveData()` never throws, waits at most 1.2 s, and caches only good answers.
+- `stats` shows the clicks of all links only with `look.publish_clicks`, which needs `urls:read` to be turned on. Requests for `stats` and `activity` never send `GITHUB_TOKEN`, so they cannot publish something private.
+- `bio_blocks.updated_at` moves only when the block itself changes, not with its position or a save of the page: `now` cards show it.
 - `embed` blocks must not contact the provider before a click.
-- Blocks that give `title`, `subtitle` or `content` another meaning (`contributions`: GitHub username, `flat`/`skyline`; `location`: city, `latitude,longitude` rounded to 0.1°, time zone) have their own fields in `editor/widget-fields.tsx` and their check in `blockProblem()`.
+- Blocks that give `title`, `subtitle` or `content` another meaning (`contributions`: GitHub username, `flat`/`skyline`; `location`: city, `latitude,longitude` rounded to 0.1°, time zone; `stats`, `now`, `tech`, `activity`, `terminal`: see `widget-data.ts`) have their own fields in `editor/widget-fields.tsx` and their check in `blockProblem()`.
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
 - Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
@@ -216,7 +219,8 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Styles must differ in structure, not only in color. A theme is a set of look options in `BIO_THEME_DETAILS`, which reach the stylesheet as `data-*` on `.page`; never style by theme name. `group` sorts it in the picker. Mixed colors go through `--light` (0 or 1), so one rule serves both sides.
 - The PoliNetwork and Gabriele themes copy polinetwork.org and viganogabriele.com. All of it is in options any theme can use: `orbs`, `clear` and `network` for the first; `frame`, `blueprint`, `hairline` and `technical` for the second.
 - `card-art.tsx` draws the art of cards without a picture and `scene.tsx` the backgrounds with depth, both without images. `BRAND_COLORS` must keep a white icon at 3:1, which a test checks.
-- `depth: "tilt"` is the only option with its own script (`tilt.ts`), which `ClickTracker` loads after the page and only when motion is allowed. Animate only `transform` and `opacity`, and give everything that moves a still version.
+- `PageTransitions` opens links between bio pages (`/`, `/links`, `/p/<slug>`) inside the site: it fetches them ahead, and moves with one View Transition whose styles are in `globals.css`. The server renders pages nobody has opened yet, so it counts a view only for `isPageLoad()`; the others are counted by the beacon to `/bio-views/<id>`. Names of the moving parts (`data-part`) exist only during a move. `preloadPictures()` and `BioCard` must take `sizes` from `PICTURE_SIZES`, or pictures are downloaded twice.
+- `depth: "tilt"` is the only look option with its own script (`tilt.ts`), which `ClickTracker` loads after the page and only when motion is allowed. Animate only `transform` and `opacity`, and give everything that moves a still version.
 - `next/og` knows no OKLCH, `color-mix()` or variables, so `bio-image-art.tsx` repeats every background with plain colors: a new background needs a drawing there too. Bump `PREVIEW_VERSION` when the image changes.
 
 ## Environment

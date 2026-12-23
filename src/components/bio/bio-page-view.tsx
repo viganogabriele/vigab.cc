@@ -7,6 +7,7 @@ import type { BioLiveData } from "@/lib/bio-live"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
 import { isAllowedImageUrl } from "@/lib/validations"
+import { entries } from "@/lib/widget-data"
 import styles from "./bio-page-view.module.css"
 import {
   type BioScreen,
@@ -37,8 +38,10 @@ import { EmbedCard } from "./embed-card"
 import { Location } from "./location"
 import { accentOf, pageQrStyle } from "./page-qr"
 import { PageSearch } from "./page-search"
+import { cardPicture, PICTURE_SIZES } from "./pictures"
 import { Scene } from "./scene"
 import { type ShareApp, ShareSheet, ShareTrigger } from "./share-sheet"
+import { Stats, Tech, Terminal } from "./widgets"
 
 type Profile = Pick<
   BioPage,
@@ -80,7 +83,7 @@ type Block = Pick<
   | "event_at"
   | "period"
   | "extra"
->
+> & { updated_at?: Date }
 
 export type BioPageViewProps = {
   page: Profile
@@ -201,7 +204,7 @@ function languageName(lang: string) {
   }
 }
 
-function shortDate(date: string, lang: string, italian: boolean) {
+function shortDate(date: Date | string, lang: string, italian: boolean) {
   const options = { dateStyle: "medium", timeZone: "UTC" } as const
   try {
     return new Date(date).toLocaleDateString(lang, options)
@@ -356,25 +359,10 @@ function BioCard({
           ? "Progetto"
           : "Project"
         : null
-  const picture =
-    (block.block_type === "link" || embed) &&
-    block.image_url &&
-    isAllowedImageUrl(block.image_url)
-      ? block.image_url
-      : null
-  // A thin strip has room for an icon and a line of words.
-  const thin = block.bento_size.endsWith("x0")
-  const wanted = block.look?.object ?? "auto"
-  const object =
-    !thin && wanted !== "auto" && (block.block_type === "link" || embed)
-      ? wanted
-      : null
-  // A picture fills a card of the grid. A row of the list has room for a small
-  // one, where the icon would be.
-  const isImage =
-    block.block_type === "image" ||
-    (!!picture && !object && !thin && layout === "bento")
-  const thumbnail = !object && !isImage ? picture : null
+  const { picture, object, thin, isImage, thumbnail } = cardPicture(
+    block,
+    layout
+  )
   const playable = embed?.shape === "video"
   const cards =
     block.look && block.look.cards !== "auto" ? block.look.cards : null
@@ -396,6 +384,17 @@ function BioCard({
     className: styles.card,
     style,
     "data-block-id": block.id,
+    "data-widget": [
+      "location",
+      "contributions",
+      "stats",
+      "tech",
+      "now",
+      "activity",
+      "terminal",
+    ].includes(block.block_type)
+      ? block.block_type
+      : undefined,
     "data-kind": isImage
       ? "image"
       : object
@@ -435,6 +434,65 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !panel && !block.subtitle
       ? href || block.content
       : null)
+  const text = block.content ?? ""
+  if (block.block_type === "now")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || (italian ? "Ora" : "Now")}</strong>
+          <p>{text}</p>
+          {block.updated_at && (
+            <small>
+              {italian ? "Aggiornato il" : "Updated"}{" "}
+              {shortDate(block.updated_at, lang, italian)}
+            </small>
+          )}
+        </div>
+      </div>
+    )
+  if (block.block_type === "stats") {
+    // The editor does not ask GitHub: live numbers show a sample there.
+    const rows =
+      live?.stats ??
+      entries(text).flatMap(({ label, value }) =>
+        /^\d+$/.test(value)
+          ? [{ label, value: Number(value) }]
+          : preview && label && value
+            ? [{ label, value: 128 }]
+            : []
+      )
+    return (
+      <div {...attributes}>
+        {block.title && <strong>{block.title}</strong>}
+        <Stats rows={rows} italian={italian} />
+      </div>
+    )
+  }
+  if (block.block_type === "terminal")
+    return (
+      <div {...attributes}>
+        <Terminal text={text} />
+      </div>
+    )
+  if (block.block_type === "tech")
+    return (
+      <div {...attributes}>
+        <Tech text={text} />
+      </div>
+    )
+  if (block.block_type === "activity")
+    return (
+      <div {...attributes}>
+        <div>
+          <strong>{block.title || text}</strong>
+          {live?.releases?.map((r) => (
+            <p key={r.name}>
+              {r.name} · {shortDate(r.date, lang, italian)}
+            </p>
+          ))}
+        </div>
+      </div>
+    )
   if (block.block_type === "location")
     return (
       <div {...attributes}>
@@ -470,7 +528,7 @@ function BioCard({
           src={picture ?? block.image_url ?? ""}
           alt={block.image_alt ?? ""}
           fill
-          sizes="(min-width: 640px) 640px, 100vw"
+          sizes={PICTURE_SIZES.cover}
         />
       )}
       {object ? (
@@ -500,7 +558,7 @@ function BioCard({
                 src={thumbnail}
                 alt={block.image_alt ?? ""}
                 fill
-                sizes="96px"
+                sizes={PICTURE_SIZES.thumbnail}
               />
               {playable && <span className={styles.play} />}
             </span>
@@ -608,6 +666,11 @@ function isCard(block: Block) {
   switch (block.block_type) {
     case "contributions":
     case "location":
+    case "stats":
+    case "now":
+    case "tech":
+    case "activity":
+    case "terminal":
     case "section":
     case "text":
       return true
@@ -816,6 +879,7 @@ export function BioPageView({
         <header
           className={styles.profile}
           data-block-id="profile"
+          data-part="profile"
           style={{ "--longest-word": longestWord } as CSSProperties}
         >
           {photo &&
@@ -884,7 +948,7 @@ export function BioPageView({
           )}
         </header>
         {sections.length > 0 && (
-          <div className={styles.sections}>
+          <div className={styles.sections} data-part="cards">
             {page.style.search && (
               <PageSearch
                 italian={italian}

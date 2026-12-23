@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@t3-oss/env-nextjs", "@t3-oss/env-core"],
   experimental: {
     reactCompiler: true,
+    // The page a visitor landed on is kept as long as the ones fetched ahead,
+    // so going back to it by a link is as quick (`page-transitions.tsx`).
+    staleTimes: { dynamic: 300, static: 300 },
     swcTraceProfiling: ANALYZE_AND_PROFILE,
     imgOptMaxInputPixels: MAX_IMAGE_PIXELS,
   },

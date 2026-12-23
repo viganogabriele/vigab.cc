@@ -5,6 +5,8 @@ import { after } from "next/server"
 import { bioFontVariables } from "@/app/bio-fonts"
 import { BioPageView } from "@/components/bio/bio-page-view"
 import { ClickTracker } from "@/components/bio/click-tracker"
+import { PageTransitions } from "@/components/bio/page-transitions"
+import { preloadPictures } from "@/components/bio/pictures"
 import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
 import {
@@ -16,10 +18,9 @@ import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { loadBioLiveData } from "@/lib/bio-live"
 import { bioMetadata, bioPath, jsonLdScript, personJsonLd } from "@/lib/bio-seo"
 import { bioService } from "@/lib/bio-service"
+import { bioViewFrom } from "@/lib/bio-view"
 import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
-import { visitSource } from "@/lib/click-dimensions"
-import { getCountryFromHeaders } from "@/lib/geo"
-import { extractIp, isPreviewCrawler, isVisit } from "@/lib/request-ip"
+import { isPageLoad, isPreviewCrawler, isVisit } from "@/lib/request-ip"
 import type { RootBioPage } from "@/lib/schemas"
 import { isIgnoredVisitor } from "@/lib/visits"
 import { LockedPage } from "./locked-page"
@@ -93,14 +94,10 @@ export async function PublicBioPage({
   const data = await localize((preview ?? open) as RootBioPage, searchParams)
   const via = text(asked)?.toLowerCase() ?? null
 
-  if (!preview && isVisit(h) && !isIgnoredVisitor(h)) {
-    const view = {
-      pageId: data.page.id,
-      ip: extractIp(h),
-      userAgent: h.get("user-agent") ?? "",
-      source: visitSource([src, utm_source, asked], h.get("referer")),
-      country: getCountryFromHeaders(h),
-    }
+  const pageLoad = isPageLoad(h)
+  // `PageTransitions` counts the pages opened from another one.
+  if (!preview && pageLoad && isVisit(h) && !isIgnoredVisitor(h)) {
+    const view = bioViewFrom(h, data.page.id, [src, utm_source, asked])
     after(() => analyticsService.recordBioViewSafely(view))
   }
 
@@ -111,6 +108,8 @@ export async function PublicBioPage({
   // Another page is named after its subject, not after its owner.
   const owner = slug ? await getBioPageCached(null) : null
   const main = owner && (await localize(owner, searchParams)).page
+  // A page prepared for later brings its pictures too, so it opens complete.
+  if (!pageLoad) preloadPictures(data.page.layout_mode, blocks)
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
@@ -138,7 +137,10 @@ export async function PublicBioPage({
             : "Private preview: not published yet"}
         </p>
       ) : (
-        <ClickTracker />
+        <>
+          <PageTransitions pageId={data.page.id} byServer={pageLoad} />
+          <ClickTracker key={data.page.lang} />
+        </>
       )}
     </div>
   )
