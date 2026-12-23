@@ -45,7 +45,12 @@ export function CardObject({
     children
   )
   return (
-    <span aria-hidden="true" className={styles.object} data-shape={shape}>
+    <span
+      aria-hidden="true"
+      className={styles.object}
+      data-shape={shape}
+      data-pictured={picture ? true : undefined}
+    >
       <span className={styles.solid}>
         <span className={styles.turn}>
           <Body extra={extra} shape={shape} face={face} playable={playable} />
