@@ -2,13 +2,20 @@ import {
   ArrowLeft,
   Briefcase,
   CalendarClock,
+  ChartNoAxesColumn,
   CirclePlay,
+  Clock,
   Copy,
+  Cpu,
+  Grid3x3,
   Heading,
   ImageIcon,
   Link2,
+  MapPin,
+  Package,
   Rss,
   Search,
+  SquareTerminal,
   Timer,
   Type,
 } from "lucide-react"
@@ -43,43 +50,13 @@ export type Placement = "link" | "social"
 const otherBlocks = [
   ["section", "Heading", "Split the page into parts", Heading],
   ["text", "Text", "A short note", Type],
-  [
-    "contributions",
-    "Contributions",
-    "contributions uses title for GitHub login and subtitle for flat or skyline",
-    Briefcase,
-  ],
-  [
-    "location",
-    "Location",
-    "location uses title for city, subtitle for latitude,longitude rounded to tenths and content for IANA time zone",
-    Briefcase,
-  ],
-  [
-    "stats",
-    "Stats",
-    "stats content has 2-4 lines Label=42, Label=stars:owner/repo, Label=repos:login or Label=clicks (requires look.publish_clicks)",
-    Briefcase,
-  ],
-  ["now", "Now", "now shows content and last update", Briefcase],
-  [
-    "tech",
-    "Technologies",
-    "tech content is comma-separated React, TypeScript, Python, Docker, PostgreSQL, GitHub, Next.js, Rust, Node.js, Go",
-    Briefcase,
-  ],
-  [
-    "activity",
-    "Activity",
-    "activity content is owner/repo for public releases",
-    Briefcase,
-  ],
-  [
-    "terminal",
-    "Terminal",
-    "terminal content uses one line per command, e.g. projects=My projects, cv=..., contact=..., help=...",
-    Briefcase,
-  ],
+  ["contributions", "GitHub activity", "Your last year on GitHub", Grid3x3],
+  ["location", "Location", "Your city on a globe, with its time", MapPin],
+  ["stats", "Numbers", "Stars, clicks or your own numbers", ChartNoAxesColumn],
+  ["now", "Now", "What you are up to, with its date", Clock],
+  ["tech", "Technologies", "A row of logos", Cpu],
+  ["activity", "Releases", "The latest of a GitHub repository", Package],
+  ["terminal", "Terminal", "Visitors type a command", SquareTerminal],
   ["experience", "Experience", "A job, a role or your studies", Briefcase],
   ["image", "Image", "With or without a link", ImageIcon],
   ["copy", "Copy text", "A handle or a code to copy", Copy],
@@ -154,6 +131,10 @@ function AddContent({ placement, readUrls, add }: Props) {
       newBlock({
         block_type,
         title: block_type === "section" ? "New section" : "",
+        content:
+          block_type === "location"
+            ? Intl.DateTimeFormat().resolvedOptions().timeZone
+            : null,
         bento_size:
           block_type === "image"
             ? "2x2"

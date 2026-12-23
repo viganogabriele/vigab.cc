@@ -166,7 +166,7 @@ function languageName(lang: string) {
   }
 }
 
-function shortDate(date: string, lang: string, italian: boolean) {
+function shortDate(date: Date | string, lang: string, italian: boolean) {
   const options = { dateStyle: "medium", timeZone: "UTC" } as const
   try {
     return new Date(date).toLocaleDateString(lang, options)
@@ -175,6 +175,12 @@ function shortDate(date: string, lang: string, italian: boolean) {
     return new Date(date).toLocaleDateString(italian ? "it" : "en", options)
   }
 }
+
+/** What the editor shows instead of the calendar of a real account. */
+const sampleContributions = Array.from({ length: 365 }, (_, i) => ({
+  date: new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10),
+  contributionCount: (i * 17) % 11,
+}))
 
 /** The newest entry of a feed, written as a link card. */
 function feedCard(
@@ -201,6 +207,7 @@ function BioCard({
   live,
   block,
   italian,
+  lang,
   index,
   layout,
   pageCards,
@@ -210,6 +217,7 @@ function BioCard({
   preview: boolean
   block: Block
   italian: boolean
+  lang: string
   index: number
   layout: BioPage["layout_mode"]
   /** The card style of the page. */
@@ -338,24 +346,28 @@ function BioCard({
           <p>{text}</p>
           {block.updated_at && (
             <small>
-              {italian ? "Aggiornato" : "Updated"}{" "}
-              {new Date(block.updated_at).toISOString().slice(0, 10)}
+              {italian ? "Aggiornato il" : "Updated"}{" "}
+              {shortDate(block.updated_at, lang, italian)}
             </small>
           )}
         </div>
       </div>
     )
   if (block.block_type === "stats") {
+    // The editor does not ask GitHub: live numbers show a sample there.
     const rows =
       live?.stats ??
-      (preview
-        ? entries(text)
-            .filter((r) => /^\d+$/.test(r.value))
-            .map((r) => ({ label: r.label, value: Number(r.value) }))
-        : [])
+      entries(text).flatMap(({ label, value }) =>
+        /^\d+$/.test(value)
+          ? [{ label, value: Number(value) }]
+          : preview && label && value
+            ? [{ label, value: 128 }]
+            : []
+      )
     return (
       <div {...attributes}>
-        {rows.length >= 2 ? <Stats rows={rows} /> : block.title || "Stats"}
+        {block.title && <strong>{block.title}</strong>}
+        <Stats rows={rows} italian={italian} />
       </div>
     )
   }
@@ -378,7 +390,7 @@ function BioCard({
           <strong>{block.title || text}</strong>
           {live?.releases?.map((r) => (
             <p key={r.name}>
-              {r.name} · {r.date}
+              {r.name} · {shortDate(r.date, lang, italian)}
             </p>
           ))}
         </div>
@@ -397,18 +409,9 @@ function BioCard({
   if (block.block_type === "contributions")
     return (
       <div {...attributes}>
-        {preview && <small>Example</small>}
+        {preview && <small>{italian ? "Esempio" : "Example"}</small>}
         <Contributions
-          days={
-            preview
-              ? Array.from({ length: 365 }, (_, i) => ({
-                  date: new Date(Date.UTC(2025, 0, i + 1))
-                    .toISOString()
-                    .slice(0, 10),
-                  contributionCount: (i * 17) % 11,
-                }))
-              : live?.contributions
-          }
+          days={preview ? sampleContributions : live?.contributions}
           login={block.title ?? ""}
           italian={italian}
           sky={block.subtitle === "skyline"}
@@ -822,6 +825,7 @@ export function BioPageView({
                         <BioCard
                           preview={!live}
                           italian={italian}
+                          lang={page.lang}
                           key={`${block.id}-${screen ?? "all"}`}
                           live={live?.[block.id]}
                           block={block}

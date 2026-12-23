@@ -1,4 +1,5 @@
 "use client"
+
 import {
   SiDocker,
   SiGithub,
@@ -26,6 +27,12 @@ const logos = {
   "Node.js": SiNodedotjs,
   Go: SiGo,
 }
+const numbers = {
+  it: new Intl.NumberFormat("it-IT"),
+  en: new Intl.NumberFormat("en-GB"),
+}
+
+/** Movement waits until the card is on the screen. */
 function useVisible() {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, set] = useState(false)
@@ -38,6 +45,7 @@ function useVisible() {
   }, [])
   return { ref, visible }
 }
+/** Logos that scroll past in an endless row. */
 export function Tech({ text }: { text: string }) {
   const { ref, visible } = useVisible()
   const names = text
@@ -45,13 +53,17 @@ export function Tech({ text }: { text: string }) {
     .map((n) => n.trim())
     .filter((n) => Object.hasOwn(logos, n))
   return (
-    <div ref={ref} style={{ width: "100%", overflow: "hidden" }}>
-      <div
-        data-tech=""
-        style={{ animationPlayState: visible ? "running" : "paused" }}
-      >
+    <div
+      ref={ref}
+      style={{
+        width: "100%",
+        overflow: "hidden",
+        containerType: "inline-size",
+      }}
+    >
+      <div data-tech="" data-seen={visible}>
         {[0, 1].map((copy) => (
-          <div key={copy} aria-hidden={copy === 1} style={{ display: "flex" }}>
+          <div key={copy} aria-hidden={copy === 1}>
             {[...new Set(names)].map((n) => {
               const Logo = logos[n as keyof typeof logos]
               return (
@@ -66,25 +78,37 @@ export function Tech({ text }: { text: string }) {
     </div>
   )
 }
-export function Stats({ rows }: { rows: { label: string; value: number }[] }) {
+export function Stats({
+  rows,
+  italian,
+}: {
+  rows: { label: string; value: number }[]
+  italian: boolean
+}) {
   const { ref, visible } = useVisible()
   const [progress, set] = useState(1)
   const elapsed = useRef(0)
   useEffect(() => {
     if (!visible || elapsed.current >= 850) return
-    const media = matchMedia("(prefers-reduced-motion: reduce)")
+    const page = ref.current?.closest<HTMLElement>("[data-motion]")
+    // The numbers are already there; counting up is only decoration.
+    if (
+      page?.dataset.motion === "false" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return
     let id = 0,
       last = performance.now()
     function tick(now: number) {
       elapsed.current += Math.max(0, now - last)
       last = now
-      const t = media.matches ? 1 : Math.min(1, elapsed.current / 850)
+      const t = Math.min(1, elapsed.current / 850)
       set(1 - (1 - t) ** 3)
       if (t < 1) id = requestAnimationFrame(tick)
     }
     tick(last)
     return () => cancelAnimationFrame(id)
-  }, [visible])
+  }, [visible, ref])
   return (
     <div
       ref={ref}
@@ -96,7 +120,10 @@ export function Stats({ rows }: { rows: { label: string; value: number }[] }) {
       }}
     >
       {rows.map(({ label, value }) => (
-        <div key={label} style={{ overflowWrap: "anywhere", fontSize: 12 }}>
+        <div
+          key={`${label}=${value}`}
+          style={{ overflowWrap: "anywhere", fontSize: 12 }}
+        >
           <strong
             style={{
               display: "block",
@@ -105,7 +132,9 @@ export function Stats({ rows }: { rows: { label: string; value: number }[] }) {
               letterSpacing: "-.04em",
             }}
           >
-            {Math.round(value * progress)}
+            {numbers[italian ? "it" : "en"].format(
+              Math.round(value * progress)
+            )}
           </strong>
           {label}
         </div>
@@ -113,6 +142,7 @@ export function Stats({ rows }: { rows: { label: string; value: number }[] }) {
     </div>
   )
 }
+/** Looks up the answers of the author; nothing that is typed ever runs. */
 export function Terminal({ text }: { text: string }) {
   const commands = new Map(
     entries(text).map(({ label, value }) => [label, value])
@@ -152,6 +182,8 @@ export function Terminal({ text }: { text: string }) {
             borderBottom: "1px solid currentColor",
             padding: "4px 0",
             font: "inherit",
+            // Below 16px iPhones zoom in on the field.
+            fontSize: 16,
             width: "100%",
             background: "transparent",
             color: "inherit",

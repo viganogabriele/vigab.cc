@@ -51,6 +51,19 @@ export function serializeBioBlock(
 }
 
 export function createBioHandlers(service: BioService = bioService) {
+  /**
+   * Whether this change starts to publish clicks. A block that does already
+   * can still be saved by someone who cannot see them.
+   */
+  async function publishesClicks(
+    blocks: { id: number | null; look?: { publish_clicks?: boolean } | null }[]
+  ) {
+    const wanted = blocks.filter(({ look }) => look?.publish_clicks)
+    if (!wanted.length) return false
+    const already = await service.listClickPublishers()
+    return wanted.some(({ id }) => id === null || !already.has(id))
+  }
+
   return tsr.router(contract.bio, {
     stats: async () => {
       const auth = await authorizeApi(canReadBio)
@@ -200,10 +213,10 @@ export function createBioHandlers(service: BioService = bioService) {
       const allowUrlDetails = canReadUrls(auth.caller.roles)
       if (
         !allowUrlDetails &&
-        body.blocks.some(
-          (block) =>
-            block.fields.url_id != null || block.fields.look?.publish_clicks
-        )
+        (body.blocks.some((block) => block.fields.url_id != null) ||
+          (await publishesClicks(
+            body.blocks.map(({ id, fields }) => ({ id, look: fields.look }))
+          )))
       ) {
         return FORBIDDEN_RESPONSE
       }
@@ -273,8 +286,9 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       if (
-        (body.url_id != null || body.look?.publish_clicks) &&
-        !canReadUrls(auth.caller.roles)
+        !canReadUrls(auth.caller.roles) &&
+        (body.url_id != null ||
+          (await publishesClicks([{ id: params.id, look: body.look }])))
       ) {
         return FORBIDDEN_RESPONSE
       }

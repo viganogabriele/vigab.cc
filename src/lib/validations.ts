@@ -4,6 +4,7 @@ import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
 import { cityCoordinates, validZone } from "./city"
 import type { Device } from "./click-dimensions"
+import { githubLogin } from "./contributions"
 import {
   repositoryName,
   validStats,
@@ -676,7 +677,7 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       }),
       prose.extend({
         block_type: z.literal("contributions"),
-        title: z.string().regex(/^[a-zA-Z0-9-]{1,39}$/),
+        title: z.string().regex(githubLogin),
         subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
       }),
       prose.extend({

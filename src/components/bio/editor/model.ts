@@ -6,18 +6,26 @@ import type {
 } from "@/lib/bio-contract"
 import { parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
+import { cityCoordinates, validZone } from "@/lib/city"
+import { githubLogin } from "@/lib/contributions"
 import type { BioBlock } from "@/lib/schemas"
 import {
   type BioBlockLook,
   type BioPhoneLook,
   bioBlockLookSchema,
-  bioBlockSchema,
   bioFeedUrlSchema,
   bioPhoneLookSchema,
   isSafeHref,
   isSafeHttpUrl,
   storedBioPageSchema,
 } from "@/lib/validations"
+import {
+  entries,
+  repositoryName,
+  validStats,
+  validTech,
+  validTerminal,
+} from "@/lib/widget-data"
 
 export type Block = Pick<
   BioBlock,
@@ -179,19 +187,6 @@ const linkTypes = ["link", "social"]
 
 /** What stops this block from being saved, in words for its editor. */
 export function blockProblem(b: Block): string | null {
-  if (
-    [
-      "stats",
-      "now",
-      "activity",
-      "terminal",
-      "tech",
-      "contributions",
-      "location",
-    ].includes(b.block_type) &&
-    !bioBlockSchema.safeParse(blockBody(b)).success
-  )
-    return "Check the widget settings before saving."
   if (!b.opaque && !b.url_id) {
     const href = normalizeDestination(b.direct_url ?? "")
     if (!href && linkTypes.includes(b.block_type))
@@ -206,6 +201,30 @@ export function blockProblem(b: Block): string | null {
       .success
   )
     return "Add the web address of a feed."
+  if (b.block_type === "contributions" && !githubLogin.test(b.title))
+    return "Add a GitHub username."
+  if (b.block_type === "location") {
+    if (!b.title.trim()) return "Add a city."
+    if (!cityCoordinates(b.subtitle ?? ""))
+      return "Add latitude and longitude, like 45.5, 9.2."
+    if (!validZone(b.content ?? "")) return "Add a time zone, like Europe/Rome."
+  }
+  const text = b.content ?? ""
+  if (b.block_type === "stats") {
+    if (!validStats(text))
+      return "Add two to four lines, like Talks=12 or Stars=stars:owner/repo."
+    if (
+      entries(text).some(({ value }) => value === "clicks") &&
+      !b.look?.publish_clicks
+    )
+      return "Turn on “Publish the clicks of all links” to show clicks."
+  }
+  if (b.block_type === "now" && !text.trim()) return "Add what you are up to."
+  if (b.block_type === "tech" && !validTech(text)) return "Choose a technology."
+  if (b.block_type === "activity" && !repositoryName.test(text))
+    return "Add a repository, like owner/repository."
+  if (b.block_type === "terminal" && !validTerminal(text))
+    return "Add lines like projects=My projects. The commands are help, projects, cv and contact."
   if (b.block_type === "countdown" && !b.event_at) return "Choose a date."
   if (b.block_type === "image" && !b.image_url) return "Add an image."
   if (b.block_type === "experience" && !b.title.trim() && !b.subtitle?.trim())

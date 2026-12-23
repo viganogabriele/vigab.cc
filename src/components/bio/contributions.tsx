@@ -1,7 +1,10 @@
 "use client"
+
 import { useEffect, useRef, useState } from "react"
 import type { BioLiveData } from "@/lib/bio-live"
 import { streaks } from "@/lib/contributions"
+
+/** A year of GitHub contributions, as many weeks as fit in the card. */
 export function Contributions({
   days,
   sky,
@@ -19,25 +22,26 @@ export function Contributions({
   const [width, setWidth] = useState(0)
   const [phone, setPhone] = useState(true)
   const [active, setActive] = useState(false)
+  const hasDays = !!days
   useEffect(() => {
     const node = ref.current
-    if (!node) return
-    const media = window.matchMedia("(max-width: 639px)")
-    const sync = () => setPhone(media.matches)
-    sync()
-    media.addEventListener("change", sync)
-    const resize = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    if (!hasDays || !node) return
+    // As in the stylesheet, a phone is a narrow page: the editor previews it.
+    const page = node.closest("main")
+    const resize = new ResizeObserver(() => {
+      setWidth(node.clientWidth)
+      setPhone((page?.clientWidth ?? window.innerWidth) < 640)
+    })
     const visible = new IntersectionObserver(([e]) =>
       setActive(e.isIntersecting)
     )
     resize.observe(node)
     visible.observe(node)
     return () => {
-      media.removeEventListener("change", sync)
       resize.disconnect()
       visible.disconnect()
     }
-  }, [])
+  }, [hasDays])
   if (!days) return <strong>GitHub · @{login}</strong>
   const { total, current, longest } = streaks(days)
   const peak = Math.max(1, ...days.map((d) => d.contributionCount))

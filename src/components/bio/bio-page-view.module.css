@@ -5627,16 +5627,20 @@ button.socialLink {
     rotate: 0.6deg;
   }
 }
+
+/* The skyline of the contributions rises once, when it comes into view. */
 @keyframes riseTower {
   from {
     transform: scaleY(0.01);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .page [data-tower] {
+  .page[data-motion="true"] [data-tower] {
     animation: riseTower 800ms ease-out both;
   }
 }
+
+/* Keeps the stars from crossing the words. */
 .page[data-background="stars"] .bio {
   position: relative;
   isolation: isolate;
@@ -5644,14 +5648,25 @@ button.socialLink {
 .page[data-background="stars"] .bio::before {
   content: "";
   position: absolute;
-  inset: -0.4em -0.8em;
+  inset: -0.6em -1.6em;
   background: var(--bio-background);
-  mask: linear-gradient(
-    transparent,
-    black 0.4em,
-    black calc(100% - 0.4em),
-    transparent
-  );
+  opacity: 0.7;
+  /* Fades on every side, so no edge shows on a colored sky. */
+  mask:
+    linear-gradient(
+      transparent,
+      black 0.8em,
+      black calc(100% - 0.8em),
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      transparent,
+      black 1.6em,
+      black calc(100% - 1.6em),
+      transparent
+    );
+  mask-composite: intersect;
   z-index: -1;
 }
 .object[data-shape="document"] .solid {
@@ -5675,9 +5690,16 @@ button.socialLink {
     transform: translate3d(0, -6%, 24px) rotateY(12deg);
   }
 }
-.page [data-tech] {
+
+/* Logos wrap where nothing moves; otherwise two copies scroll without end. */
+.page [data-tech] > div {
   display: flex;
-  width: max-content;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  row-gap: 10px;
+}
+.page [data-tech] > div[aria-hidden="true"] {
+  display: none;
 }
 @keyframes techScroll {
   to {
@@ -5685,24 +5707,23 @@ button.socialLink {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .page [data-tech] {
+  .page[data-motion="true"] [data-tech] {
+    display: flex;
+    width: max-content;
     animation: techScroll 22s linear infinite;
   }
-  .page [data-tech]:hover {
-    animation-play-state: paused !important;
+  .page[data-motion="true"] [data-tech]:is([data-seen="false"], :hover) {
+    animation-play-state: paused;
+  }
+  .page[data-motion="true"] [data-tech] > div {
+    display: flex;
+    flex-wrap: nowrap;
+    /* Few logos still fill the card, so the row never shows its end. */
+    min-inline-size: 100cqi;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .page [data-tech] {
-    width: 100%;
-  }
-  .page [data-tech] > div {
-    flex-wrap: wrap;
-  }
-  .page [data-tech] > div[aria-hidden="true"] {
-    display: none !important;
-  }
-}
+
+/* Blocks with their own drawing sit in the middle of their card. */
 .layout[data-layout="bento"] .card[data-widget]:not([data-kind="image"]) {
   justify-content: safe center;
   align-items: center;
