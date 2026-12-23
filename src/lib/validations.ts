@@ -2,6 +2,7 @@ import { z } from "zod"
 import { parseEmbed } from "./bio-embeds"
 import { BIO_ICON_KEYS } from "./bio-icon-keys"
 import { isLanguageTag } from "./bio-language"
+import { cityCoordinates, validZone } from "./city"
 import type { Device } from "./click-dimensions"
 import { githubLogin } from "./contributions"
 
@@ -572,6 +573,7 @@ const storedBioBlockFields = z
       "countdown",
       "feed",
       "contributions",
+      "location",
       "experience",
     ]),
     bento_size: z.enum(BIO_BENTO_SIZES).default("2x1"),
@@ -661,6 +663,15 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
         block_type: z.literal("contributions"),
         title: z.string().regex(githubLogin),
         subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
+      }),
+      prose.extend({
+        block_type: z.literal("location"),
+        title: z.string().trim().min(1).max(80),
+        subtitle: z
+          .string()
+          .refine(cityCoordinates)
+          .transform((v) => cityCoordinates(v)?.join(",") ?? v),
+        content: z.string().max(80).refine(validZone),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
       pictured.extend({

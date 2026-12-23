@@ -26,6 +26,7 @@ import { Contributions } from "./contributions"
 import { CopyCard } from "./copy-card"
 import { Countdown } from "./countdown"
 import { EmbedCard } from "./embed-card"
+import { Location } from "./location"
 import { Scene } from "./scene"
 import { ShareButton } from "./share-button"
 
@@ -321,6 +322,16 @@ function BioCard({
     (block.block_type !== "image" && !isCountdown && !block.subtitle
       ? href || block.content
       : null)
+  if (block.block_type === "location")
+    return (
+      <div {...attributes}>
+        <Location
+          city={block.title ?? ""}
+          coords={block.subtitle ?? ""}
+          zone={block.content ?? ""}
+        />
+      </div>
+    )
   if (block.block_type === "contributions")
     return (
       <div {...attributes}>
@@ -473,6 +484,7 @@ function BioCard({
 function isCard(block: Block) {
   switch (block.block_type) {
     case "contributions":
+    case "location":
     case "section":
     case "text":
       return true

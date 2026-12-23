@@ -11,6 +11,7 @@ type Props = {
 
 const widgets = {
   contributions: ContributionsFields,
+  location: LocationFields,
 } satisfies Partial<Record<Block["block_type"], (props: Props) => unknown>>
 
 /** The own fields of a block that gives title and subtitle another meaning. */
@@ -51,6 +52,62 @@ function ContributionsFields({ block, update }: Props) {
         ]}
         onChange={(subtitle) => update({ subtitle })}
       />
+    </>
+  )
+}
+
+function LocationFields({ block, update }: Props) {
+  return (
+    <>
+      <Field label="City" count={[block.title.length, 80]}>
+        {(id) => (
+          <Input
+            id={id}
+            maxLength={80}
+            autoComplete="off"
+            placeholder="Milan"
+            value={block.title}
+            onChange={(e) => update({ title: e.target.value }, "title")}
+          />
+        )}
+      </Field>
+      <Field
+        label="Latitude and longitude"
+        hint="Copy them from a map. They are rounded to about 10 km, so they never tell your address."
+      >
+        {(id) => (
+          <Input
+            id={id}
+            maxLength={60}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="45.5, 9.2"
+            value={block.subtitle ?? ""}
+            onChange={(e) =>
+              update({ subtitle: e.target.value || null }, "subtitle")
+            }
+          />
+        )}
+      </Field>
+      <Field
+        label="Time zone"
+        hint="It sets the time on the card. New cards start with the one of this device."
+      >
+        {(id) => (
+          <Input
+            id={id}
+            maxLength={80}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Europe/Rome"
+            value={block.content ?? ""}
+            onChange={(e) =>
+              update({ content: e.target.value.trim() || null }, "content")
+            }
+          />
+        )}
+      </Field>
     </>
   )
 }

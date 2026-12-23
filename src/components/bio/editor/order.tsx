@@ -23,6 +23,7 @@ import {
   Heading,
   ImageIcon,
   Link2,
+  MapPin,
   Rss,
   Star,
   Timer,
@@ -59,6 +60,7 @@ const typeIcons = {
   countdown: Timer,
   feed: Rss,
   contributions: Grid3x3,
+  location: MapPin,
   experience: Briefcase,
 }
 

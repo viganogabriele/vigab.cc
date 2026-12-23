@@ -49,6 +49,7 @@ export const blockNames: Record<Block["block_type"], string> = {
   countdown: "Countdown",
   feed: "Latest post",
   contributions: "GitHub activity",
+  location: "Location",
   experience: "Experience",
 }
 
@@ -84,16 +85,22 @@ function TranslationFields({
   update: (change: Partial<Block>, tag?: string) => void
 }) {
   const words = block.translation ?? bioBlockTranslationSchema.parse({})
-  const fields: [keyof BioBlockTranslation, string, number, string | null][] = [
-    ["title", "Title", 80, block.title],
-    ["subtitle", "Subtitle", 140, block.subtitle],
-  ]
+  const fields: [keyof BioBlockTranslation, string, number, string | null][] =
+    block.block_type === "contributions"
+      ? []
+      : block.block_type === "location"
+        ? [["title", "City", 80, block.title]]
+        : [
+            ["title", "Title", 80, block.title],
+            ["subtitle", "Subtitle", 140, block.subtitle],
+          ]
   if (block.block_type === "experience")
     fields.push(["period", "When", 60, block.period])
   if (["text", "countdown", "experience"].includes(block.block_type))
     fields.push(["content", "Text", 1000, block.content])
   if (block.block_type === "image")
     fields.push(["image_alt", "Image description", 140, block.image_alt])
+  if (!fields.length) return null
   return (
     <Group title={languageLabel(lang)}>
       {fields.map(([key, label, max, original]) => (
@@ -473,7 +480,7 @@ export function BlockPanel({
           />
         )}
 
-        {shown === "content" && page.translation && !Widget && (
+        {shown === "content" && page.translation && (
           <TranslationFields
             block={block}
             lang={page.translation.lang}
