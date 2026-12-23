@@ -18,6 +18,7 @@ import {
   createWebhookSchema,
   destinationSchema,
   PRESET_KINDS,
+  periodDays,
   presetName,
   projectName,
   qrCodeSchema,
@@ -194,7 +195,7 @@ export const platformContract = c.router({
     method: "GET",
     path: "/overview",
     query: z.object({
-      days: z.coerce.number().int().min(1).max(365).default(30),
+      days: periodDays.default(30),
       project: projectName.optional(),
       bots: z.enum(["true", "false"]).default("false"),
     }),

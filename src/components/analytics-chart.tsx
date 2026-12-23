@@ -1,6 +1,6 @@
 "use client"
 
-import type { AnalyticsBucketPoint } from "@/lib/schemas"
+import type { AnalyticsBucketPoint, AnalyticsScope } from "@/lib/schemas"
 import { cn } from "@/lib/utils"
 
 type BucketType = "hour" | "day" | "month"
@@ -36,7 +36,8 @@ function densify(
   points: AnalyticsBucketPoint[],
   type: BucketType,
   now: Date,
-  days = 14
+  days = 14,
+  months = 12
 ): AnalyticsBucketPoint[] {
   const byTime = new Map(points.map((p) => [p.bucketStart.getTime(), p]))
   const out: AnalyticsBucketPoint[] = []
@@ -44,8 +45,7 @@ function densify(
   // Months vary in length, so step by calendar month rather than by a fixed
   // number of milliseconds (Date.UTC normalises negative months across years).
   if (type === "month") {
-    const count = 12
-    for (let i = count - 1; i >= 0; i--) {
+    for (let i = months - 1; i >= 0; i--) {
       const t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)
       out.push(
         byTime.get(t) ?? { bucketStart: new Date(t), clicks: 0, unique: 0 }
@@ -80,6 +80,7 @@ export function BarChart({
   type,
   now = new Date(),
   days,
+  months,
   unit = "clicks",
 }: {
   points: AnalyticsBucketPoint[]
@@ -87,10 +88,12 @@ export function BarChart({
   now?: Date
   /** How many days a chart by day covers. */
   days?: number
+  /** How many months a chart by month covers. */
+  months?: number
   /** What is counted. */
   unit?: "clicks" | "visits"
 }) {
-  const data = densify(points, type, now, days)
+  const data = densify(points, type, now, days, months)
   const max = Math.max(1, ...data.map((p) => p.clicks))
   const hasClicks = data.some((p) => p.clicks > 0)
 
@@ -102,8 +105,8 @@ export function BarChart({
     )
   }
 
-  // Show at most ~12 x-axis labels to avoid crowding.
-  const labelEvery = data.length > 24 ? 7 : Math.ceil(data.length / 12)
+  // Few enough labels to have room on a phone.
+  const labelEvery = data.length > 24 ? 7 : Math.ceil(data.length / 8)
 
   return (
     <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
@@ -140,7 +143,7 @@ export function BarChart({
             className={cn(
               "flex-1 text-[9px] text-muted-foreground",
               // Few labels have room to run over the next bars.
-              labelEvery > 2 ? "w-0 whitespace-nowrap" : "truncate text-center"
+              labelEvery > 1 ? "w-0 whitespace-nowrap" : "truncate text-center"
             )}
           >
             {i % labelEvery === 0 ? labelFor(p.bucketStart, type) : ""}
@@ -175,6 +178,39 @@ export function BarChart({
         </table>
       </div>
     </div>
+  )
+}
+
+/** Every click since the link was created: by day at first, then by month. */
+export function LifetimeChart({
+  scope,
+  createdAt,
+  now = new Date(),
+}: {
+  scope: Pick<AnalyticsScope, "daily" | "monthly">
+  createdAt: Date
+  now?: Date
+}) {
+  // A link merged into this one can bring clicks from before it existed.
+  const first = new Date(
+    Math.min(
+      createdAt.getTime(),
+      ...scope.monthly.map((p) => p.bucketStart.getTime())
+    )
+  )
+  const day = 86_400_000
+  const days =
+    Math.floor(now.getTime() / day) - Math.floor(first.getTime() / day) + 1
+  const months =
+    (now.getUTCFullYear() - first.getUTCFullYear()) * 12 +
+    now.getUTCMonth() -
+    first.getUTCMonth() +
+    1
+  // The daily series holds the last 90 days.
+  return days <= 90 ? (
+    <BarChart points={scope.daily} type="day" now={now} days={days} />
+  ) : (
+    <BarChart points={scope.monthly} type="month" now={now} months={months} />
   )
 }
 

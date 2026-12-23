@@ -1,20 +1,85 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Pool } from "pg"
-import { LINK_SCOPE, QR_SCOPE, utcDateString } from "./analytics-service"
+import {
+  BIO_SCOPE,
+  LINK_SCOPE,
+  PRIMARY_SCOPE,
+  QR_SCOPE,
+  utcDateString,
+} from "./analytics-service"
 import { getPool } from "./db"
 import { BROKEN_AFTER } from "./link-access"
 import { parseConversionRef } from "./redirect-url"
-import type { Overview, SharedReport } from "./schemas"
-import { type CreateReportInput, createReportSchema } from "./validations"
+import type { Overview, SharedReport, StatisticsExport } from "./schemas"
+import {
+  type CreateReportInput,
+  createReportSchema,
+  type PeriodDays,
+} from "./validations"
 
 const DAY = 86_400_000
 const hash = (token: string) => createHash("sha256").update(token).digest("hex")
+
+/** Sent with every export: the names alone do not say what was counted. */
+const ABOUT = [
+  "Statistics of a private URL shortener and its bio pages (link-in-bio). Only daily totals exist: no visitor can be followed.",
+  "Days are UTC. `overview` covers from..to and compares it with the same number of days before (`previous`), unless `all_time` is true: then it starts with the first link, and `undated` clicks are older than the daily counts and in no other number of the overview. Its lists show only the first entries; `links` has every link, also those nobody opened.",
+  "`clicks` and `uniques` of a link count the period, `lifetime_clicks` everything since it was created. `clicks` leaves out `bots` (chat previews, crawlers, scripts). `uniques`, `daily` and every breakdown of a link include them.",
+  "`uniques` adds up the estimated unique visitors of each day: someone who comes back on another day counts again.",
+  "`addresses` splits clicks by the code that was opened (the link's own or an alias), `sources` counts those from the bio page and from QR codes, `places` the scans of each printed QR code, `variants` the sides of a split test.",
+  "Referrer `Direct` means that the browser sent no site, common for apps and chats.",
+  "`bio_pages` counts views of each page and clicks on its blocks; the page without a slug is the main one. Clicks on a block that is a short link are also in `links`.",
+]
+
+type Counts = Record<string, number>
+type CountRow = { id: number; kind: string; value: string; total: number }
+
+/** Rows of counts as `get(id, kind)`, each { value: total }. */
+function group(rows: readonly CountRow[]) {
+  const groups = new Map<string, Counts>()
+  for (const { id, kind, value, total } of rows) {
+    const key = `${id} ${kind}`
+    const counts = groups.get(key) ?? {}
+    counts[value] = (counts[value] ?? 0) + total
+    groups.set(key, counts)
+  }
+  return (id: number, kind: string): Counts => groups.get(`${id} ${kind}`) ?? {}
+}
+const sum = (counts: Counts) =>
+  Object.values(counts).reduce((total, value) => total + value, 0)
 
 /** Numbers about all links together, and what is built from them. */
 export class InsightsService {
   private pool: Pool
   constructor(opts?: { pool?: Pool }) {
     this.pool = opts?.pool ?? getPool()
+  }
+
+  /** Days from the first link, click or bio view until today, and undated clicks. */
+  private async allTime(project: string | null, at: Date) {
+    const ofProject = "($1::text IS NULL OR u.project = $1)"
+    const { rows } = await this.pool.query(
+      `SELECT LEAST(
+           (SELECT MIN(u.created_at AT TIME ZONE 'UTC')::date FROM urls u WHERE ${ofProject}),
+           (SELECT MIN(f.bucket_start AT TIME ZONE 'UTC')::date
+            FROM click_analytics_buckets f JOIN urls u ON u.id = f.url_id
+            WHERE f.bucket_type = 'day' AND ${ofProject}),
+           (SELECT MIN(v.bucket_date)
+            FROM bio_page_views v JOIN bio_pages u ON u.id = v.page_id WHERE ${ofProject})
+         )::text AS first,
+         (SELECT COALESCE(SUM(GREATEST(0, u.click_count - COALESCE((
+              SELECT SUM(f.clicks_count) FROM click_analytics_buckets f
+              WHERE f.url_id = u.id AND f.alias_id = ${LINK_SCOPE}
+                AND f.bucket_type = 'day'), 0))), 0)::int
+          FROM urls u WHERE ${ofProject}) AS undated`,
+      [project]
+    )
+    const today = Date.parse(utcDateString(at))
+    const first = rows[0].first ? Date.parse(rows[0].first) : today
+    return {
+      days: Math.max(1, Math.round((today - first) / DAY) + 1),
+      undated: rows[0].undated as number,
+    }
   }
 
   /**
@@ -24,16 +89,20 @@ export class InsightsService {
    * stored for all clicks together.
    */
   async getOverview({
-    days = 30,
+    days: period = 30,
     project = null,
     bots = false,
     at = new Date(),
   }: {
-    days?: number
+    days?: PeriodDays
     project?: string | null
     bots?: boolean
     at?: Date
   } = {}): Promise<Overview> {
+    const allTime = period === "all"
+    const { days, undated } = allTime
+      ? await this.allTime(project, at)
+      : { days: period, undated: 0 }
     const today = utcDateString(at)
     const start = utcDateString(new Date(at.getTime() - (days - 1) * DAY))
     const before = utcDateString(new Date(at.getTime() - (2 * days - 1) * DAY))
@@ -146,6 +215,8 @@ export class InsightsService {
     return {
       project,
       days,
+      all_time: allTime,
+      undated,
       from: start,
       to: today,
       totals: {
@@ -165,6 +236,160 @@ export class InsightsService {
       devices: of("device").filter(({ value }) => bots || value !== "Bot"),
       conversions: sales.rows,
       health: health.rows[0],
+    }
+  }
+
+  /** Everything counted in the period, link by link and page by page. */
+  async exportStatistics({
+    days = 30,
+    project = null,
+    bio,
+    domain,
+    at = new Date(),
+  }: {
+    days?: PeriodDays
+    project?: string | null
+    /** Whether the reader may see the bio pages. */
+    bio: boolean
+    domain: string
+    at?: Date
+  }): Promise<StatisticsExport> {
+    const overview = await this.getOverview({ days, project, at })
+    const start = overview.from
+    const ofProject = "($1::text IS NULL OR u.project = $1)"
+    const params = [project, start]
+    const [links, facts, pages, views, blocks] = await Promise.all([
+      this.pool.query(
+        `SELECT u.id, u.short_code, u.original_url, u.project,
+           (u.created_at AT TIME ZONE 'UTC')::date::text AS created,
+           u.archived_at IS NOT NULL AS archived,
+           COALESCE(u.click_count, 0) AS lifetime_clicks,
+           ARRAY(SELECT tag_name FROM url_tags WHERE url_id = u.id ORDER BY tag_name) AS tags
+         FROM urls u WHERE ${ofProject} ORDER BY u.short_code`,
+        [project]
+      ),
+      this.pool.query<CountRow>(
+        `WITH buckets AS (
+           SELECT f.url_id, f.alias_id, u.short_code, f.clicks_count,
+             f.unique_estimated_count,
+             (f.bucket_start AT TIME ZONE 'UTC')::date::text AS day
+           FROM click_analytics_buckets f JOIN urls u ON u.id = f.url_id
+           WHERE f.bucket_type = 'day' AND ${ofProject}
+             AND f.bucket_start >= $2::date::timestamp AT TIME ZONE 'UTC')
+         SELECT url_id AS id, 'daily' AS kind, day AS value, clicks_count AS total
+           FROM buckets WHERE alias_id = ${LINK_SCOPE}
+         UNION ALL
+         SELECT url_id, 'uniques', day, unique_estimated_count
+           FROM buckets WHERE alias_id = ${LINK_SCOPE}
+         UNION ALL
+         SELECT b.url_id, 'sources',
+             CASE b.alias_id WHEN ${BIO_SCOPE} THEN 'bio' ELSE 'qr' END,
+             SUM(b.clicks_count)::int
+           FROM buckets b WHERE b.alias_id IN (${BIO_SCOPE}, ${QR_SCOPE})
+           GROUP BY b.url_id, b.alias_id
+         UNION ALL
+         SELECT b.url_id, 'addresses',
+             CASE b.alias_id WHEN ${PRIMARY_SCOPE} THEN b.short_code
+               ELSE COALESCE(a.alias_code, 'removed alias') END,
+             SUM(b.clicks_count)::int
+           FROM buckets b LEFT JOIN url_aliases a ON a.id = b.alias_id
+           WHERE b.alias_id >= ${PRIMARY_SCOPE}
+           GROUP BY b.url_id, b.alias_id, b.short_code, a.alias_code
+         UNION ALL
+         SELECT f.url_id, 'country', f.country_code, SUM(f.clicks_count)::int
+           FROM click_country_analytics f JOIN urls u ON u.id = f.url_id
+           WHERE f.alias_id = ${LINK_SCOPE} AND f.bucket_date >= $2 AND ${ofProject}
+           GROUP BY f.url_id, f.country_code
+         UNION ALL
+         SELECT f.url_id, f.dimension, f.value, SUM(f.clicks_count)::int
+           FROM click_dimension_analytics f JOIN urls u ON u.id = f.url_id
+           WHERE f.alias_id = ${LINK_SCOPE}
+             AND f.bucket_date >= $2 AND ${ofProject}
+           GROUP BY f.url_id, f.dimension, f.value
+         UNION ALL
+         SELECT c.url_id, 'conversion', c.event, SUM(c.total)::int
+           FROM link_conversions c JOIN urls u ON u.id = c.url_id
+           WHERE c.bucket_date >= $2 AND ${ofProject}
+           GROUP BY c.url_id, c.event
+         ORDER BY kind, total DESC, value`,
+        params
+      ),
+      this.pool.query(
+        `SELECT id, slug, display_name AS name FROM bio_pages u
+         WHERE $2 AND ${ofProject} ORDER BY is_root DESC, slug`,
+        [project, bio]
+      ),
+      this.pool.query<CountRow>(
+        `SELECT page_id AS id, 'daily' AS kind, bucket_date::text AS value, views_count AS total
+           FROM bio_page_views WHERE $2 AND bucket_date >= $1
+         UNION ALL
+         SELECT page_id, 'uniques', bucket_date::text, unique_estimated_count
+           FROM bio_page_views WHERE $2 AND bucket_date >= $1
+         UNION ALL
+         SELECT page_id, dimension, value, SUM(views_count)::int
+           FROM bio_view_dimensions WHERE $2 AND bucket_date >= $1
+           GROUP BY page_id, dimension, value
+         ORDER BY kind, total DESC, value`,
+        [start, bio]
+      ),
+      this.pool.query(
+        `SELECT c.page_id, COALESCE(b.block_type, 'removed') AS type,
+           COALESCE(b.title, '') AS title, SUM(c.clicks_count)::int AS clicks
+         FROM bio_block_clicks c LEFT JOIN bio_blocks b ON b.id = c.block_id
+         WHERE $2 AND c.bucket_date >= $1
+         GROUP BY c.page_id, c.block_id, b.block_type, b.title
+         ORDER BY clicks DESC, c.block_id`,
+        [start, bio]
+      ),
+    ])
+    const ofLink = group(facts.rows)
+    const ofPage = group(views.rows)
+    const byDay = (counts: Counts): Counts =>
+      Object.fromEntries(
+        Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))
+      )
+    return {
+      about: ABOUT,
+      domain,
+      overview,
+      links: links.rows.map(({ id, ...link }) => {
+        const devices = ofLink(id, "device")
+        const daily = byDay(ofLink(id, "daily"))
+        const bots = devices.Bot ?? 0
+        return {
+          ...link,
+          clicks: Math.max(0, sum(daily) - bots),
+          bots,
+          uniques: sum(ofLink(id, "uniques")),
+          daily,
+          addresses: ofLink(id, "addresses"),
+          sources: ofLink(id, "sources"),
+          countries: ofLink(id, "country"),
+          referrers: ofLink(id, "referrer"),
+          devices,
+          variants: ofLink(id, "variant"),
+          places: ofLink(id, "place"),
+          conversions: ofLink(id, "conversion"),
+        }
+      }),
+      bio_pages: bio
+        ? pages.rows.map(({ id, slug, name }) => {
+            const daily = byDay(ofPage(id, "daily"))
+            return {
+              slug,
+              name,
+              views: sum(daily),
+              uniques: sum(ofPage(id, "uniques")),
+              daily,
+              sources: ofPage(id, "source"),
+              devices: ofPage(id, "device"),
+              countries: ofPage(id, "country"),
+              blocks: blocks.rows
+                .filter(({ page_id }) => page_id === id)
+                .map(({ type, title, clicks }) => ({ type, title, clicks })),
+            }
+          })
+        : null,
     }
   }
 

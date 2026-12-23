@@ -6,6 +6,7 @@ import { analyticsService } from "@/lib/analytics-service"
 import { authorizeApi, UNAUTHENTICATED_RESPONSE } from "@/lib/api-auth"
 import {
   canManageTokens,
+  canReadBio,
   canReadUrls,
   canWriteBio,
   canWriteUrls,
@@ -16,6 +17,7 @@ import { bioHandlers } from "@/lib/bio-handlers"
 import { BioError } from "@/lib/bio-service"
 import { contract } from "@/lib/contract"
 import { toCsv } from "@/lib/csv"
+import { insightsService } from "@/lib/insights-service"
 import { verifiedCaller } from "@/lib/internal-caller"
 import { notifyCreated, notifyDeleted, notifyUpdated } from "@/lib/link-events"
 import { linkFailure } from "@/lib/link-failure"
@@ -271,6 +273,22 @@ const handler = createNextHandler(
           ])
         ),
       }
+    },
+
+    exportStatistics: async ({ query }, { responseHeaders }) => {
+      const auth = await authorizeApi(canReadUrls)
+      if (!auth.ok) return auth.response
+      const body = await insightsService.exportStatistics({
+        ...query,
+        bio: canReadBio(auth.caller.roles),
+        domain: env.DOMAIN,
+      })
+      const { from, to } = body.overview
+      responseHeaders.set(
+        "Content-Disposition",
+        `attachment; filename="statistics-${from}-${to}.json"`
+      )
+      return { status: 200, body }
     },
 
     importLinks: async ({ body }) => {

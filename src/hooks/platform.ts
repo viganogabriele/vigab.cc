@@ -15,6 +15,7 @@ import {
   URLRecords,
   WebhookRecord,
 } from "@/lib/schemas"
+import type { PeriodDays } from "@/lib/validations"
 
 const MINUTE = 60_000
 const at = encodeURIComponent
@@ -85,7 +86,7 @@ export const useDuplicates = (url: string | null) =>
     retry: false,
   })
 export const useOverview = (query: {
-  days: number
+  days: PeriodDays
   project?: string
   bots: boolean
 }) =>
