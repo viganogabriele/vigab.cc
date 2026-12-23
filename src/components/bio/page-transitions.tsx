@@ -10,8 +10,8 @@ import {
 } from "./page-moves"
 
 /**
- * How long the old page may stay frozen while the new one arrives. Past this it
- * simply appears, without the animation.
+ * How long the old page may take to be captured, and then stay frozen while the
+ * new one arrives. Past this it simply appears, without the animation.
  */
 const PATIENCE_MS = 250
 
@@ -50,6 +50,7 @@ function move(direction: "forward" | "back", change: () => void) {
   const current = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
+        clearTimeout(capture)
         const done = () => {
           clearTimeout(timer)
           if (arrived === done) arrived = null
@@ -64,6 +65,10 @@ function move(direction: "forward" | "back", change: () => void) {
         change()
       })
   )
+  // A slow device can take long to capture the page being left, and only then
+  // is the link followed. Skipping the animation follows it right away, unless
+  // the browser captures on the main thread, as WebKit does without a GPU.
+  const capture = setTimeout(() => current.skipTransition(), PATIENCE_MS)
   transition = current
   // A move that is skipped rejects `ready`.
   current.ready.catch(() => {})
