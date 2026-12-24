@@ -7,24 +7,17 @@ import { cookies } from "next/headers"
 import * as client from "openid-client"
 import { env } from "@/env"
 import { verifiedCaller } from "./internal-caller"
+import { localAccount } from "./local-account"
 import { isPlaceholderSecret } from "./placeholder-secret"
+import { isPlainHttp, siteUrl } from "./site"
 import type { ApiScope } from "./validations"
 
 const DEFAULT_SCOPE = "openid profile email"
 const DEFAULT_ROLES_CLAIM = "groups"
 const DEFAULT_SESSION_TTL_DAYS = 1
 const MIN_SESSION_SECRET_LENGTH = 32
-
-/**
- * Computes the public base URL of this shortener deployment from `DOMAIN`.
- * Uses HTTP only for `localhost` / `127.0.0.1` development hosts.
- */
-export function getAppUrl(): string {
-  const domain = env.DOMAIN || "vigab.cc"
-  const isLocal =
-    domain.startsWith("localhost") || domain.startsWith("127.0.0.1")
-  return `${isLocal ? "http" : "https"}://${domain}`
-}
+/** The one before the project had other users was `vigab_cc_session`. */
+export const SESSION_COOKIE = "links_session"
 
 /**
  * Local development bypass. Strictly requires BOTH `NODE_ENV === "development"`
@@ -68,16 +61,15 @@ export function getOIDCConfig(): OIDCConfig | undefined {
   if (!env.OIDC_URL || !env.OIDC_CLIENT_ID) {
     return undefined
   }
-  const appUrl = getAppUrl()
-  const scope = env.OIDC_SCOPE || DEFAULT_SCOPE
+  const appUrl = siteUrl()
   return {
     url: env.OIDC_URL,
     audience: env.OIDC_URL,
     clientId: env.OIDC_CLIENT_ID,
     clientSecret: env.OIDC_CLIENT_SECRET || undefined,
-    scope,
+    scope: env.OIDC_SCOPE || DEFAULT_SCOPE,
     redirectUri: env.OIDC_REDIRECT_URI || `${appUrl}/auth/openiddict`,
-    postLogoutRedirectUri: appUrl,
+    postLogoutRedirectUri: `${appUrl}/admin`,
     responseType: "code",
     grantType: "authorization_code",
     postLoginRoute: `${appUrl}/admin`,
@@ -90,9 +82,35 @@ export function isOIDCConfigured(): boolean {
 }
 
 /**
- * Unlike `polinet.cc` (where missing OIDC env vars disable authentication),
- * `vigab.cc` ALWAYS enforces authentication unless the explicit development-only
- * `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` bypass is active.
+ * Whether the admin can sign in with a password. Without `LOCAL_SIGN_IN` it is
+ * on only where nothing says that a provider is meant to be used, so a site
+ * with one never shows a second way in, not even when part of its settings is
+ * missing, as in a preview deployment.
+ */
+export function isLocalSignInEnabled(): boolean {
+  if (!isSessionSecretConfigured()) return false
+  if (env.LOCAL_SIGN_IN) return env.LOCAL_SIGN_IN === "true"
+  return ![
+    env.OIDC_URL,
+    env.OIDC_CLIENT_ID,
+    env.OIDC_CLIENT_SECRET,
+    env.OIDC_REDIRECT_URI,
+    env.ALLOWED_EMAILS,
+    env.ALLOWED_SUBS,
+    env.ROLE_ADMIN,
+    env.ROLE_URLS,
+    env.ROLE_BIO,
+    env.ROLE_VIEWER,
+  ].some(Boolean)
+}
+
+/** Without any way to sign in, the dashboard and the API stay closed. */
+export const isSignInConfigured = () =>
+  isOIDCConfigured() || isLocalSignInEnabled()
+
+/**
+ * Authentication is always enforced, also when nothing is configured, unless
+ * the explicit development-only `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` is active.
  */
 export function isAuthEnabled(): boolean {
   return !isAnonymousLocalAdminAllowed()
@@ -191,7 +209,11 @@ export function isAccessPolicyConfigured(): boolean {
   return Boolean(getAllowedEmails() || getAllowedSubs() || getRolesConfig())
 }
 
-type Identity = { email?: unknown; sub?: unknown }
+type Identity = { email?: unknown; sub?: unknown; email_verified?: unknown }
+
+/** Some providers send it as text. Missing means that they did not say so. */
+export const isEmailVerified = ({ email_verified }: Identity) =>
+  email_verified === true || email_verified === "true"
 
 function emailFromClaims(claims: Identity): string {
   return typeof claims.email === "string"
@@ -201,6 +223,8 @@ function emailFromClaims(claims: Identity): string {
 
 /** Whether every allowlist that is set contains this user. */
 function isAllowedIdentity(identity: Identity): boolean {
+  if (env.OIDC_REQUIRE_VERIFIED_EMAIL === "true" && !isEmailVerified(identity))
+    return false
   const emails = getAllowedEmails()
   if (emails && !emails.has(emailFromClaims(identity))) return false
   const subs = getAllowedSubs()
@@ -222,6 +246,15 @@ export interface SessionData {
   role?: Role
   roles?: Role[]
   userInfo?: SessionUserInfo
+  /** What the provider said about the email, for OIDC_REQUIRE_VERIFIED_EMAIL. */
+  emailVerified?: boolean
+  /** Only with OIDC_LOGOUT: tells the provider which session to end. */
+  idToken?: string
+  /**
+   * Set only by a sign-in with the password: the key of the account at that
+   * moment. A new password changes it, and then the session is over.
+   */
+  local?: string
 }
 
 export const defaultSession: SessionData = {
@@ -231,6 +264,9 @@ export const defaultSession: SessionData = {
   role: undefined,
   roles: undefined,
   userInfo: undefined,
+  emailVerified: undefined,
+  idToken: undefined,
+  local: undefined,
 }
 
 export function getSessionOptions(): SessionOptions {
@@ -242,11 +278,12 @@ export function getSessionOptions(): SessionOptions {
   const ttlDays = Number(env.SESSION_TTL_DAYS) || DEFAULT_SESSION_TTL_DAYS
   return {
     password: env.SESSION_SECRET,
-    cookieName: "vigab_cc_session",
+    cookieName: SESSION_COOKIE,
     cookieOptions: {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      // Over plain HTTP the browser would throw a Secure cookie away.
+      secure: process.env.NODE_ENV === "production" && !isPlainHttp(),
       path: "/",
     },
     ttl: ttlDays * 24 * 60 * 60,
@@ -259,12 +296,63 @@ export async function getSession(): Promise<IronSession<SessionData>> {
     cookiesList,
     getSessionOptions()
   )
-  if (!session.isLoggedIn) {
-    session.userInfo = defaultSession.userInfo
-    session.role = defaultSession.role
-    session.roles = defaultSession.roles
+  if (!session.isLoggedIn || !(await isStillValid(session))) {
+    const { codeVerifier, state } = session
+    // A sign-in that is under way goes on.
+    Object.assign(session, defaultSession, { codeVerifier, state })
   }
   return session
+}
+
+/** A session ends with the way of signing in that opened it. */
+async function isStillValid({
+  local,
+}: Pick<SessionData, "local">): Promise<boolean> {
+  if (local === undefined) return isOIDCConfigured()
+  return isLocalSignInEnabled() && localAccount.isCurrentSession(local)
+}
+
+/** Open the session of the account with a password, which is always admin. */
+export async function startLocalSession(
+  session: IronSession<SessionData>,
+  { username, sessionKey }: { username: string; sessionKey: string }
+): Promise<void> {
+  Object.assign(session, defaultSession, {
+    isLoggedIn: true,
+    local: sessionKey,
+    role: "admin",
+    roles: ["admin"],
+    userInfo: { sub: "local", name: username, email: "" },
+  } satisfies SessionData)
+  await session.save()
+}
+
+/** How this provider wants the client secret, unless `OIDC_CLIENT_AUTH` says. */
+function clientAuth(secret: string): client.ClientAuth {
+  const basic = client.ClientSecretBasic(secret)
+  const post = client.ClientSecretPost(secret)
+  return (server, ...rest) => {
+    const accepted = server.token_endpoint_auth_methods_supported
+    const onlyBasic =
+      accepted?.includes("client_secret_basic") &&
+      !accepted.includes("client_secret_post")
+    const method =
+      env.OIDC_CLIENT_AUTH ??
+      (onlyBasic ? "client_secret_basic" : "client_secret_post")
+    return (method === "client_secret_basic" ? basic : post)(server, ...rest)
+  }
+}
+
+/**
+ * The scopes to ask for. Roles read from `groups` need the scope of the same
+ * name on most providers, but asking one that does not know it can fail.
+ */
+export function getLoginScope(server: client.ServerMetadata): string {
+  if (env.OIDC_SCOPE) return env.OIDC_SCOPE
+  const wantsGroups =
+    getRolesConfig()?.claim === DEFAULT_ROLES_CLAIM &&
+    server.scopes_supported?.includes("groups")
+  return wantsGroups ? `${DEFAULT_SCOPE} groups` : DEFAULT_SCOPE
 }
 
 export async function getClientConfig(): Promise<client.Configuration> {
@@ -282,17 +370,18 @@ export async function getClientConfig(): Promise<client.Configuration> {
     issuerUrl,
     config.clientId,
     config.clientSecret,
-    undefined,
+    config.clientSecret ? clientAuth(config.clientSecret) : undefined,
     options
   )
 }
 
 /**
  * Normalizes a claim value into flat role/group names. Supports:
- * - string arrays (Pocket ID `groups`, standard `roles`)
+ * - string arrays (the usual `groups` and `roles`)
  * - space- or comma-separated strings
- * - objects with a `permissions` property (PoliNetwork OpenIddict identity claim)
+ * - objects with a `permissions` property
  * - arrays of group objects carrying `name` or `slug`
+ * - objects whose keys are the roles, each with an object (Zitadel)
  */
 export function claimToRoleNames(value: unknown): string[] {
   if (Array.isArray(value)) {
@@ -318,10 +407,29 @@ export function claimToRoleNames(value: unknown): string[] {
   if (typeof value === "string") {
     return value.split(/[\s,]+/).filter(Boolean)
   }
-  if (typeof value === "object" && value !== null && "permissions" in value) {
-    return claimToRoleNames(value.permissions)
+  if (isRecord(value)) {
+    if ("permissions" in value) return claimToRoleNames(value.permissions)
+    return Object.keys(value).filter((role) => isRecord(value[role]))
   }
   return []
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * A claim by its name, which can be an address with dots; else by its path, as
+ * in `realm_access.roles` of Keycloak.
+ */
+function readClaim(claims: Record<string, unknown>, name: string): unknown {
+  if (Object.hasOwn(claims, name)) return claims[name]
+  return name
+    .split(".")
+    .reduce<unknown>(
+      (value, key) =>
+        isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined,
+      claims
+    )
 }
 
 /**
@@ -340,9 +448,14 @@ export function resolveRoles(claims: Record<string, unknown>): Role[] {
   if (!config) {
     return isAccessPolicyConfigured() ? ["admin"] : []
   }
-  const claimValues = new Set(claimToRoleNames(claims[config.claim]))
+  // Emails are the same in upper and lower case; names of groups may not be.
+  const comparable = (name: string) =>
+    config.claim === "email" ? name.toLowerCase() : name
+  const claimValues = new Set(
+    claimToRoleNames(readClaim(claims, config.claim)).map(comparable)
+  )
   const matchesAny = (targets: string[]) =>
-    targets.some((target) => claimValues.has(target))
+    targets.some((target) => claimValues.has(comparable(target)))
 
   const matched: Role[] = []
   if (matchesAny(config.admin)) matched.push("admin")
@@ -413,10 +526,10 @@ export function canManageTokens(input: RoleInput): boolean {
   return hasPermission(input, "tokens:manage")
 }
 
-/** Alias matching `polinet.cc` for URL shortener read checks. */
+/** The same as `canReadUrls`. */
 export const canRead = canReadUrls
 
-/** Alias matching `polinet.cc` for URL shortener write checks. */
+/** The same as `canWriteUrls`. */
 export const canWrite = canWriteUrls
 
 /**
@@ -424,9 +537,20 @@ export const canWrite = canWriteUrls
  * `ALLOWED_SUBS` since then have none, even if their cookie is still valid.
  */
 export function getSessionRoles(
-  session: Pick<SessionData, "role" | "roles" | "userInfo">
+  session: Pick<
+    SessionData,
+    "role" | "roles" | "userInfo" | "emailVerified" | "local"
+  >
 ): Role[] {
-  if (!isAllowedIdentity(session.userInfo ?? {})) return []
+  // The lists are about the accounts of the provider.
+  if (
+    session.local === undefined &&
+    !isAllowedIdentity({
+      ...session.userInfo,
+      email_verified: session.emailVerified,
+    })
+  )
+    return []
   if (session.roles && session.roles.length > 0) return [...session.roles]
   if (session.role) return [session.role]
   return []
@@ -446,7 +570,7 @@ export type AuthContext =
 
 /**
  * Inspects the current request's authentication state. Fails closed whenever
- * OIDC or `SESSION_SECRET` is missing outside local anonymous development mode.
+ * `SESSION_SECRET` or a way to sign in is missing outside local anonymous development mode.
  */
 export async function getAuthContext(): Promise<AuthContext> {
   const grants = verifiedCaller.getStore()
@@ -466,7 +590,7 @@ export async function getAuthContext(): Promise<AuthContext> {
     }
   }
 
-  if (!isOIDCConfigured()) {
+  if (!isSignInConfigured()) {
     return {
       authenticated: false,
       reason: "misconfigured",

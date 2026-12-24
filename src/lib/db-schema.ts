@@ -89,6 +89,31 @@ export const DATABASE_BOOTSTRAP_SQL = `
     PRIMARY KEY (url_id, visitor, window_start)
   );
 
+  -- The admin account of sites without an OpenID Connect provider: one row.
+  -- Until the account exists, setup_nonce is half of the code that creates it
+  -- (the other half is SESSION_SECRET). session_key changes with the password.
+  CREATE TABLE IF NOT EXISTS local_admin (
+    id SMALLINT PRIMARY KEY DEFAULT 1
+      CONSTRAINT local_admin_single_chk CHECK (id = 1),
+    setup_nonce VARCHAR(64),
+    username VARCHAR(60),
+    password_hash VARCHAR(255),
+    session_key VARCHAR(64),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT local_admin_complete_chk CHECK (password_hash IS NULL
+      OR (username IS NOT NULL AND session_key IS NOT NULL))
+  );
+
+  -- Like url_password_attempts, for signing in and for the setup code.
+  CREATE TABLE IF NOT EXISTS local_login_attempts (
+    kind VARCHAR(10) NOT NULL,
+    visitor VARCHAR(64) NOT NULL,
+    window_start TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (kind, visitor, window_start)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_created_at ON urls(created_at);
   CREATE INDEX IF NOT EXISTS idx_updated_at ON urls(updated_at);
   CREATE INDEX IF NOT EXISTS idx_is_starred ON urls(is_starred);

@@ -569,6 +569,14 @@ export class AnalyticsService {
       "DELETE FROM url_password_attempts WHERE window_start < $1",
       [cutoff]
     )
+    await this.pool.query(
+      "DELETE FROM bio_password_attempts WHERE window_start < $1",
+      [cutoff]
+    )
+    await this.pool.query(
+      "DELETE FROM local_login_attempts WHERE window_start < $1",
+      [cutoff]
+    )
     return (res.rowCount ?? 0) + (views.rowCount ?? 0)
   }
 
