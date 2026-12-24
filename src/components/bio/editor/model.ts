@@ -1,4 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable"
+import { nanoid } from "nanoid"
 import type {
   BioBlockApiResponse,
   BioDocumentPutInput,
@@ -129,7 +130,7 @@ export const emptyBlock: Omit<Block, "key"> = {
 }
 
 export function newBlock(patch: Partial<Block>): Block {
-  return { ...emptyBlock, ...patch, id: null, key: crypto.randomUUID() }
+  return { ...emptyBlock, ...patch, id: null, key: nanoid() }
 }
 
 /** One change of the options that few blocks use; empty ones are left out. */

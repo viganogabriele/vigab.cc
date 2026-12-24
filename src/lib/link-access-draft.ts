@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid"
 import { type Availability, availabilityProblem } from "./availability"
 import type { UrlRecord } from "./schemas"
 import {
@@ -41,7 +42,7 @@ export type VariantDraft = {
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 export const newTarget = (): TargetDraft => ({
-  key: crypto.randomUUID(),
+  key: nanoid(),
   countries: "",
   devices: [],
   systems: [],

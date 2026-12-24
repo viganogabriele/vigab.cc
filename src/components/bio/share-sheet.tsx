@@ -1,6 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useRef, useState } from "react"
+import { copyText } from "@/lib/copy-text"
 import type { QrStyle } from "@/lib/qr-config"
 
 const OPEN = "bio-share"
@@ -182,7 +183,7 @@ export function ShareSheet({
             type="button"
             className={classes.main}
             onClick={() =>
-              navigator.clipboard.writeText(url).then(
+              copyText(url).then(
                 () => setCopied(true),
                 () => setCopied(false)
               )

@@ -41,7 +41,12 @@ const html = `<!doctype html>
     <div id="app"></div>
     <script src="${SCALAR_URL}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
     <script type="text/javascript">
-      Scalar.createApiReference('#app', ${inlineConfiguration})
+      if (!window.Scalar) document.getElementById('app').innerHTML =
+        '<p style="font: 16px system-ui; padding: 2rem">The viewer of this page comes from cdn.jsdelivr.net, which cannot be reached now. ' +
+        'The whole description of the API is in <a href="/openapi.json">/openapi.json</a>, for any OpenAPI viewer.</p>'
+    </script>
+    <script type="text/javascript">
+      window.Scalar?.createApiReference('#app', ${inlineConfiguration})
     </script>
   </body>
 </html>`

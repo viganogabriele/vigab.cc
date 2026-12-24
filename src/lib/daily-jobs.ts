@@ -1,4 +1,3 @@
-import { env } from "@/env"
 import { revalidateBio } from "./bio-cache"
 import { notifyPublished } from "./bio-events"
 import { bioService } from "./bio-service"
@@ -6,13 +5,14 @@ import { getPool } from "./db"
 import { historyService } from "./history-service"
 import { insightsService } from "./insights-service"
 import { checkLinks } from "./link-checker"
+import { siteUrl } from "./site"
 import { revalidateUrlCodes } from "./url-cache"
 import { displayCode, makeAliasUrl } from "./utils"
 import { webhookService } from "./webhook-service"
 
 const MILESTONES = [100, 1_000, 10_000, 100_000, 1_000_000]
 
-const shortUrl = (code: string) => makeAliasUrl(env.DOMAIN, code)
+const shortUrl = (code: string) => makeAliasUrl(siteUrl(), code)
 
 /** Links that go offline within three days; each date is announced once. */
 async function remindExpiring() {
@@ -93,15 +93,19 @@ async function sendWeeklyReport(now = new Date()) {
       ]
         .filter(Boolean)
         .join("\n"),
-      url: `https://${env.DOMAIN}/admin`,
+      url: `${siteUrl()}/admin`,
       data: { totals, links: links.slice(0, 5), health },
     },
     `weekly:${week}`
   )
 }
 
-/** Everything that happens once a day. One failure does not stop the rest. */
-export async function runDailyJobs() {
+/**
+ * Everything that happens once a day. One failure does not stop the rest.
+ * Cached pages and links can only be refreshed while answering a request:
+ * outside of one they follow within an hour, when their entry expires.
+ */
+export async function runDailyJobs({ inRequest = true } = {}) {
   const jobs = {
     history: () => historyService.purge(),
     webhooks: () => webhookService.purge(),
@@ -124,7 +128,7 @@ export async function runDailyJobs() {
     budgetMs: 35_000,
     onChange: async ({ state, shortCode, codes, url, error }) => {
       // A broken link can have a spare destination.
-      revalidateUrlCodes(codes)
+      if (inRequest) revalidateUrlCodes(codes)
       await webhookService.emit(`link.${state}`, {
         text:
           state === "broken"
@@ -135,9 +139,21 @@ export async function runDailyJobs() {
       })
     },
   })
-  revalidateBio()
+  if (inRequest) revalidateBio()
   await webhookService.flush({ budgetMs: 10_000 }).catch(() => {
     console.error("Failed to deliver webhooks")
   })
   return result
+}
+
+/**
+ * Servers that run all the time need no cron job. Running it more often than
+ * once a day, after a restart or with a cron job too, does no harm: links are
+ * checked again only after 20 hours, and every message is sent once.
+ */
+export function startDailyJobs(run = () => runDailyJobs({ inRequest: false })) {
+  const safely = () =>
+    run().catch((error) => console.error("The daily jobs failed:", error))
+  setTimeout(safely, 5 * 60_000).unref()
+  setInterval(safely, 86_400_000).unref()
 }
