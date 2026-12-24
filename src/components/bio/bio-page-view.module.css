@@ -1360,7 +1360,7 @@
   }
 }
 
-/* The shapes of PoliNetwork, out of focus and slowly on the move, and the
+/* The shapes of the Network theme, out of focus and slowly on the move, and the
    curves that cross them. */
 .page[data-background="orbs"] {
   --a: var(--bio-accent);

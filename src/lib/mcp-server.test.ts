@@ -8,7 +8,7 @@ it("describes every tool and calls the API behind it", async () => {
   const [near, far] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: "test", version: "1" })
   await Promise.all([
-    createMcpServer(api, "vigab.test").connect(far),
+    createMcpServer(api, "https://vigab.test").connect(far),
     client.connect(near),
   ])
 

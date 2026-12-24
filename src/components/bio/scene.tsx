@@ -2,7 +2,7 @@ import type { CSSProperties } from "react"
 import type { BioStyle } from "@/lib/validations"
 import styles from "./bio-page-view.module.css"
 
-/** The curves behind the pages of PoliNetwork, the faintest first. */
+/** The curves behind the Network theme, the faintest first. */
 const LOOPER = [
   "M125 1261c34 45 143 121 305 62 203-74 282-269 463-371 134-75 493-187 700-63",
   "M92 1166c29 48 129 135 297 93 210-52 308-238 499-320 141-60 510-135 703 10",

@@ -1,6 +1,5 @@
 import { createNextHandler } from "@ts-rest/serverless/next"
 import { NextRequest } from "next/server"
-import { env } from "@/env"
 import { actor, actorName } from "@/lib/actor"
 import { analyticsService } from "@/lib/analytics-service"
 import { authorizeApi, UNAUTHENTICATED_RESPONSE } from "@/lib/api-auth"
@@ -23,6 +22,7 @@ import { notifyCreated, notifyDeleted, notifyUpdated } from "@/lib/link-events"
 import { linkFailure } from "@/lib/link-failure"
 import { type ImportRow, linksToCsv, parseLinksCsv } from "@/lib/links-csv"
 import { platformHandlers } from "@/lib/platform-handlers"
+import { siteHost, siteUrl } from "@/lib/site"
 import { tokenService } from "@/lib/token-service"
 import { revalidateUrlCodes } from "@/lib/url-cache"
 import {
@@ -238,7 +238,7 @@ const handler = createNextHandler(
       )
       return {
         status: 200,
-        body: linksToCsv(await urlService.getLinksForExport(), env.DOMAIN),
+        body: linksToCsv(await urlService.getLinksForExport(), siteUrl()),
       }
     },
 
@@ -281,7 +281,7 @@ const handler = createNextHandler(
       const body = await insightsService.exportStatistics({
         ...query,
         bio: canReadBio(auth.caller.roles),
-        domain: env.DOMAIN,
+        domain: siteHost(),
       })
       const { from, to } = body.overview
       responseHeaders.set(

@@ -7,6 +7,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { env } from "@/env"
+import { PROJECT } from "@/lib/project"
+import { siteHost } from "@/lib/site"
+
+// Who runs the site is known only when it runs, not when it is built.
+export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "Privacy — Analytics",
@@ -14,30 +19,75 @@ export const metadata: Metadata = {
     "How this URL shortener collects minimal, anonymous, aggregated click analytics.",
 }
 
-const CONTACT_EMAIL = "info@viganogabriele.com"
+const LINK = /(https:\/\/[^\s<>()]*[^\s<>().,;:])/
+
+/** Text of the settings, with its web addresses made into links. */
+function Prose({ text }: { text: string }) {
+  return text.split(LINK).map((part) =>
+    LINK.test(part) ? (
+      <a
+        key={part}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline"
+      >
+        {part.replace("https://", "")}
+      </a>
+    ) : (
+      part
+    )
+  )
+}
+
+/** An email address or the address of a contact page. */
+function Contact({ children }: { children: string }) {
+  return /^[^\s@:/]+@[^\s@:/]+$/.test(children) ? (
+    <a href={`mailto:${children}`} className="underline">
+      {children}
+    </a>
+  ) : (
+    <Prose text={children} />
+  )
+}
 
 function Item({ children }: { children: React.ReactNode }) {
   return <li className="text-sm text-muted-foreground">{children}</li>
 }
 
+/**
+ * What the program does with the data of visitors. Who is responsible for it
+ * and where it runs come only from `PRIVACY_*`: without them the page leaves
+ * those parts out, and the dashboard tells the admin.
+ */
 export default function PrivacyPage() {
+  const controller = env.PRIVACY_CONTROLLER
+  const contact = env.PRIVACY_CONTACT
+  const hosting = env.PRIVACY_HOSTING?.replaceAll("\\n", "\n")
+    .split(/\n+/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
   return (
     <div className="container mx-auto max-w-3xl p-6 space-y-6">
       <div className="space-y-2">
         <h1 className="text-3xl font-bold">Privacy & Analytics</h1>
         <p className="text-muted-foreground">
-          {env.DOMAIN} collects the minimum necessary to give link owners basic,
+          {siteHost()} collects the minimum necessary to give link owners basic,
           anonymous click statistics. This page explains exactly what is and
           isn&apos;t collected.
         </p>
-        <p className="text-sm text-muted-foreground">
-          Data controller: <strong>Gabriele Viganò</strong>, an individual
-          acting in a personal (non-commercial) capacity — contact{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="underline">
-            {CONTACT_EMAIL}
-          </a>
-          .
-        </p>
+        {controller && (
+          <p className="text-sm text-muted-foreground">
+            Data controller: <strong>{controller}</strong>
+            {contact && (
+              <>
+                {", contact "}
+                <Contact>{contact}</Contact>
+              </>
+            )}
+            .
+          </p>
+        )}
       </div>
 
       <Card>
@@ -271,82 +321,35 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Country information is approximate and derived at the network edge.
-            We only ever learn a country — never a city, region, precise
-            location, ISP or network operator. If geolocation is unavailable the
-            country is recorded as &quot;Unknown&quot;.
+            Country information is approximate and derived from the network,
+            before the request reaches this program. We only ever learn a
+            country — never a city, region, precise location, ISP or network
+            operator. If geolocation is unavailable the country is recorded as
+            &quot;Unknown&quot;.
           </p>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Hosting & international data transfers</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            The service (application and database) is hosted on{" "}
-            <strong>Vercel</strong> (Vercel Inc., USA), whose network edge also
-            provides the approximate country lookup. DNS and content delivery
-            are provided through <strong>Cloudflare</strong> (Cloudflare, Inc.,
-            USA). These providers act as data processors on our behalf and may
-            transiently process technical connection data (such as your IP
-            address) to deliver the site.
-          </p>
-          <p>
-            Because these providers are based in the United States, the limited
-            data involved — the aggregate statistics and the short-lived daily
-            hashes stored in the database — may be transferred outside the EU.
-            Each provider offers its own safeguards for this transfer:
-          </p>
-          <ul className="space-y-2 list-disc pl-5">
-            <Item>
-              <strong>Vercel</strong> — certified under the EU–US Data Privacy
-              Framework and relying on the EU Standard Contractual Clauses in
-              its Data Processing Addendum (
-              <a
-                href="https://vercel.com/legal/dpa"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                vercel.com/legal/dpa
-              </a>
-              ).
-            </Item>
-            <Item>
-              <strong>Cloudflare</strong> — relying on the EU–US Data Privacy
-              Framework and the EU Standard Contractual Clauses via its Data
-              Processing Addendum (
-              <a
-                href="https://www.cloudflare.com/trust-hub/gdpr/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                cloudflare.com/trust-hub/gdpr
-              </a>
-              ).
-            </Item>
-          </ul>
-          <p>
-            You can obtain a copy of the applicable safeguards from each
-            provider at the links above, or by contacting us at{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`} className="underline">
-              {CONTACT_EMAIL}
-            </a>
-            .
-          </p>
-        </CardContent>
-      </Card>
+      {hosting && hosting.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Hosting & data transfers</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            {hosting.map((paragraph) => (
+              <p key={paragraph}>
+                <Prose text={paragraph} />
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Legal basis & retention</CardTitle>
-          <CardDescription>
-            Under the EU GDPR and, for Italian users, Legislative Decree
-            196/2003 as amended.
-          </CardDescription>
+          <CardTitle>
+            {controller ? "Legal basis & retention" : "Retention"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
@@ -354,11 +357,17 @@ export default function PrivacyPage() {
             that do not identify anyone. The single exception is the short-lived
             daily hash described above, which may qualify as{" "}
             <strong>pseudonymised personal data</strong> for the ~24–48 hours it
-            exists. The legal basis for this minimal processing is our{" "}
-            <strong>legitimate interest</strong> (Art. 6(1)(f) GDPR) in
-            understanding basic, non-identifying traffic to our own links, using
-            the most privacy-protective method we could implement — no cookies,
-            no profiling, no cross-day or cross-site tracking.
+            exists.
+            {controller && (
+              <>
+                {" "}
+                Under the EU GDPR, the legal basis for this minimal processing
+                is our <strong>legitimate interest</strong> (Art. 6(1)(f)) in
+                understanding basic, non-identifying traffic to our own links,
+                with no cookies, no profiling and no cross-day or cross-site
+                tracking.
+              </>
+            )}
           </p>
           <p>
             <strong>Retention:</strong> aggregate counts (by time bucket,
@@ -371,40 +380,52 @@ export default function PrivacyPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Your rights & contact</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            We store no identifying cookies, no direct identifiers and no raw IP
-            or User-Agent; the only per-visitor value we keep is the short-lived
-            daily hash above, which we cannot reverse to identify a person.
-            Where applicable law grants you rights of access, rectification,
-            erasure, restriction or objection to processing, you can exercise
-            them by writing to{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`} className="underline">
-              {CONTACT_EMAIL}
-            </a>
-            . Note that, as we keep only anonymous aggregates and short-lived
-            hashes we cannot reverse, we may be unable to locate data relating
-            to a specific person.
-          </p>
-          <p>
-            If you are in the EU you also have the right to lodge a complaint
-            with your supervisory authority — in Italy, the{" "}
-            <a
-              href="https://www.garanteprivacy.it"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-            >
-              Garante per la protezione dei dati personali
-            </a>
-            .
-          </p>
-        </CardContent>
-      </Card>
+      {controller && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Your rights & contact</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>
+              We store no identifying cookies, no direct identifiers and no raw
+              IP or User-Agent; the only per-visitor value we keep is the
+              short-lived daily hash above, which we cannot reverse to identify
+              a person. Where applicable law grants you rights of access,
+              rectification, erasure, restriction or objection to processing,
+              you can exercise them by writing to{" "}
+              {contact ? <Contact>{contact}</Contact> : controller}. Note that,
+              as we keep only anonymous aggregates and short-lived hashes, we
+              may be unable to locate data relating to a specific person.
+            </p>
+            <p>
+              If you are in the EU you also have the right to lodge a complaint
+              with the{" "}
+              <a
+                href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                data protection authority of your country
+              </a>
+              .
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        This site runs on free software:{" "}
+        <a
+          href={env.SOURCE_URL ?? PROJECT.repository}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
+          read its source code
+        </a>
+        .
+      </p>
     </div>
   )
 }

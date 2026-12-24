@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next"
-import { env } from "@/env"
+import { siteUrl } from "@/lib/site"
 
 export const dynamic = "force-dynamic"
 
@@ -10,6 +10,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin", "/api/", "/auth/", "/session", "/report/"],
     },
-    sitemap: `https://${env.DOMAIN}/sitemap.xml`,
+    sitemap: `${siteUrl()}/sitemap.xml`,
   }
 }

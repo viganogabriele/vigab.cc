@@ -25,7 +25,7 @@ import { useEffect, useReducer, useRef, useState } from "react"
 import { toast } from "sonner"
 import { bioFontVariables } from "@/app/bio-fonts"
 import type { DashboardProps } from "@/components/dashboard"
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import { IconButton } from "@/components/icon-button"
 import { Button } from "@/components/ui/button"
 import {
@@ -207,7 +207,7 @@ function Editor({
   const [showPreview, setShowPreview] = useState(false)
   const [step, setStep] = useState<PageStep | null>(null)
   const root = useRef<HTMLDivElement>(null)
-  const domain = useDomain()
+  const site = useSiteUrl()
   const { data: settings } = useSettings(slug, saved.revision !== null)
 
   // Publishing is an action of its own, never a pending change of the draft.
@@ -239,7 +239,7 @@ function Editor({
         JSON.stringify(
           exportDocument(draft, ({ url_id, short_code }) => {
             const code = short_code ?? links.get(url_id ?? 0)?.short_code
-            return code ? `https://${domain}/${code}` : null
+            return code ? `${site}/${code}` : null
           }),
           null,
           2

@@ -1,5 +1,5 @@
-import { env } from "@/env"
 import { getBioPageCached } from "@/lib/bio-cache"
+import { siteUrl } from "@/lib/site"
 import { buildVcard } from "@/lib/vcard"
 import { getOpenedBio } from "../opened"
 
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const main = slug ? (await getBioPageCached(null))?.page : null
   const name = main?.display_name ?? page.display_name
 
-  return new Response(buildVcard(name, `https://${env.DOMAIN}`, page.vcard), {
+  return new Response(buildVcard(name, siteUrl(), page.vcard), {
     headers: {
       "Content-Type": "text/vcard; charset=utf-8",
       "Content-Disposition": 'attachment; filename="contact.vcf"',

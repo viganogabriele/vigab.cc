@@ -29,7 +29,7 @@ import {
   makeShortUrl,
   relativeTime,
 } from "@/lib/utils"
-import { useDomain } from "./domain-provider"
+import { useDomain, useSiteUrl } from "./domain-provider"
 import { LinkLimits, LinkStatus } from "./link-status"
 import { TagChip } from "./tag-chip"
 import { Badge } from "./ui/badge"
@@ -214,6 +214,7 @@ function Tags({ url, onTag, onBio, onProject }: UrlRecordRowProps) {
 
 function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
   const domain = useDomain()
+  const shortUrl = makeShortUrl(useSiteUrl(), url)
   const query = search?.toLowerCase()
   const { aliases } = url
   // Only the number fits in one line, unless an alias is why the link is here.
@@ -231,10 +232,10 @@ function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
         className="-ml-2.5 max-sm:-ml-3.5"
       />
       <a
-        href={makeShortUrl(domain, url)}
+        href={shortUrl}
         target="_blank"
         rel="noopener noreferrer"
-        title={makeShortUrl(domain, url)}
+        title={shortUrl}
         className="min-w-12 truncate font-mono text-blue-400 hover:underline"
       >
         <span className="opacity-60">
@@ -244,7 +245,7 @@ function ShortLink({ url, canWrite, search, onAnalytics }: UrlRecordRowProps) {
       </a>
       <IconButton
         label="Copy short link"
-        onClick={() => copyToClipboard(makeShortUrl(domain, url))}
+        onClick={() => copyToClipboard(shortUrl)}
       >
         <Copy />
       </IconButton>

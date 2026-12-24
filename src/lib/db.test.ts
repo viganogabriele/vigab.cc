@@ -11,7 +11,7 @@ import { resetDatabase } from "./test-postgres"
 import { UrlService } from "./url-service"
 
 const globalForDb = globalThis as typeof globalThis & {
-  __vigabDbInitPromise?: Promise<void>
+  __dbInitPromise?: Promise<void>
 }
 
 describe("buildPoolConfig", () => {
@@ -50,7 +50,7 @@ describe("buildPoolConfig", () => {
 
 describe("DATABASE_BOOTSTRAP_SQL & ensureDatabaseInitialized", () => {
   beforeEach(() => {
-    globalForDb.__vigabDbInitPromise = undefined
+    globalForDb.__dbInitPromise = undefined
   })
 
   it("initializes cleanly, is idempotent, and migrates legacy urls.tag rows", async () => {
@@ -116,7 +116,7 @@ describe("DATABASE_BOOTSTRAP_SQL & ensureDatabaseInitialized", () => {
     await initializeDatabaseWithRetry({ pool, attempts: 4, baseDelayMs: 0 })
     expect(calls).toBe(3)
 
-    globalForDb.__vigabDbInitPromise = undefined
+    globalForDb.__dbInitPromise = undefined
     let failures = 0
     const downPool = {
       query: async () => {

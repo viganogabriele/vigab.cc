@@ -8,7 +8,7 @@ import { useQrCodes } from "@/hooks/platform"
 import type { QrCodeRecord, UrlRecord } from "@/lib/schemas"
 import { cn, displayUrl, makeAliasUrl, makeShortUrl } from "@/lib/utils"
 import { request } from "./bio/editor/api"
-import { useDomain } from "./domain-provider"
+import { useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { QrStudio, useQrStyle } from "./qr-studio"
 import { Button } from "./ui/button"
@@ -216,15 +216,15 @@ function LinkQr({
   aliasCode?: string
   canWrite: boolean
 }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const client = useQueryClient()
   const [style, setStyle] = useQrStyle()
   const { data: codes = [] } = useQrCodes(url.short_code)
   const [placeId, setPlaceId] = useState<number>()
   const place = codes.find((code) => code.id === placeId)
   const shortUrl = aliasCode
-    ? makeAliasUrl(domain, aliasCode)
-    : makeShortUrl(domain, url)
+    ? makeAliasUrl(site, aliasCode)
+    : makeShortUrl(site, url)
   // Lets the analytics tell scans from clicks; the redirect drops it.
   const address = (code?: QrCodeRecord) =>
     `${shortUrl}?src=qr${code ? `&q=${code.key}` : ""}`

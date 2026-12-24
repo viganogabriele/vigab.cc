@@ -3,8 +3,8 @@ import { DomainProvider } from "@/components/domain-provider"
 import { QueryProvider } from "@/components/query-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { env } from "@/env"
 import { extraDomains } from "@/lib/domains"
+import { siteUrl } from "@/lib/site"
 
 export const metadata: Metadata = {
   manifest: "/admin/manifest.webmanifest",
@@ -15,7 +15,7 @@ export default function AdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <DomainProvider domain={env.DOMAIN} extraDomains={extraDomains()}>
+    <DomainProvider site={siteUrl()} extraDomains={extraDomains()}>
       <QueryProvider>
         <TooltipProvider>
           {children}

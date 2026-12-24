@@ -866,7 +866,7 @@ export const bioPageSchema = z
     layout_mode: z.enum(["bento", "list"]).default("bento"),
     theme_preset: z.enum(BIO_THEMES).default("minimal-dark"),
     accent_color: hexColor,
-    lang: languageTag.default("it"),
+    lang: languageTag.default("en"),
     badge_text: z.string().max(80).nullable().default(null),
     bio: z.string().max(500).default(""),
     avatar_url: imageUrl.nullable().default(null),
@@ -884,7 +884,7 @@ export const bioPageSchema = z
  */
 export const storedBioPageSchema = bioPageSchema
   .extend({
-    lang: z.string().default("it"),
+    lang: z.string().default("en"),
     vcard: bioVcardSchema.strip().nullable().default(null),
     translation: bioPageTranslationSchema
       .extend({ lang: z.string() })

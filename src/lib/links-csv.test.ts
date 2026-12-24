@@ -81,7 +81,10 @@ it("exports links that can be imported again, and flat analytics", async () => {
     false,
     { max_clicks: 5, expires_at: "2030-01-01T00:00:00Z" }
   )
-  const csv = linksToCsv(await service.getLinksForExport(), "example.org")
+  const csv = linksToCsv(
+    await service.getLinksForExport(),
+    "https://example.org"
+  )
   expect(parseLinksCsv(csv)).toEqual([
     {
       line: 2,
@@ -133,7 +136,10 @@ it("round-trips links whose texts look like formulas", async () => {
     false,
     settings
   )
-  const csv = linksToCsv(await service.getLinksForExport(), "example.org")
+  const csv = linksToCsv(
+    await service.getLinksForExport(),
+    "https://example.org"
+  )
   for (const cell of parseCsv(csv)[1].cells)
     expect(cell).not.toMatch(/^[=+\-@\t\r]/)
   const [row] = parseLinksCsv(csv)
@@ -170,7 +176,10 @@ it("does not import protected or used-up links as open ones", async () => {
   expect(await service.consumeLimitedClick(once.id)).toBe(true)
   expect(await service.consumeLimitedClick(partly.id)).toBe(true)
 
-  const csv = linksToCsv(await service.getLinksForExport(), "example.org")
+  const csv = linksToCsv(
+    await service.getLinksForExport(),
+    "https://example.org"
+  )
   expect(parseLinksCsv(csv)).toEqual([
     { line: 2, error: expect.stringContaining("had a password") },
     { line: 3, error: expect.stringContaining("used up its clicks") },

@@ -11,10 +11,10 @@
 # @raycast.argument1 { "type": "text", "placeholder": "code (optional)", "optional": true }
 
 # Fill these in after copying the file into your folder of script commands.
-export VIGAB_URL="https://links.example.com"
-export VIGAB_TOKEN="vgb_…"
-VIGAB="$HOME/vigab.mjs"
+export SHORTENER_URL="https://links.example.com"
+export SHORTENER_TOKEN="lnk_…"
+TOOL="$HOME/shorten.mjs"
 
-short=$(pbpaste | node "$VIGAB" - ${1:+"$1"}) || exit 1
+short=$(pbpaste | node "$TOOL" - ${1:+"$1"}) || exit 1
 printf '%s' "$short" | pbcopy
 echo "Copied $short"

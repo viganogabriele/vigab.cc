@@ -81,7 +81,7 @@ export function WebhooksDialog({
           <div className="flex flex-col gap-2 rounded-md border border-primary p-3">
             <p className="text-sm font-medium" aria-live="polite">
               Copy the secret now: it will not be shown again. It signs the{" "}
-              <code>X-Vigab-Signature</code> header.
+              <code>X-Webhook-Signature</code> header.
             </p>
             <div className="flex gap-2">
               <Input

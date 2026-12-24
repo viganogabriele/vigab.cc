@@ -480,7 +480,7 @@ describe("data for search engines", () => {
   }
 
   it("names the person of the main page", () => {
-    expect(personJsonLd(main, blocks, "a.it")).toEqual({
+    expect(personJsonLd(main, blocks, "https://a.it")).toEqual({
       "@context": "https://schema.org",
       "@type": "ProfilePage",
       url: "https://a.it/",
@@ -490,7 +490,7 @@ describe("data for search engines", () => {
   })
 
   it("names the same person on another page, which keeps its title", () => {
-    const data = personJsonLd(projects, blocks, "a.it", main)
+    const data = personJsonLd(projects, blocks, "https://a.it", main)
     expect(data).toEqual({
       "@context": "https://schema.org",
       "@type": "ProfilePage",
@@ -503,13 +503,13 @@ describe("data for search engines", () => {
   })
 
   it("invents no person while the main page is offline", () => {
-    const data = personJsonLd(projects, blocks, "a.it", null)
+    const data = personJsonLd(projects, blocks, "https://a.it", null)
     expect(data).toMatchObject({ "@type": "ProfilePage", name: "</script><b>" })
     expect(data.mainEntity).toBeUndefined()
   })
 
   it("leaves out profiles when all links stay on the site", () => {
-    const data = personJsonLd(main, [social("https://a.it/")], "a.it")
+    const data = personJsonLd(main, [social("https://a.it/")], "https://a.it")
     expect(data.mainEntity).toBeDefined()
     expect(data.mainEntity?.sameAs).toBeUndefined()
   })
@@ -524,11 +524,11 @@ it("gives chats and social networks a complete card", () => {
     slug: null,
     updated_at: new Date(1000),
   }
-  expect(bioMetadata(page, "a.it", false)).toMatchObject({
+  expect(bioMetadata(page, "https://a.it", false)).toMatchObject({
     description: "One two",
     alternates: { canonical: "/", languages: { en: "/links?lang=en" } },
     openGraph: {
-      siteName: "a.it",
+      siteName: "https://a.it",
       url: "/",
       locale: "it_IT",
       alternateLocale: "en_US",
@@ -539,11 +539,11 @@ it("gives chats and social networks a complete card", () => {
     twitter: { card: "summary_large_image" },
   })
   const cv = { ...page, bio: "", slug: "cv", lang: "not a tag" }
-  expect(bioMetadata(cv, "a.it", true)).toMatchObject({
+  expect(bioMetadata(cv, "https://a.it", true)).toMatchObject({
     description: null,
     openGraph: { url: "/p/cv?lang=not%20a%20tag", description: "Ada" },
   })
-  expect(bioMetadata(cv, "a.it", true).openGraph).toMatchObject({
+  expect(bioMetadata(cv, "https://a.it", true).openGraph).toMatchObject({
     locale: undefined,
   })
 })

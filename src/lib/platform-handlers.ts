@@ -1,5 +1,4 @@
 import { tsr } from "@ts-rest/serverless/next"
-import { env } from "@/env"
 import { authorizeApi } from "./api-auth"
 import {
   canManageTokens,
@@ -18,6 +17,7 @@ import { notifyDeleted } from "./link-events"
 import { linkFailure, notFound } from "./link-failure"
 import { platformContract } from "./platform-contract"
 import { safeFetch } from "./safe-fetch"
+import { siteHostname, siteUrl } from "./site"
 import { revalidateUrlCodes } from "./url-cache"
 import { LinkEditError, urlService } from "./url-service"
 import { webhookService } from "./webhook-service"
@@ -37,7 +37,7 @@ async function fetchPdf(url: string) {
   const response = await safeFetch(url, {
     maxBytes: MAX_FILE_BYTES + 1,
     timeoutMs: 15_000,
-    blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+    blockedHosts: [siteHostname(), `www.${siteHostname()}`],
     headers: { Accept: "application/pdf,*/*" },
   }).catch(() => null)
   if (!response || response.status !== 200)
@@ -256,7 +256,7 @@ export const platformHandlers = tsr.router(platformContract, {
     const { token, record } = await insightsService.createReport(body)
     return {
       status: 201,
-      body: { url: `https://${env.DOMAIN}/report/${token}`, record },
+      body: { url: `${siteUrl()}/report/${token}`, record },
     }
   },
 

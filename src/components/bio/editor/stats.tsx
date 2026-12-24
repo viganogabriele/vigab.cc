@@ -12,7 +12,7 @@ import {
 import { useState } from "react"
 import { BarChart, countryName } from "@/components/analytics-chart"
 import { Breakdown, SummaryTile } from "@/components/analytics-dialog"
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -163,11 +163,11 @@ function Traffic({ views }: { views: number }) {
 
 /** Files and apps do not say where a visit started; a marked link does. */
 function MarkedLink({ path }: { path: string }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const [typed, setTyped] = useState("")
   const mark = typed.trim().toLowerCase().replace(/\s+/g, "-")
   const valid = VISIT_MARK.test(mark)
-  const link = `https://${domain}${path}?src=${mark || "cv"}`
+  const link = `${site}${path}?src=${mark || "cv"}`
   return (
     <div className="border-t pt-4">
       <Field
