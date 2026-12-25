@@ -111,8 +111,8 @@ export class LocalAccountService {
   /** Writes the setup code in the log, for whoever runs the server. */
   async announceSetup(): Promise<void> {
     if (Date.now() - (printed.__setupCodePrintedAt ?? 0) < CODE_LOG_MS) return
-    printed.__setupCodePrintedAt = Date.now()
     const code = await this.getSetupCode()
+    printed.__setupCodePrintedAt = Date.now()
     if (!code) return
     console.log(
       `\nThis site has no admin account yet. To create it, open ${siteUrl()}/admin and type this setup code:\n\n    ${inGroups(code)}\n`
@@ -128,20 +128,35 @@ export class LocalAccountService {
     visitor: string,
     check: () => Promise<T | null>
   ): Promise<T | "wrong" | "limited"> {
+    // Once the global window is full, refuse without inserting new visitor rows.
+    const globalCheck = await this.pool.query<{ attempts: number }>(
+      `SELECT attempts FROM local_login_attempts
+       WHERE kind = $1 AND visitor = 'all'
+         AND window_start = date_bin('15 minutes', now(), 'epoch')`,
+      [kind]
+    )
+    if ((globalCheck.rows[0]?.attempts ?? 0) >= SIGN_IN_ATTEMPTS.total)
+      return "limited"
+
     const attempt = async (who: string) => {
-      const { rows } = await this.pool.query<{ attempts: number }>(
+      const { rows } = await this.pool.query<{
+        attempts: number
+        window_start: Date | string
+      }>(
         `INSERT INTO local_login_attempts (kind, visitor, window_start)
          VALUES ($1, $2, date_bin('15 minutes', now(), 'epoch'))
          ON CONFLICT (kind, visitor, window_start)
          DO UPDATE SET attempts = local_login_attempts.attempts + 1
-         RETURNING attempts`,
+         RETURNING attempts, window_start`,
         [kind, who]
       )
-      return rows[0].attempts
+      return rows[0]
     }
     // A blocked visitor must not use up the attempts of everybody else.
-    if ((await attempt(visitor)) > SIGN_IN_ATTEMPTS.perVisitor) return "limited"
-    if ((await attempt("all")) > SIGN_IN_ATTEMPTS.total) return "limited"
+    const byVisitor = await attempt(visitor)
+    if (byVisitor.attempts > SIGN_IN_ATTEMPTS.perVisitor) return "limited"
+    const byAll = await attempt("all")
+    if (byAll.attempts > SIGN_IN_ATTEMPTS.total) return "limited"
     const result = await check()
     if (result === null) {
       await this.pool.query(
@@ -150,10 +165,11 @@ export class LocalAccountService {
       return "wrong"
     }
     await this.pool.query(
-      `UPDATE local_login_attempts SET attempts = attempts - 1
-       WHERE kind = $1 AND visitor IN ($2, 'all')
-         AND window_start = date_bin('15 minutes', now(), 'epoch')`,
-      [kind, visitor]
+      `UPDATE local_login_attempts SET attempts = GREATEST(attempts - 1, 0)
+       WHERE kind = $1
+         AND ((visitor = $2 AND window_start = $3)
+           OR (visitor = 'all' AND window_start = $4))`,
+      [kind, visitor, byVisitor.window_start, byAll.window_start]
     )
     return result
   }

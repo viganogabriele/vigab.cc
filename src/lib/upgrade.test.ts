@@ -36,6 +36,7 @@ vi.mock("./db", async (importOriginal) => ({
 
 import { GET as openLink } from "@/app/[shortCode]/route"
 import { GET as apiGet } from "@/app/api/[...ts-rest]/route"
+import { AnalyticsService } from "./analytics-service"
 import { getAuthContext, isLocalSignInEnabled } from "./auth"
 import { BioService } from "./bio-service"
 import { DATABASE_BOOTSTRAP_SQL } from "./db-schema"
@@ -118,4 +119,8 @@ it("works in a preview, where the tables are still the old ones", async () => {
   expect((await read({ authorization: `Bearer ${OLD_TOKEN}` })).status).toBe(
     200
   )
+  // Daily dedup purge must not fail when `local_login_attempts` does not exist yet.
+  await expect(
+    new AnalyticsService({ pool: holder.pool }).purgeExpiredDedup()
+  ).resolves.toBe(0)
 })

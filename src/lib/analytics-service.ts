@@ -573,10 +573,15 @@ export class AnalyticsService {
       "DELETE FROM bio_password_attempts WHERE window_start < $1",
       [cutoff]
     )
-    await this.pool.query(
-      "DELETE FROM local_login_attempts WHERE window_start < $1",
-      [cutoff]
-    )
+    try {
+      await this.pool.query(
+        "DELETE FROM local_login_attempts WHERE window_start < $1",
+        [cutoff]
+      )
+    } catch (error) {
+      // Preview builds never migrate, so this table may not exist yet.
+      if ((error as { code?: string } | null)?.code !== "42P01") throw error
+    }
     return (res.rowCount ?? 0) + (views.rowCount ?? 0)
   }
 

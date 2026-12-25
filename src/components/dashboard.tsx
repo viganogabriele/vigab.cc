@@ -520,16 +520,16 @@ function DashboardHeader({
           </Button>
         )}
         {authEnabled && (
-          <IconButton
-            asChild
-            size="icon"
-            className="text-muted-foreground max-md:hidden"
-            label={account ? `Logout (${account})` : "Logout"}
-          >
-            <a href="/auth/logout">
+          <form method="post" action="/auth/logout" className="max-md:hidden">
+            <IconButton
+              type="submit"
+              size="icon"
+              className="text-muted-foreground"
+              label={account ? `Logout (${account})` : "Logout"}
+            >
               <LogOut />
-            </a>
-          </IconButton>
+            </IconButton>
+          </form>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -560,12 +560,14 @@ function DashboardHeader({
             {authEnabled && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <a href="/auth/logout">
-                    <LogOut />
-                    Logout
-                  </a>
-                </DropdownMenuItem>
+                <form method="post" action="/auth/logout">
+                  <DropdownMenuItem asChild>
+                    <button type="submit" className="w-full">
+                      <LogOut />
+                      Logout
+                    </button>
+                  </DropdownMenuItem>
+                </form>
               </>
             )}
           </DropdownMenuContent>

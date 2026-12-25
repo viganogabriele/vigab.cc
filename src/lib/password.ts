@@ -58,8 +58,22 @@ export async function verifyAccountPassword(
   const key = Buffer.from(hex ?? "", "hex")
   if (kind !== "scrypt" || !salt || key.length !== KEY_LENGTH) return false
   const cost = { N: Number(N), r: Number(r), p: Number(p) }
+  if (
+    !Number.isSafeInteger(cost.N) ||
+    cost.N < 2 ||
+    !Number.isSafeInteger(cost.r) ||
+    cost.r < 1 ||
+    !Number.isSafeInteger(cost.p) ||
+    cost.p < 1
+  ) {
+    return false
+  }
+  const maxmem = Math.max(32 * 1024 * 1024, 256 * cost.N * cost.r)
   return timingSafeEqual(
-    await deriveWithCost(password, Buffer.from(salt, "hex"), KEY_LENGTH, cost),
+    await deriveWithCost(password, Buffer.from(salt, "hex"), KEY_LENGTH, {
+      ...cost,
+      maxmem,
+    }),
     key
   )
 }

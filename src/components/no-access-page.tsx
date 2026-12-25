@@ -28,12 +28,12 @@ export function NoAccessPage({
         )
       }
     >
-      <Button asChild variant="outline" size="lg" className="w-full">
-        <a href="/auth/logout">
+      <form method="post" action="/auth/logout">
+        <Button type="submit" variant="outline" size="lg" className="w-full">
           <LogOut />
           <span>Log out</span>
-        </a>
-      </Button>
+        </Button>
+      </form>
     </AuthCard>
   )
 }

@@ -374,3 +374,28 @@ it("does not take a hash of another kind for the one of an account", async () =>
   expect(await verifyAccountPassword("x", await hashPassword("x"))).toBe(false)
   expect(await verifyAccountPassword("", "")).toBe(false)
 })
+
+it("ignores blank usernames passed to resetPassword", async () => {
+  await setUp({ username: "Ada" })
+  const kept = await resetPassword(holder.pool, "   ")
+  expect(kept.username).toBe("Ada")
+})
+
+it("stops inserting visitor rows once the global attempt limit is full", async () => {
+  await setUp()
+  await holder.pool.query(
+    `INSERT INTO local_login_attempts (kind, visitor, window_start, attempts)
+     VALUES ('sign-in', 'all', date_bin('15 minutes', now(), 'epoch'), $1)`,
+    [SIGN_IN_ATTEMPTS.total]
+  )
+  const blocked = await localAccount.signIn({
+    username: "Ada",
+    password: "wrong",
+    visitor: "fresh-visitor-hash",
+  })
+  expect(blocked).toEqual({ ok: false, reason: "limited" })
+  const { rows } = await holder.pool.query(
+    "SELECT visitor FROM local_login_attempts WHERE visitor = 'fresh-visitor-hash'"
+  )
+  expect(rows).toEqual([])
+})

@@ -21,6 +21,7 @@ export async function resetPassword(
   db: Pick<pg.Pool, "query">,
   username?: string
 ): Promise<{ username: string; password: string }> {
+  const normalized = username?.trim().slice(0, 60) || null
   const password = newKey()
   const { rows } = await db.query<{ username: string }>(
     `INSERT INTO local_admin (id, username, password_hash, session_key)
@@ -31,7 +32,7 @@ export async function resetPassword(
        session_key = EXCLUDED.session_key,
        setup_nonce = NULL, updated_at = now()
      RETURNING username`,
-    [username ?? null, await hashAccountPassword(password), newKey()]
+    [normalized, await hashAccountPassword(password), newKey()]
   )
   // Whoever is locked out by too many attempts can sign in at once.
   await db.query("DELETE FROM local_login_attempts")
@@ -61,7 +62,10 @@ async function main([command, username]: string[]) {
         }
   )
   try {
-    const account = await resetPassword(db, username?.trim().slice(0, 60))
+    const account = await resetPassword(
+      db,
+      username?.trim().slice(0, 60) || undefined
+    )
     console.log(
       `Username: ${account.username}\nPassword: ${account.password}\n\nSign in with it, then choose your own in the settings of the dashboard.`
     )

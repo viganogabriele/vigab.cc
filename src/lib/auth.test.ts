@@ -5,7 +5,10 @@ import type { SessionData } from "./auth"
 const VALID_SECRET = "0123456789abcdef0123456789abcdef"
 
 // In-memory mock session backing `getIronSession` + `next/headers` cookies()
-let mockSessionStore: SessionData & { save: ReturnType<typeof vi.fn> }
+let mockSessionStore: SessionData & {
+  save: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+}
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({})),
@@ -65,6 +68,19 @@ function resetMockSession(initial?: Partial<SessionData>) {
     userInfo: undefined,
     ...initial,
     save: vi.fn(async () => {}),
+    destroy: vi.fn(() => {
+      Object.assign(mockSessionStore, {
+        isLoggedIn: false,
+        codeVerifier: undefined,
+        state: undefined,
+        role: undefined,
+        roles: undefined,
+        userInfo: undefined,
+        emailVerified: undefined,
+        idToken: undefined,
+        local: undefined,
+      })
+    }),
   }
 }
 
@@ -923,6 +939,71 @@ describe("providers that differ from the usual", () => {
     expect((await logout({ OIDC_LOGOUT: "true" })).pathname).toBe("/admin")
     failed.mockRestore()
   })
+
+  it("blocks cross-site logout CSRF on GET and POST", async () => {
+    await importWithEnv({ ...OIDC, OIDC_LOGOUT: "true" })
+    const { GET, POST } = await import("@/app/auth/logout/route")
+    resetMockSession({
+      isLoggedIn: true,
+      roles: ["admin"],
+      idToken: "the-id-token",
+    })
+    const crossGet = await GET(
+      new Request("https://links.example.com/auth/logout", {
+        headers: { "sec-fetch-site": "cross-site" },
+      })
+    )
+    expect(crossGet.headers.get("location")).toBe(
+      "https://links.example.com/admin"
+    )
+    expect(mockSessionStore.isLoggedIn).toBe(true)
+
+    const crossPost = await POST(
+      new Request("https://links.example.com/auth/logout", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      })
+    )
+    expect(crossPost.status).toBe(403)
+    expect(mockSessionStore.isLoggedIn).toBe(true)
+
+    const ownPost = await POST(
+      new Request("https://links.example.com/auth/logout", {
+        method: "POST",
+        headers: {
+          origin: "https://links.example.com",
+          "sec-fetch-site": "same-origin",
+        },
+      })
+    )
+    expect(ownPost.status).toBe(303)
+    expect(mockSessionStore.isLoggedIn).toBe(false)
+  })
+
+  it("does not split email claims on commas or spaces when ROLES_CLAIM=email", async () => {
+    const auth = await importWithEnv({
+      ...OIDC,
+      ROLES_CLAIM: "email",
+      ROLE_ADMIN: "owner@example.com",
+    })
+    expect(
+      auth.resolveRoles({ email: "attacker@evil.com,owner@example.com" })
+    ).toEqual([])
+    expect(
+      auth.resolveRoles({ email: "attacker@evil.com owner@example.com" })
+    ).toEqual([])
+    expect(auth.resolveRoles({ email: "OWNER@EXAMPLE.COM" })).toEqual(["admin"])
+  })
+
+  it("handles a Zitadel role literally named permissions", async () => {
+    const auth = await importWithEnv(OIDC)
+    expect(
+      auth.claimToRoleNames({
+        permissions: { "1": "org" },
+        admin: { "1": "org" },
+      })
+    ).toEqual(["permissions", "admin"])
+  })
 })
 
 describe("whether the sign-in with a password is there", () => {
@@ -933,16 +1014,21 @@ describe("whether the sign-in with a password is there", () => {
 
   it("is on by itself only where nothing speaks of a provider", async () => {
     expect(await on({})).toBe(true)
-    for (const name of [
-      "OIDC_URL",
-      "OIDC_CLIENT_ID",
-      "OIDC_CLIENT_SECRET",
-      "ALLOWED_EMAILS",
-      "ALLOWED_SUBS",
-      "ROLE_ADMIN",
-      "ROLE_VIEWER",
+    for (const [name, value] of [
+      ["OIDC_URL", "https://x.example.com"],
+      ["OIDC_CLIENT_ID", "client"],
+      ["OIDC_CLIENT_SECRET", "secret"],
+      ["OIDC_SCOPE", "openid email"],
+      ["OIDC_CLIENT_AUTH", "client_secret_basic"],
+      ["OIDC_REQUIRE_VERIFIED_EMAIL", "true"],
+      ["OIDC_LOGOUT", "true"],
+      ["OIDC_REDIRECT_URI", "https://x.example.com/auth/openiddict"],
+      ["ALLOWED_EMAILS", "a@example.com"],
+      ["ALLOWED_SUBS", "sub-1"],
+      ["ROLE_ADMIN", "admins"],
+      ["ROLE_VIEWER", "viewers"],
     ])
-      expect(await on({ [name]: "https://x.example.com" }), name).toBe(false)
+      expect(await on({ [name]: value }), name).toBe(false)
   })
 
   it("follows LOCAL_SIGN_IN, but never without a real secret", async () => {

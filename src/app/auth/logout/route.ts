@@ -1,7 +1,6 @@
 import * as client from "openid-client"
 import { env } from "@/env"
 import {
-  defaultSession,
   getClientConfig,
   getOIDCConfig,
   getSession,
@@ -29,15 +28,36 @@ async function providerLogout(idToken: string | undefined) {
   }
 }
 
-export async function GET() {
-  if (!isSignInConfigured()) return new Response("Not Found", { status: 404 })
+function isSameOriginPost(request: Request): boolean {
+  const fetchSite = request.headers.get("sec-fetch-site")
+  if (fetchSite) return fetchSite === "same-origin"
+  const origin = request.headers.get("origin")
+  return origin !== null && origin === siteUrl()
+}
 
+async function performLogout(status: 302 | 303): Promise<Response> {
   const session = await getSession()
   const { idToken, local, isLoggedIn } = session
-  Object.assign(session, defaultSession)
-  await session.save()
+  session.destroy()
 
   const elsewhere =
     isLoggedIn && local === undefined ? await providerLogout(idToken) : null
-  return Response.redirect(elsewhere?.href ?? `${siteUrl()}/admin`)
+  return Response.redirect(elsewhere?.href ?? `${siteUrl()}/admin`, status)
+}
+
+export async function POST(request: Request) {
+  if (!isSignInConfigured()) return new Response("Not Found", { status: 404 })
+  if (!isSameOriginPost(request))
+    return new Response("Forbidden", { status: 403 })
+  return performLogout(303)
+}
+
+export async function GET(request?: Request) {
+  if (!isSignInConfigured()) return new Response("Not Found", { status: 404 })
+  // Block cross-site GET navigations (especially with OIDC_LOGOUT=true).
+  const fetchSite = request?.headers.get("sec-fetch-site")
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return Response.redirect(`${siteUrl()}/admin`, 302)
+  }
+  return performLogout(302)
 }

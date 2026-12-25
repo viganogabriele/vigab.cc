@@ -35,7 +35,7 @@ export async function unlockPage(
     // Setting a cookie renders the page again, now with its content.
   ;(await cookies()).set(pageLockCookie(id), page.lock, {
     httpOnly: true,
-    secure: !isPlainHttp(),
+    secure: process.env.NODE_ENV === "production" && !isPlainHttp(),
     sameSite: "lax",
     path: "/",
   })

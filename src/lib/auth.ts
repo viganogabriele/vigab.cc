@@ -94,6 +94,10 @@ export function isLocalSignInEnabled(): boolean {
     env.OIDC_URL,
     env.OIDC_CLIENT_ID,
     env.OIDC_CLIENT_SECRET,
+    env.OIDC_SCOPE,
+    env.OIDC_CLIENT_AUTH,
+    env.OIDC_REQUIRE_VERIFIED_EMAIL,
+    env.OIDC_LOGOUT,
     env.OIDC_REDIRECT_URI,
     env.ALLOWED_EMAILS,
     env.ALLOWED_SUBS,
@@ -408,7 +412,13 @@ export function claimToRoleNames(value: unknown): string[] {
     return value.split(/[\s,]+/).filter(Boolean)
   }
   if (isRecord(value)) {
-    if ("permissions" in value) return claimToRoleNames(value.permissions)
+    if (
+      "permissions" in value &&
+      (Array.isArray(value.permissions) ||
+        typeof value.permissions === "string")
+    ) {
+      return claimToRoleNames(value.permissions)
+    }
     return Object.keys(value).filter((role) => isRecord(value[role]))
   }
   return []
@@ -448,12 +458,15 @@ export function resolveRoles(claims: Record<string, unknown>): Role[] {
   if (!config) {
     return isAccessPolicyConfigured() ? ["admin"] : []
   }
-  // Emails are the same in upper and lower case; names of groups may not be.
+  // Emails are a single address, case-insensitive; names of groups may not be.
   const comparable = (name: string) =>
     config.claim === "email" ? name.toLowerCase() : name
-  const claimValues = new Set(
-    claimToRoleNames(readClaim(claims, config.claim)).map(comparable)
-  )
+  const claimValues =
+    config.claim === "email"
+      ? new Set([emailFromClaims(claims)].filter(Boolean))
+      : new Set(
+          claimToRoleNames(readClaim(claims, config.claim)).map(comparable)
+        )
   const matchesAny = (targets: string[]) =>
     targets.some((target) => claimValues.has(comparable(target)))
 
