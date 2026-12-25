@@ -9,9 +9,13 @@ overrides:
   ws@7: 7.5.14
   source-map-js@1: 1.2.2
   semver@7: 7.8.6
-  tar@7: 8.0.2
+  # Not 8: the fallback install script of @tailwindcss/oxide needs the API of 7.
+  tar@7: 7.5.24
   ts-deepmerge@6: 8.0.0
 
 # ts-deepmerge 8 exports merge by name. Adapt the OpenAPI generator's import.
 patchedDependencies:
   '@anatine/zod-openapi@1.14.2': patches/zod-openapi.patch
+  # Backport of colinhacks/zod#6652 (GHSA-mrhx-c7xc-m3w5): refuse an array over
+  # its max() before reading its items. Zod 4 waits for ts-rest, which needs 3.
+  zod@3.25.76: patches/zod@3.25.76.patch

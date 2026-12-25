@@ -217,6 +217,7 @@ both page paths.
 ### JSON request limits
 
 REST writes reject JSON arrays with more than 4,096 entries or bodies with
-more than 50,000 total object properties and array entries (HTTP 413).
+more than 75,000 total object properties and array entries (HTTP 413). Only
+`/bio/folders/restore` takes longer arrays, up to that total.
 These limits apply after JSON parsing. Configure a request byte limit at the
 reverse proxy as well, allowing room for uploads.

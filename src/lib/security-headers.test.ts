@@ -1,7 +1,8 @@
+import { buildCustomRoute } from "next/dist/server/lib/router-utils/filesystem"
 import { expect, it } from "vitest"
 import nextConfig from "../../next.config"
 import { passwordPage } from "./link-pages"
-import { SECURITY_HEADERS } from "./security-headers"
+import { ADMIN_HEADERS, SECURITY_HEADERS } from "./security-headers"
 
 it("sets the three headers on every response", async () => {
   expect(await nextConfig.headers?.()).toEqual([
@@ -17,7 +18,7 @@ it("sets the three headers on every response", async () => {
       ],
     },
     {
-      source: "/admin/:path*",
+      source: "/admin",
       headers: [
         {
           key: "Content-Security-Policy",
@@ -27,6 +28,18 @@ it("sets the three headers on every response", async () => {
       ],
     },
   ])
+})
+
+it("gives the dashboard policy to /admin alone", () => {
+  const { match } = buildCustomRoute(
+    "header",
+    ADMIN_HEADERS,
+    "",
+    nextConfig.experimental?.caseSensitiveRoutes
+  )
+  expect(match("/admin")).toBeTruthy()
+  for (const path of ["/Admin", "/admin/x", "/administrator", "/x/admin"])
+    expect(match(path)).toBe(false)
 })
 
 // Next drops a handler's header when the config already set one of that name.

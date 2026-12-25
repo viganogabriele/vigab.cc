@@ -17,9 +17,11 @@ export const SECURITY_HEADERS = [
   },
 ]
 
-// Keep the dashboard policy separate from the stricter short-link pages.
+// Only the dashboard itself: what is below `/admin/`, or spelled `/Admin`, is
+// answered by the short-link pages, whose stricter policy this would replace.
+// The case counts because of `caseSensitiveRoutes` in `next.config.ts`.
 export const ADMIN_HEADERS = {
-  source: "/admin/:path*",
+  source: "/admin",
   headers: [
     {
       key: "Content-Security-Policy",

@@ -51,7 +51,14 @@ import sitemap from "@/app/sitemap"
 import { BIO_CACHE_TAG } from "./bio-cache"
 import { BioPageWithBlocksResponse } from "./bio-contract"
 import { bioService } from "./bio-service"
-import { bioPageSchema, bioStyleSchema } from "./validations"
+import { DEFAULT_QR_STYLE } from "./qr-config"
+import {
+  BIO_MAX_BLOCKS,
+  BIO_MAX_ITEMS,
+  bioBlockSchema,
+  bioPageSchema,
+  bioStyleSchema,
+} from "./validations"
 
 const FULL_PAGE = {
   display_name: "Gabriele",
@@ -1033,6 +1040,44 @@ it("restricts batched bio counts to URL readers", async () => {
 describe("PUT /bio/document", () => {
   const text = (title: string) => ({ block_type: "text" as const, title })
 
+  it("takes a page with every block, item and option there can be", async () => {
+    poolHolder.current = await resetDatabase()
+    setCaller(["admin"])
+    const fields = bioBlockSchema.parse({
+      block_type: "faq",
+      title: "Questions",
+      look: { phone: {}, tablet: {}, publish_clicks: false },
+      translation: {},
+      extra: {
+        contexts: Array.from({ length: 10 }, (_, i) => `c${i}`),
+        lang: "en",
+        keywords: "words",
+        phone_order: "first",
+        collapse: false,
+        sticky: false,
+        count: 1,
+        ends_at: null,
+        location: "Milan",
+        time_zone: "Europe/Rome",
+        qr_style: DEFAULT_QR_STYLE,
+        qr_photo: false,
+        items: Array.from({ length: BIO_MAX_ITEMS }, () => ({ title: "Q" })),
+      },
+    })
+    const blocks = Array(BIO_MAX_BLOCKS).fill({ id: null, fields })
+    const saved = await callApi("PUT", "/bio/document", {
+      revision: null,
+      page: FULL_PAGE,
+      blocks,
+    })
+    expect(saved.status).toBe(200)
+    const { blocks: stored } = await saved.json()
+    expect(stored).toHaveLength(BIO_MAX_BLOCKS)
+    expect(stored.at(-1).extra.items).toHaveLength(BIO_MAX_ITEMS)
+    const draft = { page: FULL_PAGE, blocks, publish_at: null }
+    expect((await callApi("PUT", "/bio/draft", draft)).status).toBe(200)
+  })
+
   it("creates the page, then patches, adds, reorders and deletes in one save", async () => {
     poolHolder.current = await resetDatabase()
     setCaller(["admin"])
@@ -1166,6 +1211,36 @@ describe("PUT /bio/document", () => {
     expect((await rename(false)).status).toBe(409)
     expect((await rename()).status).toBe(204)
     expect(await bioService.listFolders()).toEqual(["B"])
+  })
+
+  it("puts back a folder with more pages than other arrays may have", async () => {
+    const pool = await resetDatabase()
+    poolHolder.current = pool
+    setCaller(["admin"])
+    await bioService.createFolder("Big")
+    // Places run against ids and addresses, so only the sent order fits.
+    await pool.query(
+      `INSERT INTO bio_pages (slug, display_name, project, position)
+       SELECT 'p' || n, 'P', 'Big', 5001 - n FROM generate_series(1, 5000) n`
+    )
+    const inside = async (project: string | null) =>
+      (
+        await pool.query<{ slug: string }>(
+          `SELECT slug FROM bio_pages WHERE slug IS NOT NULL
+           AND project IS NOT DISTINCT FROM $1 ORDER BY position, slug`,
+          [project]
+        )
+      ).rows.map(({ slug }) => slug)
+    const before = await inside("Big")
+    const removed = await callApi("POST", "/bio/folders/remove", {
+      name: "Big",
+    })
+    const body = await removed.json()
+    expect(body.pages).toHaveLength(5000)
+    expect(await inside("Big")).toEqual([])
+    const restored = await callApi("POST", "/bio/folders/restore", body)
+    expect(restored.status).toBe(204)
+    expect(await inside("Big")).toEqual(before)
   })
 
   it("reads the blocks once, and refuses a block of another page", async () => {

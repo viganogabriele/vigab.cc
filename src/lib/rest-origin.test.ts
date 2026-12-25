@@ -172,7 +172,7 @@ it("never keys visitor hashes with an example secret", () => {
 it("bounds nested collections before schema validation", async () => {
   for (const tags of [
     Array(4097).fill(null),
-    Array(51).fill(Array(1000).fill(null)),
+    Array(76).fill(Array(1000).fill(null)),
   ]) {
     const response = await rest.POST(
       new NextRequest("https://vigab.cc/api/urls", {
