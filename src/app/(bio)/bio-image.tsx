@@ -8,12 +8,7 @@ import { env } from "@/env"
 import { MAX_IMAGE_PIXELS } from "@/lib/bio-assets"
 import { BIO_CACHE_TAG, getBioPageCached } from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
-import {
-  bioPath,
-  PREVIEW_SIZE,
-  PREVIEW_VERSION,
-  previewVersion,
-} from "@/lib/bio-seo"
+import { bioPath, PREVIEW_SIZE, previewVersion } from "@/lib/bio-seo"
 import { bioService } from "@/lib/bio-service"
 import type { BioPage } from "@/lib/schemas"
 import { ImageScene, imageBackground, WORDS_END } from "./bio-image-art"

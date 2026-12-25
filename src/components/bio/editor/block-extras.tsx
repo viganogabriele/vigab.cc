@@ -20,7 +20,6 @@ import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
 import {
-  BIO_BENTO_SIZES,
   BIO_MAX_ITEMS,
   type BioBlockExtra,
   type BioItem,
@@ -336,13 +335,6 @@ export function FeedCount({ block, set }: Props) {
 }
 
 const ANYONE = "any"
-const sizeNames = {
-  "1x1": "Small",
-  "2x1": "Wide",
-  "1x2": "Tall",
-  "2x2": "Large",
-  "4x1": "Banner",
-} as const
 
 /** Who sees a block, on which screens, and what the search finds it by. */
 export function AudienceFields({

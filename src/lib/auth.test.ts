@@ -68,6 +68,7 @@ async function importWithEnv(vars: Record<string, string | undefined>) {
     "DOMAIN",
     "ALLOW_ANONYMOUS_LOCAL_ADMIN",
     "SESSION_SECRET",
+    "SESSION_TTL_MINUTES",
     "SESSION_TTL_DAYS",
     "OIDC_URL",
     "OIDC_CLIENT_ID",
@@ -107,7 +108,9 @@ describe("resolveRoles & resolveRole", () => {
     })
     expect(auth.isRoleMappingEnabled()).toBe(false)
     expect(auth.isAccessPolicyConfigured()).toBe(false)
-    expect(auth.resolveRoles({ email: "anyone@example.com" })).toEqual([])
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "anyone@example.com" })
+    ).toEqual([])
     expect(auth.resolveRole({ groups: ["vigab-cc"] })).toBeNull()
   })
 
@@ -117,10 +120,30 @@ describe("resolveRoles & resolveRole", () => {
       ALLOWED_EMAILS: "Owner@Example.com, second@example.com",
     })
     expect(auth.isAccessPolicyConfigured()).toBe(true)
-    expect(auth.resolveRoles({ email: "owner@example.com" })).toEqual(["admin"])
-    expect(auth.resolveRole({ email: " SECOND@example.com " })).toBe("admin")
-    expect(auth.resolveRoles({ email: "stranger@example.com" })).toEqual([])
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "owner@example.com" })
+    ).toEqual(["admin"])
+    expect(
+      auth.resolveRole({ email_verified: true, email: " SECOND@example.com " })
+    ).toBe("admin")
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "stranger@example.com" })
+    ).toEqual([])
     expect(auth.resolveRoles({})).toEqual([])
+  })
+
+  it("rejects unverified addresses and legacy email sessions", async () => {
+    const auth = await importWithEnv({ ALLOWED_EMAILS: "owner@example.com" })
+    const email = "owner@example.com"
+    for (const email_verified of [false, undefined, "true"]) {
+      expect(auth.resolveRoles({ email, email_verified })).toEqual([])
+    }
+    expect(
+      auth.getSessionRoles({
+        roles: ["admin"],
+        userInfo: { sub: "1", name: "Owner", email },
+      })
+    ).toEqual([])
   })
 
   it("combines ALLOWED_EMAILS with ROLE_* mapping: both must match", async () => {
@@ -129,18 +152,34 @@ describe("resolveRoles & resolveRole", () => {
       ROLE_ADMIN: "vigab-admin",
     })
     expect(
-      auth.resolveRoles({ email: "owner@example.com", groups: ["vigab-admin"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "owner@example.com",
+        groups: ["vigab-admin"],
+      })
     ).toEqual(["admin"])
     expect(
-      auth.resolveRoles({ email: "other@example.com", groups: ["vigab-admin"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "other@example.com",
+        groups: ["vigab-admin"],
+      })
     ).toEqual([])
     expect(
-      auth.resolveRoles({ email: "owner@example.com", groups: ["others"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "owner@example.com",
+        groups: ["others"],
+      })
     ).toEqual([])
   })
 
   it("gates every role on ALLOWED_SUBS when it is set", async () => {
-    const owner = { sub: "sub-owner", email: "owner@example.com" }
+    const owner = {
+      sub: "sub-owner",
+      email_verified: true,
+      email: "owner@example.com",
+    }
 
     const subsOnly = await importWithEnv({ ALLOWED_SUBS: "sub-owner, sub-2" })
     expect(subsOnly.isAccessPolicyConfigured()).toBe(true)
@@ -354,6 +393,12 @@ describe("production fail-closed security & local dev bypass", () => {
       secure: true,
     })
 
+    const short = await importWithEnv({
+      SESSION_SECRET: VALID_SECRET,
+      SESSION_TTL_MINUTES: "15",
+      SESSION_TTL_DAYS: "30",
+    })
+    expect(short.getSessionOptions().ttl).toBe(900)
     const customAuth = await importWithEnv({
       NODE_ENV: "development",
       SESSION_SECRET: VALID_SECRET,
@@ -377,7 +422,7 @@ describe("sessions and secrets after a configuration change", () => {
       isLoggedIn: true,
       role: "admin",
       roles: ["admin"],
-      userInfo: { sub, name: "User", email },
+      userInfo: { sub, name: "User", email, email_verified: true },
     })
 
   it("drops the roles of a session whose email is no longer allowed", async () => {
@@ -544,6 +589,7 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       sub: "user-gabriele-1",
       name: "Gabriele Viganò",
       email: "gabriele@vigab.cc",
+      email_verified: true,
       groups: undefined, // should not shadow ID token groups
     })
 
@@ -571,17 +617,20 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       sub: "user-gabriele-1",
       name: "Gabriele Viganò",
       email: "gabriele@vigab.cc",
+      email_verified: true,
     })
 
     // 3. /session reflects logged-in state
     const { GET: sessionGet } = await import("@/app/session/route")
     const sessionRes = await sessionGet()
+    expect(sessionRes.headers.get("cache-control")).toBe("private, no-store")
     expect(await sessionRes.json()).toEqual({
       isLoggedIn: true,
       userInfo: {
         sub: "user-gabriele-1",
         name: "Gabriele Viganò",
         email: "gabriele@vigab.cc",
+        email_verified: true,
       },
       role: "admin",
       roles: ["admin"],

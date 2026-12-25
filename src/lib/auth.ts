@@ -191,7 +191,7 @@ export function isAccessPolicyConfigured(): boolean {
   return Boolean(getAllowedEmails() || getAllowedSubs() || getRolesConfig())
 }
 
-type Identity = { email?: unknown; sub?: unknown }
+type Identity = { email?: unknown; email_verified?: unknown; sub?: unknown }
 
 function emailFromClaims(claims: Identity): string {
   return typeof claims.email === "string"
@@ -202,7 +202,11 @@ function emailFromClaims(claims: Identity): string {
 /** Whether every allowlist that is set contains this user. */
 function isAllowedIdentity(identity: Identity): boolean {
   const emails = getAllowedEmails()
-  if (emails && !emails.has(emailFromClaims(identity))) return false
+  if (
+    emails &&
+    (identity.email_verified !== true || !emails.has(emailFromClaims(identity)))
+  )
+    return false
   const subs = getAllowedSubs()
   return (
     !subs || (typeof identity.sub === "string" && subs.has(identity.sub.trim()))
@@ -213,6 +217,7 @@ export interface SessionUserInfo {
   sub: string
   name: string
   email: string
+  email_verified?: boolean
 }
 
 export interface SessionData {
@@ -249,7 +254,9 @@ export function getSessionOptions(): SessionOptions {
       secure: process.env.NODE_ENV === "production",
       path: "/",
     },
-    ttl: ttlDays * 24 * 60 * 60,
+    ttl: env.SESSION_TTL_MINUTES
+      ? Number(env.SESSION_TTL_MINUTES) * 60
+      : ttlDays * 24 * 60 * 60,
   }
 }
 

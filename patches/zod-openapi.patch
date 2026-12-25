@@ -1,0 +1,12 @@
+diff --git a/src/lib/zod-openapi.js b/src/lib/zod-openapi.js
+--- a/src/lib/zod-openapi.js
++++ b/src/lib/zod-openapi.js
+@@ -1,7 +1,7 @@
+ "use strict";
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.generateSchema = exports.extendApi = void 0;
+-const ts_deepmerge_1 = require("ts-deepmerge");
++const ts_deepmerge_1 = { default: require("ts-deepmerge").merge };
+ const zod_1 = require("zod");
+ function extendApi(schema, SchemaObject = {}) {
+     schema.metaOpenApi = Object.assign(schema.metaOpenApi || {}, SchemaObject);

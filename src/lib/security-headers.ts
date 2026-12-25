@@ -16,3 +16,19 @@ export const SECURITY_HEADERS = [
     ],
   },
 ]
+
+// Only the dashboard itself: what is below `/admin/`, or spelled `/Admin`, is
+// answered by the short-link pages, whose stricter policy this would replace.
+// Headers match the raw pathname, while the filesystem router decodes it.
+// Match the literal dashboard segment and its percent-encoded ASCII letters.
+// Keep the match case-sensitive so it does not cover short codes like /Admin.
+export const ADMIN_HEADERS = {
+  source: "/:dashboard((?:a|%61)(?:d|%64)(?:m|%6[dD])(?:i|%69)(?:n|%6[eE]))",
+  headers: [
+    {
+      key: "Content-Security-Policy",
+      value:
+        "base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src-attr 'none'",
+    },
+  ],
+}

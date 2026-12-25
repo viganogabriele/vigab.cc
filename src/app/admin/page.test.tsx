@@ -6,7 +6,7 @@ import AdminPage from "./page"
 
 const { roles, userInfo, env } = vi.hoisted(() => ({
   roles: [] as Role[],
-  userInfo: { sub: "u1", name: "User", email: "" },
+  userInfo: { sub: "u1", name: "User", email: "", email_verified: true },
   env: { ALLOWED_EMAILS: undefined as string | undefined },
 }))
 vi.mock("@/env", () => ({ env }))

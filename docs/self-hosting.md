@@ -84,13 +84,19 @@ from `ROLES_CLAIM`, default `groups`). An account must be on every allowlist tha
 is set and, with `ROLE_*`, also in a matching group. With no policy at all,
 signed-in users receive no role.
 
+With `ALLOWED_EMAILS`, the provider must supply boolean `email_verified: true`
+alongside the address in the same response (UserInfo takes precedence, and MCP
+uses UserInfo). Before upgrading, check this or switch to `ALLOWED_SUBS` alone.
+Existing email-based sessions must sign out and sign back in after upgrading.
+
 `ALLOWED_SUBS` holds OIDC `sub` values. Use it when you share the IdP with other
 people: the email claim is not a stable identifier, because it can change or be
 unverified, while `sub` always means the same account. Read your own `sub` at
 `/session` while signed in.
 
 Roles are resolved at sign-in, so a role removed in the IdP stops working when
-the session expires (`SESSION_TTL_DAYS`, default 1). An account removed from
+the session expires (`SESSION_TTL_DAYS`, default 1). Set `SESSION_TTL_MINUTES`
+(5–1440) to override the lifetime for new sessions. An account removed from
 `ALLOWED_EMAILS` or `ALLOWED_SUBS` loses access as soon as the new value is
 deployed. To end all sessions at once, change `SESSION_SECRET`.
 
@@ -207,3 +213,11 @@ schemes to Theme or Auto and remove link and embed pictures, including their
 alt text. Keep a backup if you want to restore them later. If an older release
 reported a failed rename, check the stored slug before retrying and invalidate
 both page paths.
+
+### JSON request limits
+
+REST writes reject JSON arrays with more than 4,096 entries or bodies with
+more than 75,000 total object properties and array entries (HTTP 413). Only
+`/bio/folders/restore` takes longer arrays, up to that total.
+These limits apply after JSON parsing. Configure a request byte limit at the
+reverse proxy as well, allowing room for uploads.

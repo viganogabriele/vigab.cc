@@ -4,7 +4,6 @@ import { z } from "zod"
 import { actor, actorName } from "./actor"
 import {
   type AuthContext,
-  canReadUrls,
   canWriteBio,
   canWriteUrls,
   getAuthContext,
@@ -22,18 +21,11 @@ import {
 
 const UNAUTHENTICATED_ERROR = "Authentication required"
 const FORBIDDEN_WRITE_ERROR = "You don't have permission to modify URLs"
-const FORBIDDEN_READ_ERROR = "You don't have permission to view URLs"
 
 function getWriteAuthError(ctx: AuthContext): string | null {
   if (!ctx.authenticated) return UNAUTHENTICATED_ERROR
   if (!canWriteUrls(ctx.roles)) return FORBIDDEN_WRITE_ERROR
   return null
-}
-
-async function assertCanReadUrls(): Promise<void> {
-  const ctx = await getAuthContext()
-  if (!ctx.authenticated) throw new Error(UNAUTHENTICATED_ERROR)
-  if (!canReadUrls(ctx.roles)) throw new Error(FORBIDDEN_READ_ERROR)
 }
 
 export async function deleteUrlAction(

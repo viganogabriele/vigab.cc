@@ -249,7 +249,11 @@ export const bioContract = c.router({
     method: "POST",
     path: "/bio/clicks",
     body: z.object({ ids: z.array(bioIdSchema) }),
-    responses: { 200: z.record(z.string(), z.number()), 400: APIError },
+    responses: {
+      413: APIError,
+      200: z.record(z.string(), z.number()),
+      400: APIError,
+    },
     summary: "Get bio clicks per URL over the last 30 UTC days",
   },
   listPages: {
@@ -272,6 +276,7 @@ export const bioContract = c.router({
       })
       .strict(),
     responses: {
+      413: APIError,
       201: BioPageRecord,
       400: APIError,
       404: APIError,
@@ -284,7 +289,7 @@ export const bioContract = c.router({
     method: "PATCH",
     path: "/bio/pages",
     body: bioMoveSchema,
-    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary:
       "Put bio pages in a project, or take them out of theirs with null, and choose their place",
   },
@@ -298,7 +303,7 @@ export const bioContract = c.router({
     method: "PUT",
     path: "/bio/folders",
     body: bioFoldersSchema,
-    responses: { 204: z.void(), 400: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError },
     summary:
       "Set the order of the projects of the bio pages. New names make empty projects, and empty ones left out are removed",
   },
@@ -306,7 +311,7 @@ export const bioContract = c.router({
     method: "POST",
     path: "/bio/folders",
     body: bioFolderSchema,
-    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary:
       "Make a project for bio pages and put pages in it, in one step. One that is there already is kept",
   },
@@ -314,21 +319,26 @@ export const bioContract = c.router({
     method: "PATCH",
     path: "/bio/folders",
     body: bioFolderMoveSchema,
-    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary: "Put a project of the bio pages before another one, or last",
   },
   sortFolder: {
     method: "POST",
     path: "/bio/folders/sort",
     body: bioFolderNameSchema,
-    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary: "Sort the bio pages of a project by address",
   },
   removeFolder: {
     method: "POST",
     path: "/bio/folders/remove",
     body: bioFolderNameSchema,
-    responses: { 200: removedFolderSchema, 400: APIError, 404: APIError },
+    responses: {
+      413: APIError,
+      200: removedFolderSchema,
+      400: APIError,
+      404: APIError,
+    },
     summary:
       "Take all bio pages out of a project and remove it from the list. The answer can be sent to /bio/folders/restore",
   },
@@ -336,7 +346,7 @@ export const bioContract = c.router({
     method: "POST",
     path: "/bio/folders/restore",
     body: removedFolderSchema,
-    responses: { 204: z.void(), 400: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError },
     summary:
       "Undo the removal of a project. Pages that are in another one by now stay there",
   },
@@ -346,6 +356,7 @@ export const bioContract = c.router({
     pathParams: z.object({ slug: z.string() }),
     body: z.object({ slug: bioSlugSchema }).strict(),
     responses: {
+      413: APIError,
       200: BioPageRecord,
       400: APIError,
       404: APIError,
@@ -390,6 +401,7 @@ export const bioContract = c.router({
     query: bioPageQuerySchema,
     body: bioPagePutSchema,
     responses: {
+      413: APIError,
       200: BioPageRecord,
       400: APIError,
       404: APIError,
@@ -402,6 +414,7 @@ export const bioContract = c.router({
     query: bioPageQuerySchema,
     body: bioPagePatchSchema,
     responses: {
+      413: APIError,
       200: BioPageRecord,
       400: APIError,
       404: APIError,
@@ -415,6 +428,7 @@ export const bioContract = c.router({
     query: bioPageQuerySchema,
     body: bioDocumentPutSchema,
     responses: {
+      413: APIError,
       200: BioPageWithBlocksResponse,
       400: APIError,
       404: APIError,
@@ -434,7 +448,12 @@ export const bioContract = c.router({
     path: "/bio/settings",
     query: bioPageQuerySchema,
     body: bioSettingsPatchSchema,
-    responses: { 200: BioPageSettings, 400: APIError, 404: APIError },
+    responses: {
+      413: APIError,
+      200: BioPageSettings,
+      400: APIError,
+      404: APIError,
+    },
     summary:
       "Hide a bio page from search engines, protect it, send it elsewhere for a while, or put it in a project",
   },
@@ -455,7 +474,12 @@ export const bioContract = c.router({
         publish_at: z.string().datetime({ offset: true }).nullable(),
       })
       .strict(),
-    responses: { 200: BioPageSettings, 400: APIError, 404: APIError },
+    responses: {
+      413: APIError,
+      200: BioPageSettings,
+      400: APIError,
+      404: APIError,
+    },
     summary:
       "Keep changes apart from the page visitors see, or schedule when they replace it",
   },
@@ -486,6 +510,7 @@ export const bioContract = c.router({
     path: "/bio/assets",
     body: z.object({ data: z.string().max(1_400_000) }).strict(),
     responses: {
+      413: APIError,
       201: z.object({ url: z.string() }),
       400: APIError,
     },
@@ -504,6 +529,7 @@ export const bioContract = c.router({
       })
       .strict(),
     responses: {
+      413: APIError,
       201: z.object({ url: z.string() }),
       400: APIError,
     },
@@ -516,6 +542,7 @@ export const bioContract = c.router({
     query: bioPageQuerySchema,
     body: bioBlockSchema,
     responses: {
+      413: APIError,
       201: BioBlockRecord,
       400: APIError,
       404: APIError,
@@ -528,6 +555,7 @@ export const bioContract = c.router({
     pathParams: z.object({ id: bioBlockIdParamSchema }),
     body: bioBlockPatchSchema,
     responses: {
+      413: APIError,
       200: BioBlockResponse,
       400: APIError,
       404: APIError,
@@ -549,11 +577,7 @@ export const bioContract = c.router({
     path: "/bio/blocks/order",
     query: bioPageQuerySchema,
     body: bioOrderSchema,
-    responses: {
-      204: z.void(),
-      400: APIError,
-      404: APIError,
-    },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary: "Reorder all blocks of a bio page",
   },
 })

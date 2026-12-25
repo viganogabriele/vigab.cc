@@ -104,7 +104,12 @@ beforeEach(async () => {
   poolHolder.current = await resetDatabase()
   env.OIDC_URL = "https://auth.example.org"
   env.ALLOWED_SUBS = undefined
-  idp.user = { sub: "user-1", email: "me@example.org", groups: ["admins"] }
+  idp.user = {
+    email_verified: true,
+    sub: "user-1",
+    email: "me@example.org",
+    groups: ["admins"],
+  }
   vi.spyOn(console, "warn").mockImplementation(() => {})
 })
 
@@ -136,9 +141,17 @@ describe("MCP endpoint", () => {
   })
 
   it("applies the dashboard access policy", async () => {
-    idp.user = { email: "stranger@example.org", groups: ["admins"] }
+    idp.user = {
+      email_verified: true,
+      email: "stranger@example.org",
+      groups: ["admins"],
+    }
     expect((await rpc("tools/list", {})).status).toBe(403)
-    idp.user = { email: "viewer@example.org", groups: ["viewers"] }
+    idp.user = {
+      email_verified: true,
+      email: "viewer@example.org",
+      groups: ["viewers"],
+    }
     await ok("list_links")
     const denied = await call("create_link", { url: "https://example.org" })
     expect(denied.isError).toBe(true)

@@ -897,9 +897,10 @@ export class BioService {
       if (!(await readFolders(client)).includes(name))
         await placeFolder(client, name, before)
       const { rows } = await client.query<{ slug: string }>(
-        `SELECT slug FROM bio_pages
-         WHERE id = ANY($1::int[]) AND slug IS NOT NULL AND project IS NULL
-         ORDER BY array_position($1::int[], id)`,
+        `SELECT p.slug FROM unnest($1::int[]) WITH ORDINALITY o(id, place)
+         JOIN bio_pages p USING (id)
+         WHERE p.slug IS NOT NULL AND p.project IS NULL
+         GROUP BY p.slug ORDER BY MIN(o.place)`,
         [pages]
       )
       if (rows.length)

@@ -44,6 +44,7 @@ export const env = createEnv({
     SESSION_SECRET: z.string().min(32).optional(),
     // Roles are resolved at sign-in and stored in the session, so this is also
     // the longest time a role removed in the IdP can keep working.
+    SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).optional(),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(1),
     OIDC_URL: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().min(1).optional(),
@@ -106,6 +107,7 @@ export const env = createEnv({
     DB_URL: process.env.DB_URL || process.env.DATABASE_URL,
     ALLOW_ANONYMOUS_LOCAL_ADMIN: process.env.ALLOW_ANONYMOUS_LOCAL_ADMIN,
     SESSION_SECRET: process.env.SESSION_SECRET,
+    SESSION_TTL_MINUTES: process.env.SESSION_TTL_MINUTES,
     SESSION_TTL_DAYS: process.env.SESSION_TTL_DAYS,
     OIDC_URL: process.env.OIDC_URL,
     OIDC_CLIENT_ID: process.env.OIDC_CLIENT_ID,
