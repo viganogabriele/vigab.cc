@@ -96,3 +96,14 @@ jobs:
           mkdir "$RUNNER_TEMP/links" && cp compose.yaml "$RUNNER_TEMP/links/"
           cd "$RUNNER_TEMP/links"
           node "$GITHUB_WORKSPACE/scripts/smoke.mjs"
+
+      - name: Show container logs on failure
+        if: failure()
+        env:
+          VERSION: ci
+        run: |
+          if [ -d "$RUNNER_TEMP/links" ]; then
+            cd "$RUNNER_TEMP/links"
+            docker compose ps -a || true
+            docker compose logs --tail=100 || true
+          fi

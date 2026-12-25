@@ -8,12 +8,12 @@ const names = (text: string, pattern: RegExp) =>
 // The settings are read from the source: importing `env.ts` would check the
 // variables of whoever runs the tests.
 const source = read("src/env.ts")
-const settings = names(source, /^ {4}([A-Z][A-Z_]+):/gm)
-const secrets = names(source, /readSecret\("([A-Z_]+)"\)/g)
+const settings = names(source, /^ {4}([A-Z][A-Z0-9_]+):/gm)
+const secrets = names(source, /(?:readSecret|secret)\("([A-Z][A-Z0-9_]+)"\)/g)
 
 const docs = read("docs/configuration.md")
 const rows = docs.split("\n").filter((line) => line.startsWith("| `"))
-const documented = names(rows.join("\n"), /^\| `([A-Z_]+)`/gm)
+const documented = names(rows.join("\n"), /^\| `([A-Z][A-Z0-9_]+)`/gm)
 
 /** Not settings of the program: other files read them. */
 const COMPOSE = ["VERSION", "LISTEN", "COMPOSE_PROFILES"]
@@ -28,12 +28,12 @@ describe("the documentation of the settings", () => {
     for (const name of secrets) {
       expect(docs, name).toContain(`\`${name}\` 📄`)
     }
-    const marked = names(docs, /`([A-Z_]+)` 📄/g)
+    const marked = names(docs, /`([A-Z][A-Z0-9_]+)` 📄/g)
     expect([...marked].sort()).toEqual([...secrets].sort())
   })
 
   it("has an example file with only settings that exist", () => {
-    const example = names(read(".env.example"), /^#? ?([A-Z][A-Z_]+)=/gm)
+    const example = names(read(".env.example"), /^#? ?([A-Z][A-Z0-9_]+)=/gm)
     expect(example.size).toBeGreaterThan(10)
     for (const name of example) expect([...documented]).toContain(name)
   })

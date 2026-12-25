@@ -16,8 +16,8 @@ works for the ones marked 📄.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PUBLIC_URL` | – | The whole address where people open the site: `https://links.example.com`, or `http://192.168.1.10:6111` in a local network. This or `DOMAIN` is required. |
-| `DOMAIN` | – | Only the host, such as `links.example.com`. It means HTTPS, except for `localhost`. On Vercel it is the production domain of the project when you leave it out. |
-| `EXTRA_DOMAINS` | – | More domains that point to the same server, separated by commas. Every short link opens on them too, and a link can be made for one of them only. The dashboard and the bio pages stay on the main one. With the `https` profile of Compose write a space after each comma. |
+| `DOMAIN` | – | Only the host, such as `links.example.com`. It means HTTPS, except for `localhost`, `127.0.0.1` and `[::1]`. On Vercel it is the production domain of the project when you leave it out. |
+| `EXTRA_DOMAINS` | – | More domains that point to the same server, separated by commas. Every short link opens on them too, and a link can be made for one of them only. The dashboard and the bio pages stay on the main one. |
 | `PORT` | `6111` | Port the server listens on. |
 
 The address ends up in copied links and in printed QR codes, so the server does
@@ -97,7 +97,7 @@ What to choose is in [Behind a proxy](self-hosting.md#behind-a-proxy).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CLIENT_IP_HEADER` | last of `X-Forwarded-For` | Header in which your proxy writes the address of the visitor. |
+| `CLIENT_IP_HEADER` | last of `X-Forwarded-For` (first on Vercel), else `X-Real-IP` | Single-value header overwritten by your edge proxy with the visitor's IP address (never an appended header). |
 | `GEO_COUNTRY_HEADER` | `CF-IPCountry`, then `X-Vercel-IP-Country` | Header in which your proxy writes the country of the visitor. |
 
 ## Everything else

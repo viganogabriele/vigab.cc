@@ -122,13 +122,16 @@ To build the image yourself: `docker build -t links .`
 You need Node.js 24, pnpm 10 and PostgreSQL.
 
 ```bash
-git clone https://github.com/viganogabriele/vigab.cc.git links
-cd links
+sudo useradd --system --home /srv/links --shell /usr/sbin/nologin links
+git clone https://github.com/viganogabriele/vigab.cc.git /srv/links
+cd /srv/links
 git checkout "$(git describe --tags --abbrev=0)"   # the last release
 pnpm install --frozen-lockfile
 SKIP_ENV_VALIDATION=true pnpm build
 cp -r public .next/standalone/
 cp -r .next/static .next/standalone/.next/
+mkdir -p .next/standalone/.next/cache
+sudo chown -R links:links .next/standalone/.next/cache
 ```
 
 Write the settings in `/etc/links.env`, readable only by root, as in
@@ -223,7 +226,8 @@ header. The limit for everybody together still holds.
   addresses, and never asks another service about a visitor.
 - Without `GEO_COUNTRY_HEADER` the app reads `CF-IPCountry` and then
   `X-Vercel-IP-Country`. If neither platform is in front, a visitor can send them
-  and choose a country: make the proxy remove both.
+  and choose a country: make the proxy remove both (the bundled `https` Caddy
+  profile already does).
 
 ## Daily jobs
 
@@ -251,7 +255,7 @@ To restore, also on another server with an empty installation:
 ```bash
 docker compose stop app
 docker compose up -d --wait db
-docker compose exec -T db pg_restore -U links -d links --clean --if-exists < links.dump
+docker compose exec -T db pg_restore -U links -d links --clean --if-exists --no-owner --no-privileges < links.dump
 docker compose up -d
 ```
 

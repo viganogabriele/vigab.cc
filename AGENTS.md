@@ -48,11 +48,15 @@ database. CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with
 ```
 src/app/                         Next routes and root layout
   [shortCode]/route.ts            short links; all the logic is in lib/open-link.ts
+  admin/layout.tsx                dashboard providers (Domain, React Query, Tooltip, Sonner)
   admin/page.tsx                  session-gated dashboard page
   api/[...ts-rest]/route.ts       authenticated REST implementation, base path /api
+  api/health/route.ts             database-backed health endpoint
+  api/icon/route.ts               SITE_LOGO rasterizer with default icon fallback
+  api/mcp/route.ts                OIDC-authenticated MCP resource server
   auth/login/route.ts             OIDC PKCE S256 login redirect
   auth/openiddict/route.ts        OIDC callback (also aliased at /auth/callback)
-  auth/logout/route.ts            session logout
+  auth/logout/route.ts            session logout (POST from UI, CSRF-guarded GET)
   session/route.ts                current session inspection endpoint
   api/route.tsx                   Scalar API reference at /api
   openapi.json/route.ts           generated-at-request OpenAPI document
@@ -64,18 +68,23 @@ src/lib/
   db-schema.ts                    idempotent bootstrap SQL (whole schema)
   url-cache.ts                    redirect Data Cache and per-code invalidation
   auth.ts                         OIDC client, iron-session, and role/permission mapping
+  local-account.ts                single local admin account, setup code, and rate limits
+  secret-files.ts                 `*_FILE` secret reader for Docker/Kubernetes
+  site.ts, site-url.ts            runtime site origin, host, name, and alias URL builder
+  startup.ts                      production startup checks and warnings
   api-auth.ts                     REST API session/role authorization helper
   qr-config.ts                    QR option source of truth
+scripts/admin.ts                  CLI password reset for the local admin account
 src/components/                  dashboard and feature components
 src/components/ui/               shadcn-style primitive components
 src/hooks/urls.ts                dashboard API-query hooks
 src/env.ts                       validated environment definition
 ```
 
-`src/app/layout.tsx` installs React Query, tooltip, and Sonner providers.
-Interactive components are marked `"use client"`; routes and service code run
-on the server. The dashboard calls `/api/...` directly with `fetch`; it does
-not use a generated API client.
+`src/app/admin/layout.tsx` installs `DomainProvider`, React Query, tooltip, and
+Sonner providers. Interactive components are marked `"use client"`; routes and
+service code run on the server. The dashboard calls `/api/...` directly with
+`fetch`; it does not use a generated API client.
 
 ## API and data architecture
 
@@ -150,13 +159,13 @@ In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
   The address is known only to the server and only at runtime: client components
   call `useSiteUrl()` and `useDomain()` (`src/components/domain-provider.tsx`) and
   never import `@/env`. Never write `https://` before a host.
-- A custom code must be 2–25 characters of `[a-zA-Z0-9_-]`. Generated primary
-  codes are eight-character `nanoid`s. Aliases use the same validation and are
-  checked against both primary codes and other aliases. Database unique
-  constraints remain the final guard; generated codes are drawn again on a
-  collision. The codes `admin`, `api`, `auth`, `session` and
-  `_next` are reserved for new codes, aliases and renames because static
-  routes shadow them.
+- A custom code has 1–4 path segments of 2–25 characters (`[a-zA-Z0-9_-]`,
+  up to 160 chars total), and may be prefixed with `host:` for `EXTRA_DOMAINS`.
+  Generated primary codes are eight-character `nanoid`s. Aliases use the same
+  validation and are checked against both primary codes and other aliases.
+  Database unique constraints remain the final guard; generated codes are drawn
+  again on a collision. Reserved top-level codes and folder prefixes live in
+  `RESERVED_SHORT_CODES` and `RESERVED_FOLDERS` in `src/lib/validations.ts`.
 - Updating/deleting a URL targets a **primary** `short_code`; resolving an alias
   first and then calling these methods will not update/delete by alias. Alias
   tag endpoints resolve aliases to the owning URL first.

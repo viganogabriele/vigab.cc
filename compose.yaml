@@ -5,7 +5,6 @@
 #
 # It needs no other file. To change something, write it in a file named `.env`
 # next to this one: https://github.com/viganogabriele/vigab.cc/blob/main/docs/self-hosting.md
-name: links
 
 services:
   app:
@@ -36,6 +35,9 @@ services:
       ANALYTICS_HASH_SECRET_FILE: /run/secrets-volume/analytics_secret
     volumes:
       - secrets:/run/secrets-volume:ro
+    networks:
+      - default
+      - backend
     security_opt:
       - no-new-privileges:true
 
@@ -52,6 +54,10 @@ services:
     volumes:
       - database:/var/lib/postgresql/data
       - secrets:/run/secrets-volume:ro
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       # By address: while the database is created it answers only on its socket.
       test: pg_isready -h 127.0.0.1 -U links -d links
@@ -67,13 +73,16 @@ services:
     network_mode: none
     volumes:
       - secrets:/secrets
+    security_opt:
+      - no-new-privileges:true
     entrypoint: ["/bin/sh", "-euc"]
     command:
       - |
+        umask 077
         cd /secrets
         for name in db_password session_secret analytics_secret; do
           [ -s "$$name" ] && continue
-          head -c 48 /dev/urandom | base64 -w 0 > "$$name.new"
+          head -c 48 /dev/urandom | base64 | tr -d '\n' > "$$name.new"
           mv "$$name.new" "$$name"
         done
         # 1000 is the user of the app, 70 the one of the database.
@@ -85,7 +94,6 @@ services:
   # HTTPS with a certificate that renews itself. In `.env`:
   #   DOMAIN=links.example.com
   #   COMPOSE_PROFILES=https
-  # Write more domains with a space: EXTRA_DOMAINS=go.example.com, example.org
   caddy:
     image: caddy:2-alpine
     profiles: [https]
@@ -95,19 +103,34 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-    configs:
-      - source: caddyfile
-        target: /etc/caddy/Caddyfile
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      EXTRA_DOMAINS: ${EXTRA_DOMAINS:-}
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        site="$${DOMAIN:-}"
+        if [ -z "$$site" ] && [ -n "$${PUBLIC_URL:-}" ]; then
+          site="$$(printf '%s' "$$PUBLIC_URL" | sed -E 's|^https?://||; s|/.*||')"
+        fi
+        site="$${site:-localhost}"
+        if [ -n "$${EXTRA_DOMAINS:-}" ]; then
+          extra="$$(printf '%s' "$$EXTRA_DOMAINS" | sed 's/[[:space:],]*,[[:space:],]*/, /g; s/^[[:space:],]*//; s/[[:space:],]*$$//')"
+          [ -n "$$extra" ] && site="$$site, $$extra"
+        fi
+        printf '%s {\n  encode zstd gzip\n  reverse_proxy app:6111 {\n    header_up -CF-IPCountry\n    header_up -X-Vercel-IP-Country\n  }\n}\n' "$$site" > /tmp/Caddyfile
+        exec caddy run --config /tmp/Caddyfile --adapter caddyfile
     volumes:
       - certificates:/data
+    networks:
+      - default
+    security_opt:
+      - no-new-privileges:true
 
-configs:
-  caddyfile:
-    content: |
-      ${DOMAIN:-localhost}${EXTRA_DOMAINS:+, $EXTRA_DOMAINS} {
-        encode zstd gzip
-        reverse_proxy app:6111
-      }
+networks:
+  backend:
+    internal: true
 
 volumes:
   database:

@@ -71,7 +71,20 @@ const setupCodes = () =>
     /\b(?:[2-9A-Z]{4}-){3}[2-9A-Z]{4}\b/g
   )
 
-compose("up", "-d")
+async function waitForClicks(minimum) {
+  let count = 0
+  for (let i = 0; i < 25; i++) {
+    const response = await get("/api/urls/menu", { Cookie: cookie })
+    if (response.status === 200) {
+      ;({ click_count: count } = await response.json())
+      if (count >= minimum) return count
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return count
+}
+
+compose("up", "-d", "--wait", "--wait-timeout", "120")
 await healthy()
 check(
   "a new site says that it works",
@@ -115,18 +128,26 @@ const created = await create({ Cookie: cookie })
 check("the session makes a link", created.status === 201, created.status)
 const opens = async () => {
   const response = await get("/menu", { "User-Agent": "Mozilla/5.0 smoke" })
-  return response.headers.get("location") === link.url
+  return (
+    response.status === 307 && response.headers.get("location") === link.url
+  )
 }
 check("the link opens", await opens())
+const beforeRestart = await waitForClicks(1)
+check(
+  "the click was recorded before restart",
+  beforeRestart >= 1,
+  beforeRestart
+)
 
 compose("down")
-compose("up", "-d")
+compose("up", "-d", "--wait", "--wait-timeout", "120")
 await healthy()
 check("the link still opens after a restart", await opens())
 const kept = await get("/api/urls/menu", { Cookie: cookie })
 check("the session is still valid", kept.status === 200, kept.status)
-const { click_count } = await kept.json()
-check("the clicks were counted", click_count >= 1, click_count)
+const afterRestart = await waitForClicks(2)
+check("the clicks were counted", afterRestart >= 2, afterRestart)
 check("there is no setup code any more", !setupCodes())
 
 const wrong = await submit("signIn", { username, password: `${password}!` })
@@ -155,7 +176,14 @@ check(
   "which ends the old session",
   (await get("/api/urls/menu", { Cookie: cookie })).status === 401
 )
+const afterReset = await submit("signIn", { username, password })
 check(
   "and the new one signs in",
-  (await submit("signIn", { username, password })).session
+  afterReset.status === 303 && afterReset.session,
+  afterReset.status
+)
+const newCookie = afterReset.session.split(";")[0]
+check(
+  "and the new session opens the API",
+  (await get("/api/urls/menu", { Cookie: newCookie })).status === 200
 )

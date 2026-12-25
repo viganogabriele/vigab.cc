@@ -1,6 +1,8 @@
+# syntax=docker/dockerfile:1
 # Use the official Node.js 24 Alpine image for smaller size
 FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm"
+ENV PNPM_STORE_DIR="/pnpm/store"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable pnpm
 WORKDIR /app
@@ -17,7 +19,7 @@ FROM base AS deps
 
 # Copy package files
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=pnpm,target=./pnpm/store pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 # Rebuild the source code only when needed
 FROM base AS builder
@@ -42,7 +44,7 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Copy the public folder from the project as it's not included in the build output
-COPY --from=builder /app/public* ./public
+COPY --from=builder /app/public ./public
 
 # Automatically leverage output traces to reduce image size
 # https://nextjs.org/docs/advanced-features/output-file-tracing
@@ -67,7 +69,7 @@ ENV HOSTNAME="0.0.0.0"
 
 # Also says "unhealthy" when the database does not answer.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
-  CMD wget -qO /dev/null "http://127.0.0.1:$PORT/api/health" || exit 1
+  CMD wget -Y off -qO /dev/null "http://127.0.0.1:$PORT/api/health" || exit 1
 
 # server.js is created by next build from the standalone output
 # https://nextjs.org/docs/pages/api-reference/next-config-js/output

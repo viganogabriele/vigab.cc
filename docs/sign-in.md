@@ -35,13 +35,15 @@ On the server, this prints a new random password, ends all sessions and lifts th
 block after too many failures:
 
 ```bash
+# with Docker Compose
 docker compose exec app node scripts/admin.ts reset-password
-# without Docker, in the folder of the project
-node --env-file=/etc/links.env scripts/admin.ts reset-password
-```
 
-On Vercel, run the second one on your computer with `DB_URL` set to the
-database of the site.
+# without Docker, in the folder of the project (requires Node.js 24)
+sudo node --env-file=/etc/links.env scripts/admin.ts reset-password
+
+# on Vercel, from your computer with Node.js 24 and DB_URL pointing to your database
+DB_URL="postgresql://..." node scripts/admin.ts reset-password
+```
 
 ## With OpenID Connect
 
