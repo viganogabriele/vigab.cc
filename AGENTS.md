@@ -1,8 +1,13 @@
 # AGENTS.md
 
+`CLAUDE.md` is the complete guide to the architecture and the rules, for every
+agent and for people: read it before you change something. This file is a summary.
+
 ## Purpose
 
-`vigab.cc` is a private URL-shortener application. It stores destination URLs in
+`vigab.cc` is a self-hosted URL shortener and link-in-bio that anyone can
+install: what a site shows comes from its settings, never from the code
+(`src/lib/project.ts` holds the name of the project). It stores destination URLs in
 PostgreSQL, redirects `/<shortCode>` (or an alias) to the destination, counts
 clicks, and provides an authenticated dashboard for managing URLs, aliases,
 tags, stars, and QR-code downloads. Its API contract also generates OpenAPI
@@ -33,8 +38,10 @@ pnpm docker:build            # build the production image
 pnpm docker:run              # run it, publishing 6111
 ```
 
-There is no dedicated unit/integration test script or test directory. CI runs
-`pnpm exec biome ci .` and `pnpm run build` with `SKIP_ENV_VALIDATION=true`.
+Tests are next to the code (`*.test.ts`) and run with `pnpm test`, without a
+database. CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with
+`SKIP_ENV_VALIDATION=true`, then builds the image and uses it with
+`scripts/smoke.mjs`.
 
 ## Layout and entry points
 
@@ -108,7 +115,7 @@ runtime database. Tests run against PGlite via `src/lib/test-postgres.ts`.
 ## Authentication and authorization
 
 Authentication uses OpenID Connect (`openid-client` v6 with PKCE `S256`) and
-encrypted HTTP-only cookies (`iron-session` v9, `vigab_cc_session`, default TTL
+encrypted HTTP-only cookies (`iron-session` v9, `links_session`, default TTL
 1 day via `SESSION_TTL_DAYS`) in `src/lib/auth.ts`. Both public PKCE clients
 (`OIDC_CLIENT_SECRET` omitted) and confidential PKCE clients
 (`OIDC_CLIENT_SECRET` set) are supported.
@@ -123,9 +130,14 @@ role (fail closed). Roles are stored in the session at sign-in, so the session
 TTL bounds how long a role revoked in the IdP keeps working; the two allowlists
 are checked again on every request. Changing `SESSION_SECRET` ends all sessions.
 
+A site without any `OIDC_*`, `ALLOWED_*` or `ROLE_*` variable uses one admin
+account with a password instead (`src/lib/local-account.ts`): a setup code from the
+server log protects its creation, failures are limited, and `scripts/admin.ts`
+replaces a lost password. `LOCAL_SIGN_IN` turns it on or off.
+
 In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
-`/api/*` handlers in `src/app/api/[...ts-rest]/route.ts` fail closed if OIDC or
-`SESSION_SECRET` is missing. For local development without an IdP, set
+`/api/*` handlers in `src/app/api/[...ts-rest]/route.ts` fail closed if
+`SESSION_SECRET` or a way to sign in is missing. For local development without an IdP, set
 `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` with `NODE_ENV=development`.
 
 ## Routing, domains, aliases, clicks, and QR codes
@@ -134,22 +146,22 @@ In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
   paths are looked up by `getUrlByShortCode()`. That method accepts either
   `urls.short_code` or a matching `url_aliases.alias_code`.
 - Short URLs displayed and encoded by the UI are always
-  `https://${DOMAIN}/${short_code}`. `DOMAIN` is known only to the server and
-  only at runtime: server code reads `env.DOMAIN`, client components call
-  `useDomain()` (`src/components/domain-provider.tsx`) and never import `@/env`.
+  `${siteUrl()}/${short_code}` (`src/lib/site.ts`), from `PUBLIC_URL` or `DOMAIN`.
+  The address is known only to the server and only at runtime: client components
+  call `useSiteUrl()` and `useDomain()` (`src/components/domain-provider.tsx`) and
+  never import `@/env`. Never write `https://` before a host.
 - A custom code must be 2–25 characters of `[a-zA-Z0-9_-]`. Generated primary
   codes are eight-character `nanoid`s. Aliases use the same validation and are
   checked against both primary codes and other aliases. Database unique
-  constraints remain the final guard; generated-code collisions are not
-  retried by the service. The codes `admin`, `api`, `auth`, `session` and
+  constraints remain the final guard; generated codes are drawn again on a
+  collision. The codes `admin`, `api`, `auth`, `session` and
   `_next` are reserved for new codes, aliases and renames because static
   routes shadow them.
 - Updating/deleting a URL targets a **primary** `short_code`; resolving an alias
   first and then calling these methods will not update/delete by alias. Alias
   tag endpoints resolve aliases to the owning URL first.
-- `/<shortCode>` starts `incrementClickCount(shortCode)` without awaiting it,
-  then redirects with `RedirectType.push`. Failed increments only log errors;
-  every successful resolution (primary or alias) increments the same URL row.
+- `/<shortCode>` records the click after the response (`recordClickSafely()`).
+  Failures only log errors, and never slow a visitor down.
 - QR codes are drawn as SVG by our own renderer, `src/lib/qr-render.ts`, on the
   server and in the browser. `src/lib/qr-config.ts` is the option source of
   truth (schema and ready looks); `qr-files.ts` and `pdf.ts` make PNG and PDF
@@ -190,27 +202,10 @@ In production, `/admin`, all Server Actions in `src/lib/actions.ts`, and all
 
 ## Environment
 
-Use `.env.local` locally; it is ignored. `.env.example` documents only a subset
-of database/port variables and must not be treated as a complete runnable
-configuration. `src/env.ts` verifies the actual names and defaults:
-
-- Required for dashboard/API access (unless `NODE_ENV=development` +
-  `ALLOW_ANONYMOUS_LOCAL_ADMIN=true`): `OIDC_URL`, `OIDC_CLIENT_ID`,
-  `SESSION_SECRET` (min 32 chars). The `env.ts` schema keeps them optional so
-  `next build` and public redirects work without them; `/admin`, `/api`, and
-  Server Actions fail closed at runtime when any is missing.
-- Optional OIDC / session: `OIDC_CLIENT_SECRET`, `OIDC_SCOPE` (default
-  `openid profile email`), `OIDC_REDIRECT_URI`, `SESSION_TTL_DAYS` (default
-  `1`), `ROLES_CLAIM` (default `groups`), `ROLE_ADMIN`, `ROLE_URLS`,
-  `ROLE_BIO`, `ROLE_VIEWER`.
-- Access policy (at least one required to sign in): `ALLOWED_EMAILS`,
-  `ALLOWED_SUBS`, `ROLE_*`.
-- Domain/port: `DOMAIN` (default `vigab.cc`), `PORT` (default `6111`),
-  `NODE_ENV` (`development` or `production`).
-- Database: `DB_URL` or `DATABASE_URL`; alternatively the optional component
-  variables above (`DB_PORT` defaults to `5432`).
-- Analytics / geo: `ANALYTICS_HASH_SECRET` (falls back to `SESSION_SECRET`),
-  `CLIENT_IP_HEADER`, `GEO_COUNTRY_HEADER`.
+Use `.env.local` locally; it is ignored. `docs/configuration.md` has every
+variable and its default, and a test compares it with `src/env.ts`: add a row for
+each new setting. A production server does not start without an address
+(`PUBLIC_URL` or `DOMAIN`) and a database; `next build` needs none of them.
 
 Never commit `.env`, `.env.local`, credentials, OAuth secrets, or database URLs.
 

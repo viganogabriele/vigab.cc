@@ -108,7 +108,7 @@ documentation of the providers: corrections are welcome.
 | Provider | Settings | |
 | --- | --- | --- |
 | **Pocket ID** | `OIDC_URL=https://id.example.com`. Groups work as they are. | In use by the maintainer |
-| **Keycloak** | `OIDC_URL=https://auth.example.com/realms/<realm>`. Realm roles: `ROLES_CLAIM=realm_access.roles`, and in the client scope `roles` turn on “Add to ID token” or “Add to userinfo” for the mapper “realm roles”. | @@KEYCLOAK@@ |
+| **Keycloak** | `OIDC_URL=https://auth.example.com/realms/<realm>`. Realm roles: `ROLES_CLAIM=realm_access.roles`, and in the client scope `roles` turn on “Add to ID token” or “Add to userinfo” for the mapper “realm roles”. | Tested with version 26.4: roles, `ALLOWED_EMAILS`, both kinds of `OIDC_CLIENT_AUTH`, verified emails and `OIDC_LOGOUT` |
 | **Authelia** | `OIDC_URL=https://auth.example.com`. Its clients expect `OIDC_CLIENT_AUTH=client_secret_basic`, unless you set `token_endpoint_auth_method: client_secret_post`. For groups allow the scope `groups`. | Not tested |
 | **Authentik** | `OIDC_URL=https://auth.example.com/application/o/<slug>/`. It says that no email is verified, unless you change its mapping, so do not set `OIDC_REQUIRE_VERIFIED_EMAIL`. Groups are in the scope `profile`. | Not tested |
 | **Zitadel** | Turn on the roles in the token of the project, then `ROLES_CLAIM=urn:zitadel:iam:org:project:roles`. | Not tested |

@@ -127,7 +127,9 @@ export async function GET(request: NextRequest) {
 
     if (!session.emailVerified && getAllowedEmails())
       console.warn(
-        "The provider did not say that the email of this account is verified. If people can choose their own email there, set OIDC_REQUIRE_VERIFIED_EMAIL=true or use ALLOWED_SUBS"
+        env.OIDC_REQUIRE_VERIFIED_EMAIL === "true"
+          ? "The provider did not say that the email of this account is verified, so it gets no role (OIDC_REQUIRE_VERIFIED_EMAIL)"
+          : "The provider did not say that the email of this account is verified. If people can choose their own email there, set OIDC_REQUIRE_VERIFIED_EMAIL=true or use ALLOWED_SUBS"
       )
 
     await session.save()

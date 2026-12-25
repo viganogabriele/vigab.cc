@@ -36,7 +36,7 @@ pnpm dev
 Open <http://localhost:6111/admin>. `ALLOW_ANONYMOUS_LOCAL_ADMIN` skips the
 sign-in, only in development.
 
-[`AGENTS.md`](AGENTS.md) describes the architecture and the conventions, for
+[`CLAUDE.md`](CLAUDE.md) describes the architecture and the conventions, for
 people as much as for coding agents.
 
 ## Before a pull request
