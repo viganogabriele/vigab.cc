@@ -1,8 +1,9 @@
 import { toast } from "sonner"
+import { copyText } from "./copy-text"
 
 export const copyToClipboard = async (text: string) => {
   try {
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     toast.success("Copied to clipboard")
   } catch (error) {
     console.error("Error copying to clipboard:", error)

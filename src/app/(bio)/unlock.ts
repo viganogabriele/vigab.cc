@@ -5,6 +5,7 @@ import { analyticsService } from "@/lib/analytics-service"
 import { getPublicBioCached } from "@/lib/bio-cache"
 import { bioService } from "@/lib/bio-service"
 import { extractIp } from "@/lib/request-ip"
+import { isPlainHttp } from "@/lib/site"
 import { pageLockCookie } from "./lock-cookie"
 
 export type UnlockState = "wrong" | "limited" | null
@@ -34,7 +35,7 @@ export async function unlockPage(
     // Setting a cookie renders the page again, now with its content.
   ;(await cookies()).set(pageLockCookie(id), page.lock, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && !isPlainHttp(),
     sameSite: "lax",
     path: "/",
   })

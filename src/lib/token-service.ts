@@ -4,7 +4,9 @@ import { getPool } from "./db"
 import { ApiTokenRecord } from "./schemas"
 import type { ApiScope, CreateTokenInput } from "./validations"
 
-const PREFIX = "vgb_"
+const PREFIX = "lnk_"
+/** Every prefix ever given out: those tokens keep working. */
+const PREFIXES = [PREFIX, "vgb_"]
 
 // The token is 256 random bits, so a fast hash cannot be reversed by guessing.
 const hash = (token: string) => createHash("sha256").update(token).digest("hex")
@@ -57,7 +59,7 @@ export class TokenService {
   async authenticate(
     token: string
   ): Promise<{ name: string; scopes: ApiScope[] } | null> {
-    if (!token.startsWith(PREFIX)) return null
+    if (!PREFIXES.some((prefix) => token.startsWith(prefix))) return null
     const { rows } = await this.pool.query(
       `WITH valid AS (
          SELECT id, name, scopes, last_used_at FROM api_tokens

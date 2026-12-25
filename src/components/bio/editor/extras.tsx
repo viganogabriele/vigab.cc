@@ -1,4 +1,4 @@
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import { QrCode } from "@/components/qr-code"
 import { Input } from "@/components/ui/input"
 import {
@@ -63,7 +63,7 @@ export function Extras({
   update: (change: Partial<BioPagePutInput>, tag?: string) => void
 }) {
   const { translation, style } = page
-  const domain = useDomain()
+  const site = useSiteUrl()
   const setStyle = (change: Partial<BioStyle>, tag?: string) =>
     update({ style: { ...style, ...change } }, tag)
   const look = resolveBioLook(page)
@@ -139,7 +139,7 @@ export function Extras({
               <span className="block size-16">
                 <QrCode
                   label=""
-                  url={`https://${domain}`}
+                  url={site}
                   style={pageQrStyle({
                     accent: accentOf(look.vars),
                     corners: look.attributes["data-corners"],

@@ -43,7 +43,7 @@ const KINDS: Record<
     label: "Contact",
     fields: [
       { name: "name", label: "Name" },
-      { name: "phone", label: "Phone", hint: "+39 …" },
+      { name: "phone", label: "Phone", hint: "+1 …" },
       { name: "email", label: "Email" },
       { name: "organization", label: "Organization" },
       { name: "title", label: "Role" },
@@ -53,14 +53,14 @@ const KINDS: Record<
   whatsapp: {
     label: "WhatsApp",
     fields: [
-      { name: "phone", label: "Phone", hint: "+39 …" },
+      { name: "phone", label: "Phone", hint: "+1 …" },
       { name: "message", label: "Message", long: true },
     ],
   },
   sms: {
     label: "SMS",
     fields: [
-      { name: "phone", label: "Phone", hint: "+39 …" },
+      { name: "phone", label: "Phone", hint: "+1 …" },
       { name: "message", label: "Message", long: true },
     ],
   },

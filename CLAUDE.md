@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-`vigab.cc` is a private URL-shortener. It stores destination URLs in PostgreSQL, redirects `/<shortCode>` (or an alias) to the destination, tracks clicks with privacy-preserving analytics, and provides an authenticated dashboard for managing URLs, aliases, tags, stars, and QR-code downloads.
+`vigab.cc` is a self-hosted URL shortener and link-in-bio, made to be installed by anyone. The name is only the one of the project (`src/lib/project.ts`): what a site shows to its visitors comes from its settings, so never write a name, an address, a person or a logo of one installation in the code. It stores destination URLs in PostgreSQL, redirects `/<shortCode>` (or an alias) to the destination, tracks clicks with privacy-preserving analytics, and provides an authenticated dashboard for managing URLs, aliases, tags, stars, and QR-code downloads.
 
 ## Commands
 
@@ -18,9 +18,11 @@ pnpm exec biome ci .         # CI's Biome command
 pnpm test                    # vitest run against embedded PostgreSQL (PGlite)
 pnpm test:watch              # vitest watch mode
 pnpm db:migrate              # apply the idempotent schema to the configured DB
+docker compose up -d         # the released image with its database, as in the README
+VERSION=<tag> node scripts/smoke.mjs  # use a whole installation from an empty folder with compose.yaml
 ```
 
-CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with `SKIP_ENV_VALIDATION=true`. On Vercel the build command is `pnpm vercel-build`, which runs `pnpm db:migrate` after a successful production build; preview builds never migrate.
+CI runs `pnpm exec biome ci .`, `pnpm test` and `pnpm run build` with `SKIP_ENV_VALIDATION=true`, then builds the image and runs `scripts/smoke.mjs` on it. The image is for `amd64` and `arm64`: `main` follows the branch, `latest` and the version numbers only a release. On Vercel the build command is `pnpm vercel-build`, which runs `pnpm db:migrate` after a successful production build; preview builds never migrate.
 
 ## Architecture
 
@@ -35,10 +37,14 @@ src/app/auth/login/route.ts           OIDC PKCE S256 login redirect
 src/app/auth/openiddict/route.ts      OIDC callback (also aliased at /auth/callback)
 src/app/auth/logout/route.ts          session logout
 src/app/session/route.ts              session inspection endpoint
+src/app/api/health/route.ts           200 when the database answers too
+src/app/api/icon/route.ts             logo of the site as PNG, from SITE_LOGO
+src/app/(bio)/welcome-page.tsx        `/` of a site without links and bio pages
+scripts/admin.ts                      reset-password, also inside the image
 src/app/(bio)/page.tsx          public bio page, also served at /links
 src/app/bio-assets/[name]/route.ts    uploaded bio images, read from PostgreSQL
 src/app/api/mcp/route.ts              MCP endpoint; tools in src/lib/mcp-server.ts
-src/app/api/cron/check-links/route.ts daily job, needs CRON_SECRET (schedule in vercel.json)
+src/app/api/cron/check-links/route.ts daily job on Vercel, needs CRON_SECRET (schedule in vercel.json)
 src/app/bio-clicks/[id]/route.ts      click beacon of the public bio page
 src/app/bio-views/[id]/route.ts       view beacon of a bio page opened from another one
 src/app/api/route.tsx                 Scalar API docs at /api
@@ -61,6 +67,13 @@ The script of the `/api` docs page is pinned to an exact version with Subresourc
 ### Library
 
 ```text
+src/lib/project.ts           name and repository of the project, the only place
+src/lib/site.ts, site-url.ts address and name of this site (`site-url.ts` is client-safe)
+src/lib/site-logo.ts         SITE_LOGO in every size
+src/lib/startup.ts           settings a server cannot start without, and warnings
+src/lib/secret-files.ts      `<NAME>_FILE`
+src/lib/local-account.ts     the admin account with a password (`account-actions.ts`: its Server Actions)
+src/lib/copy-text.ts         clipboard, also without HTTPS
 src/lib/contract.ts          ts-rest routes — the API source of truth
 src/lib/url-service.ts       all DB operations on urls/url_aliases/url_tags
 src/lib/open-link.ts         cached lookup, redirect, pages before it, click recording after response
@@ -70,7 +83,7 @@ src/lib/library-service.ts   presets, PDFs and the codes printed for each place
 src/lib/history-service.ts   changes of links, undo, addresses that do not exist
 src/lib/insights-service.ts  numbers of all links together, shared reports
 src/lib/webhook-service.ts   webhooks: format per service, signature, retries (`link-events.ts`, `bio-events.ts`)
-src/lib/daily-jobs.ts        everything the daily cron job does
+src/lib/daily-jobs.ts        the daily jobs, and `startDailyJobs()` for servers that are not on Vercel
 src/lib/domains.ts, codes.ts other domains (`EXTRA_DOMAINS`) and how codes store them
 src/lib/actor.ts             who makes a change, for the history
 src/lib/visits.ts            the cookie that leaves your own visits out
@@ -119,6 +132,7 @@ Tables and their cascade behaviour:
 
 - `urls` — primary records; `url_aliases.url_id` and `url_tags.url_id` cascade on delete.
 - `url_password_attempts` — password rate limit per 15-minute window; visitors are daily HMACs, purged after a day.
+- `local_admin` — the one account with a password (one row): the nonce of the setup code, then username, scrypt hash and session key. `local_login_attempts` counts its failures.
 - `api_tokens` — SHA-256 of each API token with its scopes; revoking deletes the row.
 - `url_aliases` — alias codes pointing to a `urls` row.
 - `url_tags` — tags per URL.
@@ -135,7 +149,7 @@ Tables and their cascade behaviour:
 
 - `link_changes` — history of links, written only by the triggers on `urls` (columns in `TRACKED_LINK_COLUMNS`). No foreign key: a deleted link is brought back from here. Kept for a year. The author comes from `vigab.actor`, set by the service from `actor`.
 - `missing_codes` — addresses that lead nowhere, at most 500, by day.
-- `qr_codes` — one code per place of a link; its address ends in `?src=qr-<key>` and its scans go to `alias_id = -3` and to their own source.
+- `qr_codes` — one code per place of a link; its address ends in `?src=qr&q=<key>` and its scans go to `alias_id = -3` and to their own source.
 - `link_conversions` — daily totals per link, variant and event.
 - `presets` (UTM, QR styles, bio looks), `files` (PDFs up to 3 MB), `shared_reports` (hash of the token), `webhooks` / `webhook_deliveries`.
 - `bio_versions` — the last 200 versions of each page (`MAX_VERSIONS`), which the editor previews without opening them (`editor/versions.tsx`). `bio_pages.draft` is the waiting draft, `publish_at` its date.
@@ -148,13 +162,17 @@ Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQ
 
 OIDC with PKCE `S256` (`openid-client` v6) and encrypted cookies (`iron-session` v9, default TTL 1 day via `SESSION_TTL_DAYS`) in `src/lib/auth.ts`. Supports both public and confidential clients (`OIDC_CLIENT_SECRET` optional), and maps `ROLES_CLAIM` (default `groups`) onto `admin`, `urls`, `bio`, and `viewer` roles. `ALLOWED_EMAILS` restricts which accounts can receive any role (and grants `admin` when no `ROLE_*` variables are set); `ALLOWED_SUBS` is the same gate on the OIDC `sub`, and both must match when both are set. With no policy configured nobody receives a role. Roles are stored in the session at sign-in, so the TTL bounds how long a role revoked in the IdP keeps working; the two allowlists are checked again on every request (`getSessionRoles()`). There is no server-side session list: changing `SESSION_SECRET` ends all sessions.
 
+The claim can also be a path (`realm_access.roles`), an object whose keys are the roles, or `email`. The scope `groups` is asked for only when roles come from groups and the provider lists it. `OIDC_CLIENT_AUTH` picks how the secret is sent, `OIDC_REQUIRE_VERIFIED_EMAIL` and `OIDC_LOGOUT` are off by default so that installations that exist do not change. Without `isLocalSignInEnabled()` no page or action of the password account answers.
+
+The password account (`LocalAccountService`) is on by itself only when no `OIDC_*`, `ALLOWED_*` or `ROLE_*` variable is set; `LOCAL_SIGN_IN` overrides it. Until it exists, `/admin` asks for a setup code: an HMAC of a nonce in the database with `SESSION_SECRET`, printed only in the log. Keep these rules: creating the account takes the code and is one conditional `UPDATE`, so it cannot happen twice; failures are counted before the check, per visitor and in total; a session holds the session key of the account, which a new password changes. It is always an admin and never works on `/api/mcp`. Every change here needs a test in `local-account.test.ts` that tries to get in without permission.
+
 `isPlaceholderSecret()` makes published example secrets count as not configured, where they are used and not in `env.ts`, so redirects keep working. Mutating `/api/*` requests identified by the session cookie must come from this site (`isOwnOrigin()` in the REST route); API tokens and MCP calls are exempt.
 
-For local dashboard work without OIDC, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` while `NODE_ENV=development`. Both conditions are required; in production `/admin`, Server Actions (`src/lib/actions.ts`), and `/api/*` (`src/app/api/[...ts-rest]/route.ts`) always require an authenticated session with the appropriate `urls:read` / `urls:write` permissions and fail closed if OIDC is unconfigured.
+For local dashboard work without OIDC, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` while `NODE_ENV=development`. Both conditions are required; in production `/admin`, Server Actions (`src/lib/actions.ts`), and `/api/*` (`src/app/api/[...ts-rest]/route.ts`) always require an authenticated session with the appropriate `urls:read` / `urls:write` permissions and fail closed if no way to sign in is configured.
 
-`/api/*` also accepts API tokens (`Authorization: Bearer vgb_…`), limited to the scopes `urls:*` and `bio:*`. `withToken()` in the REST route verifies them and runs the handler inside `verifiedCaller`, so they never work on `/admin`, Server Actions or `/api/mcp`. Managing tokens needs `tokens:manage` (admins only), which no token can hold.
+`/api/*` also accepts API tokens (`Authorization: Bearer lnk_…`, and `vgb_…` for the older ones, which must keep working), limited to the scopes `urls:*`, `bio:*` and `conversions:write` (`API_SCOPES` in `validations.ts`). `withToken()` in the REST route verifies them and runs the handler inside `verifiedCaller`, so they never work on `/admin`, Server Actions or `/api/mcp`. Managing tokens needs `tokens:manage` (admins only), which no token can hold.
 
-`/api/mcp` is an OAuth resource server (`mcp-auth.ts`, metadata at `/.well-known/oauth-protected-resource`): it accepts only OIDC access tokens whose audience is `https://<DOMAIN>/api/mcp`, resolves roles from userinfo with the same access policy as sign-in, and calls the REST handlers in-process through `verifiedCaller`.
+`/api/mcp` is an OAuth resource server (`mcp-auth.ts`, metadata at `/.well-known/oauth-protected-resource`): it accepts only OIDC access tokens whose audience is `<siteUrl()>/api/mcp`, resolves roles from userinfo with the same access policy as sign-in, and calls the REST handlers in-process through `verifiedCaller`.
 
 ## Routing and URL behaviour
 
@@ -162,13 +180,13 @@ For local dashboard work without OIDC, set `ALLOW_ANONYMOUS_LOCAL_ADMIN=true` wh
 - `getUrlByShortCode()` accepts both primary codes and alias codes.
 - `/<slug>` of a bio page redirects to `/p/<slug>`, because a route handler cannot render a page. Slugs, short codes and aliases share one namespace: check all three before assigning one.
 - `resolveClickTargetCached()` also remembers which codes are bio addresses (as `null`), so changing a slug must call `revalidateUrlCodes()` too. It never stores unknown codes, and it asks the database itself when an entry is older than the TTL, because Next keeps an expired entry when its refresh throws.
-- `/` serves the published bio page (404 while it is a draft); `/links` is the same page.
-- Short URLs are always `https://${DOMAIN}/${short_code}`. `DOMAIN` is known only to the server and only at runtime (the Docker image is built without it): server code reads `env.DOMAIN`, client components call `useDomain()`, filled by `DomainProvider` in `src/app/admin/layout.tsx`. Never import `@/env` in client code, and never add a `NEXT_PUBLIC_` domain. Without `DOMAIN` at build time the root layout renders every page on request, so no prerendered page keeps a wrong domain.
+- `/` serves the published bio page (404 while it is a draft); `/links` is the same page. On a site without links and bio pages `/` is the welcome page, which must not say anything about the installation.
+- Short URLs are always `${siteUrl()}/${short_code}`: the origin of `PUBLIC_URL`, also with `http` and a port, or `https://` and `DOMAIN`. It is known only to the server and only at runtime (the Docker image is built without it): server code calls `siteUrl()`, `siteHost()` and `siteName()`, client components call `useSiteUrl()` and `useDomain()`, filled by `DomainProvider` in `src/app/admin/layout.tsx`. Never write `https://` before a host, import `@/env` in client code, or add a `NEXT_PUBLIC_` domain. Without an address at build time the root layout renders every page on request, so no prerendered page keeps a wrong domain.
 - Codes can hold a path (`events/2027`). A code of another domain only is stored as `host:code`: always show it with `displayCode()` and build its address with `makeShortUrl()` / `makeAliasUrl()`. On another domain `findTarget()` tries `host:code` first, then the plain code.
-- Custom codes: 2–25 chars `[a-zA-Z0-9_-]` in each part; `admin`, `api`, `auth`, `privacy`, `session`, `_next` are reserved for new codes/aliases/renames (`RESERVED_SHORT_CODES` in `validations.ts`). Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Generated codes are redrawn up to 5 times on collision.
+- Custom codes: 2–25 chars `[a-zA-Z0-9_-]` in each part (up to 4 parts, 160 chars total); reserved top-level codes and folder prefixes live in `RESERVED_SHORT_CODES` and `RESERVED_FOLDERS` in `validations.ts` (`_next`, `404`, `admin`, `api`, `auth`, `opengraph-image`, `p`, `privacy`, `links`, `session`, plus `badge`, `bio-assets`, `bio-clicks`, `bio-events`, `files`, `report`). Generated codes: 8-char nanoid. Alias codes use the same validation and are checked against both primary codes and other aliases. Generated codes are redrawn up to 5 times on collision.
 - Access rules live on `urls` and apply to the primary code and every alias: `active_from`/`expires_at`, `max_clicks`, `password_hash`, and `fallback_url` for when the link is not available. The cached target carries only the rules: check dates per request, take limited clicks with `consumeLimitedClick()` before redirecting, and never reveal the destination of a protected or limited link to `HEAD`, crawlers or prefetches.
 - `urls.targets` holds destination rules by country and device: always resolve through `chooseDestination()`, which also picks one of `urls.variants` (same visitor, same variant, nothing stored). `notice` is a page before the redirect, `backup_url` replaces a destination the daily check found broken. `og_*` is the link's own card, answered by `socialPage()` only to `isPreviewCrawler()` requests, without counting a click and without the destination of protected or limited links.
-- The query string of a short URL is forwarded to the destination (`forwardQuery()` in `redirect-url.ts`), except our own `?src=bio` / `?src=qr` / `?src=qr-<key>` marker, which picks the analytics source scope. Links with `track_conversions` add `?vgb=<code>~<variant>`, which `POST /conversions` accepts back.
+- The query string of a short URL is forwarded to the destination (`forwardQuery()` in `redirect-url.ts`), except our own `?src=bio` / `?src=qr` / `?src=qr&q=<key>` marker, which picks the analytics source scope. Links with `track_conversions` add `?vgb=<code>~<variant>`, which `POST /conversions` accepts back.
 - An address that leads nowhere answers 404 where it is, without a redirect, so a typo can be corrected. `missing-page.ts` holds the one 404 page, drawn by `missingPage()` in the redirect route and by `not-found.tsx` everywhere else.
 - `/<code>+` previews the destination without counting a click; it hides protected, limited and offline ones.
 - `PUT`/`PATCH`/`DELETE` on `/urls/:shortCode` targets the **primary** code; they do not work via alias.
@@ -226,7 +244,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - `style.spacing: "compact"` fits the page on one screen where it can. Beside the profile (bento, 1024px and up, not with a poster or frame header) the cards share the height of the window: `--rows` comes from `bentoRows()`, `--cell` from the stylesheet, and icons, words and objects grow with `--cell`.
 - Client components of the bio page must not import `bio-page-view.module.css`: that ships the map of class names to the browser as a script. They take their names through a `classes` prop.
 - Styles must differ in structure, not only in color. A theme is a set of look options in `BIO_THEME_DETAILS`, which reach the stylesheet as `data-*` on `.page`; never style by theme name. `group` sorts it in the picker. Mixed colors go through `--light` (0 or 1), so one rule serves both sides.
-- The PoliNetwork and Gabriele themes copy polinetwork.org and viganogabriele.com. All of it is in options any theme can use: `orbs`, `clear` and `network` for the first; `frame`, `blueprint`, `hairline` and `technical` for the second.
+- The themes “Network” and “Blueprint” have the ids `polinetwork` and `gabriele`, which stay because pages are saved with them. All of what they show is in options any theme can use: `orbs`, `clear` and `network` for the first; `frame`, `blueprint`, `hairline` and `technical` for the second.
 - `awaitPictures()` (`pictures-arrive.ts`, started by `ClickTracker`) marks every picture with `data-picture`, from which the stylesheet draws the skeleton. Its color is `--bio-blank`, never the color of the brand, which is only for objects without a picture. What waits must keep its final size and stop moving by itself.
 - `location` and `contributions` get their size only from the stylesheet, so they are right before the scripts run. Do not measure them in JavaScript: only the canvas of the globe follows its own size, to be sharp.
 - Only cards that open something (`:is(a, button).card`) may react to the pointer. A card that does nothing when pressed stays still.
@@ -247,12 +265,13 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 
 ## Environment
 
-- Required for dashboard/API access (unless local anonymous dev bypass is active): `OIDC_URL`, `OIDC_CLIENT_ID`, `SESSION_SECRET` (min 32 chars). They are optional in the `env.ts` schema so builds and public redirects work without them; `/admin`, `/api`, and Server Actions fail closed at runtime when any is missing.
-- Optional OIDC/roles: `OIDC_CLIENT_SECRET`, `OIDC_SCOPE` (default `openid profile email`), `OIDC_REDIRECT_URI`, `SESSION_TTL_DAYS` (default `1`), `ROLES_CLAIM` (default `groups`), `ROLE_ADMIN`, `ROLE_URLS`, `ROLE_BIO`, `ROLE_VIEWER`.
-- Access policy (at least one required to sign in): `ALLOWED_EMAILS` (comma-separated), `ALLOWED_SUBS` (comma-separated OIDC `sub` values), `ROLE_*`. Operators read their own `sub` at `/session` while signed in. Recommend `ALLOWED_SUBS` when the IdP is shared with other people, because the email claim is not a stable identifier.
-- Domain/port: `DOMAIN` (default `vigab.cc`), `EXTRA_DOMAINS` (comma-separated, short links only), `PORT` (default `6111`).
-- Database: `DB_URL` or `DATABASE_URL`; or component vars (default `DB_PORT=5432`).
-- Optional: `ANALYTICS_HASH_SECRET` (preferred over reusing `SESSION_SECRET`), `CRON_SECRET` (min 16 chars; `/api/cron/*` answers 401 without it, and on Vercel the promised deletion of visitor hashes depends on it when a site has no visits), `GITHUB_TOKEN` (required by `contributions` blocks, raises the rate limit for stars on repository cards), `CLIENT_IP_HEADER` (header with the visitor's address, used exclusively; unset means `X-Forwarded-For`, its last entry outside Vercel), `GEO_COUNTRY_HEADER` (header of the proxy that faces the visitor, used exclusively).
+`docs/configuration.md` has every variable: `settings-docs.test.ts` compares it with `env.ts`, so a new setting needs a row there. What matters in the code:
+
+- A production server stops with a message when it has no address (`PUBLIC_URL` or `DOMAIN`) or no database (`missingSettings()`). On Vercel `DOMAIN` falls back to the production domain, and nothing stops: redirects must keep working. A build needs none (`SKIP_ENV_VALIDATION`).
+- `SESSION_SECRET` (min 32 chars) and the sign-in are optional in the schema, so public redirects work without them; `/admin`, `/api` and Server Actions fail closed at runtime.
+- `SITE_NAME`, `SITE_DESCRIPTION`, `SITE_LOGO`, `SOURCE_URL` and `PRIVACY_*` are what makes a site someone's own. When one is missing, show something neutral or nothing, never an example, and tell the admin with a notice (`site-notices.tsx`).
+- `CLIENT_IP_HEADER` and `GEO_COUNTRY_HEADER` are used exclusively when set. The country never comes from another service.
+- One instance: the Data Cache is per instance outside Vercel.
 
 ## Conventions
 

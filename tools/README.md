@@ -9,15 +9,15 @@ its own, so you can revoke one alone.
 
 ## Command line
 
-[`vigab.mjs`](vigab.mjs) is a single file without dependencies, for Node 20 or
+[`shorten.mjs`](shorten.mjs) is a single file without dependencies, for Node 20 or
 newer.
 
 ```bash
-export VIGAB_URL=https://links.example.com
-export VIGAB_TOKEN=vgb_…
-node vigab.mjs https://example.com/a/long/page promo --tag work --expires 7d
-node vigab.mjs stats promo
-node vigab.mjs qr promo Poster in the hall
+export SHORTENER_URL=https://links.example.com
+export SHORTENER_TOKEN=lnk_…
+node shorten.mjs https://example.com/a/long/page promo --tag work --expires 7d
+node shorten.mjs stats promo
+node shorten.mjs qr promo Poster in the hall
 ```
 
 Run it without arguments for the other commands. `--json` prints what the API
@@ -38,7 +38,7 @@ the form.
 ## Raycast
 
 Copy [`raycast/shorten.sh`](raycast/shorten.sh) into your folder of script
-commands, and `vigab.mjs` into your home folder. Fill in the address and the
+commands, and `shorten.mjs` into your home folder. Fill in the address and the
 token in the script. It shortens the copied link and copies the short one.
 
 ## iPhone, iPad and Mac
@@ -48,7 +48,7 @@ In the Shortcuts app make a new shortcut, then:
 1. In its details switch on “Show in Share Sheet”, and accept only URLs.
 2. Add **Get Contents of URL** with `https://links.example.com/api/urls`.
    Choose the method `POST`; add the header `Authorization` with
-   `Bearer vgb_…`; as JSON body add a text `url` with the value
+   `Bearer lnk_…`; as JSON body add a text `url` with the value
    **Shortcut Input**.
 3. Add **Get Dictionary Value** for `short_code`.
 4. Add **Text** with `https://links.example.com/` followed by **Dictionary

@@ -8,6 +8,7 @@ import type { BioLiveData } from "@/lib/bio-live"
 import type { QrStyle } from "@/lib/qr-config"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
+import type { SiteUrl } from "@/lib/site-url"
 import { displayUrl } from "@/lib/utils"
 import { isAllowedImageUrl } from "@/lib/validations"
 import { entries, validMarquee } from "@/lib/widget-data"
@@ -100,8 +101,8 @@ type Block = Pick<
 
 export type BioPageViewProps = {
   page: Profile
-  /** The domain of this site. Without it there are no QR codes on the cards. */
-  domain?: string
+  /** The address of this site. Without it there are no QR codes on the cards. */
+  site?: SiteUrl
   blocks: readonly Block[]
   /** The pages that a menu joins, when there are at least two. */
   menu?: readonly { label: string; href: string; current: boolean }[]
@@ -333,7 +334,7 @@ const isPanel = (block: Block) =>
   (block.block_type === "feed" && (block.extra?.count ?? 1) > 1)
 
 type PageQr = {
-  domain?: string
+  site?: SiteUrl
   slug?: string | null
   style: QrStyle
   photo: string | null
@@ -885,7 +886,7 @@ const smallPhoto = (src: string) =>
 
 export function BioPageView({
   page,
-  domain,
+  site,
   blocks,
   menu,
   live,
@@ -936,7 +937,7 @@ export function BioPageView({
     )
     .filter((block) => block !== null)
     .filter(isCard)
-    .filter((b) => b.block_type !== "qr" || cardQrAddress(b, { domain }))
+    .filter((b) => b.block_type !== "qr" || cardQrAddress(b, { site }))
   const pageCards = look.attributes["data-cards"]
   const order = new Map(cards.map((block, index) => [block.id, index]))
   const sections = splitBioSections(cards)
@@ -961,7 +962,7 @@ export function BioPageView({
     name: page.display_name,
   })
   const qr: PageQr = {
-    domain,
+    site,
     slug: page.slug,
     style: qrStyle,
     photo: photo && smallPhoto(photo),
@@ -1226,6 +1227,7 @@ export function BioPageView({
         <Optional>
           <ShareSheet
             title={page.display_name}
+            site={site}
             // Shorter than /p/<slug>, so the squares of the code are larger.
             path={`/${page.slug ?? ""}`}
             photo={qr.photo}

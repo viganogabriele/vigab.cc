@@ -21,7 +21,7 @@ export const FORBIDDEN_RESPONSE: DeniedResponse = {
 
 /**
  * Verifies the caller has an authenticated session and passes `check`.
- * Fails closed (`401`) when unauthenticated or when OIDC is misconfigured.
+ * Fails closed (`401`) when unauthenticated or when no sign-in is configured.
  */
 export async function authorizeApi(
   check: (roles: readonly Grant[]) => boolean

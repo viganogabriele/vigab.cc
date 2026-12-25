@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react"
 import type { Overview } from "@/lib/schemas"
+import type { SiteUrl } from "@/lib/site-url"
 import { cn, displayCode, displayUrl, makeAliasUrl } from "@/lib/utils"
 import { countryName } from "./analytics-chart"
 import { Breakdown } from "./analytics-dialog"
@@ -218,11 +219,11 @@ function Daily({
 /** The numbers of all links, in the dashboard and in shared reports. */
 export function OverviewView({
   overview,
-  domain,
+  site,
   onLink,
 }: {
   overview: Overview
-  domain: string
+  site: SiteUrl
   /** Opens the statistics of one link; without it, the link itself opens. */
   onLink?: (shortCode: string) => void
 }) {
@@ -284,7 +285,7 @@ export function OverviewView({
                   ) : (
                     <a
                       className={name}
-                      href={makeAliasUrl(domain, link.short_code)}
+                      href={makeAliasUrl(site, link.short_code)}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

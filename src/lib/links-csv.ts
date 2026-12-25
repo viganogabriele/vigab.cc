@@ -1,5 +1,6 @@
 import { parseCsv, toCsv, unescapeFormula } from "./csv"
 import type { UrlRecord } from "./schemas"
+import type { SiteUrl } from "./site-url"
 import { makeShortUrl } from "./utils"
 import { type CreateUrlInput, createUrlSchema } from "./validations"
 
@@ -8,7 +9,7 @@ export const MAX_IMPORT_ROWS = 500
 /** Separates several aliases or tags inside one cell. */
 const LIST = "|"
 
-export function linksToCsv(links: readonly UrlRecord[], domain: string) {
+export function linksToCsv(links: readonly UrlRecord[], site: SiteUrl) {
   return toCsv(
     [
       "short_code",
@@ -41,7 +42,7 @@ export function linksToCsv(links: readonly UrlRecord[], domain: string) {
     links.map((link) => [
       link.short_code,
       link.original_url,
-      makeShortUrl(domain, link),
+      makeShortUrl(site, link),
       link.aliases.join(LIST),
       link.tags.join(LIST),
       link.is_starred,

@@ -1,10 +1,18 @@
 name: Test
 
+# Pull requests from forks run here too: these jobs need no secret, and
+# `pull_request` gives them none.
 on:
   push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -27,12 +35,10 @@ jobs:
           node-version: "24"
           cache: "pnpm"
 
-      - name: Setup pnpm + Next.js cache
+      - name: Setup Next.js cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            /pnpm/store
-            ${{ github.workspace }}/.next/cache
+          path: ${{ github.workspace }}/.next/cache
           # Generate a new cache whenever packages or source files change.
           key: ${{ runner.os }}-nextjs-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
           # If source files changed but packages didn't, rebuild from a prior cache.
@@ -50,3 +56,54 @@ jobs:
 
       - name: Check TypeScript types
         run: pnpm run build
+
+  install:
+    name: Install with Compose (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ghcr.io/viganogabriele/vigab.cc:ci
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      # A folder with nothing else in it, like the one of the README.
+      - name: Install it and use it
+        env:
+          VERSION: ci
+        run: |
+          mkdir "$RUNNER_TEMP/links" && cp compose.yaml "$RUNNER_TEMP/links/"
+          cd "$RUNNER_TEMP/links"
+          node "$GITHUB_WORKSPACE/scripts/smoke.mjs"
+
+      - name: Show container logs on failure
+        if: failure()
+        env:
+          VERSION: ci
+        run: |
+          if [ -d "$RUNNER_TEMP/links" ]; then
+            cd "$RUNNER_TEMP/links"
+            docker compose ps -a || true
+            docker compose logs --tail=100 || true
+          fi

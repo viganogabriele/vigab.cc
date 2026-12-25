@@ -15,7 +15,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import type { NewLink } from "@/lib/new-link"
 import { URLRecord, type UrlRecord } from "@/lib/schemas"
 import { displayUrl, makeShortUrl } from "@/lib/utils"
-import { useDomain } from "./domain-provider"
+import { useSiteUrl } from "./domain-provider"
 import { LinkForm, type LinkFormValues } from "./link-form"
 import { Button } from "./ui/button"
 
@@ -40,7 +40,7 @@ function Created({
 }) {
   const copy = useRef<HTMLButtonElement>(null)
   const [copied, setCopied] = useState(false)
-  const shortUrl = makeShortUrl(useDomain(), link)
+  const shortUrl = makeShortUrl(useSiteUrl(), link)
   useEffect(() => copy.current?.focus(), [])
   return (
     <>

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import type { BioPagePutInput } from "@/lib/bio-contract"
 import { cn } from "@/lib/utils"
 import { BioPageView } from "../bio-page-view"
@@ -26,7 +26,7 @@ export function MiniPage({
   exact?: boolean
   height?: number
 }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const own = blocks.filter(
     (b) => b.is_active && b.title && ["link", "copy"].includes(b.block_type)
   )
@@ -70,7 +70,7 @@ export function MiniPage({
         }
       >
         <BioPageView
-          domain={domain}
+          site={site}
           page={{
             ...page,
             vcard: null,

@@ -1,18 +1,13 @@
 import { createRemoteJWKSet, jwtVerify } from "jose"
 import * as client from "openid-client"
-import {
-  getAppUrl,
-  getClientConfig,
-  getOIDCConfig,
-  type Role,
-  resolveRoles,
-} from "./auth"
+import { getClientConfig, getOIDCConfig, type Role, resolveRoles } from "./auth"
+import { siteUrl } from "./site"
 
 /** Resource URI of the MCP server: the `aud` its access tokens must carry. */
-export const getMcpResource = () => `${getAppUrl()}/api/mcp`
+export const getMcpResource = () => `${siteUrl()}/api/mcp`
 
 export const getMcpMetadataUrl = () =>
-  `${getAppUrl()}/.well-known/oauth-protected-resource/api/mcp`
+  `${siteUrl()}/.well-known/oauth-protected-resource/api/mcp`
 
 /**
  * Scopes clients are told to request. The userinfo ones identify the user; the

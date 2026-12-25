@@ -4,6 +4,18 @@ chrome.storage.sync.get("site").then(({ site }) => {
 })
 document.querySelector("form").addEventListener("submit", async (event) => {
   event.preventDefault()
-  await chrome.storage.sync.set({ site: new URL(field.value).origin })
-  document.querySelector("output").textContent = "Saved."
+  const out = document.querySelector("output")
+  let url
+  try {
+    url = new URL(field.value)
+  } catch {
+    out.textContent = "Enter an http:// or https:// address."
+    return
+  }
+  if (!/^https?:$/.test(url.protocol)) {
+    out.textContent = "Enter an http:// or https:// address."
+    return
+  }
+  await chrome.storage.sync.set({ site: url.origin })
+  out.textContent = "Saved."
 })

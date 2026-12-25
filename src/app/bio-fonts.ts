@@ -59,7 +59,7 @@ const elegant = Instrument_Serif({
   variable: "--bio-font-elegant",
 })
 
-// The typefaces of PoliNetwork: titles, everything else, names of cards.
+// The typefaces of the Network theme: titles, everything else, names of cards.
 const networkTitle = DM_Sans({
   subsets: ["latin"],
   preload: false,

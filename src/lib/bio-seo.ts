@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { getBioHref } from "@/components/bio/bio-presentation"
 import type { BioBlock, BioPage } from "./schemas"
+import { hostOf, type SiteUrl } from "./site-url"
 
 /** Where a page lives; `null` is the main one. */
 export const bioPath = (slug: string | null) => (slug ? `/p/${slug}` : "/")
@@ -18,7 +19,7 @@ export function bioMetadata(
     BioPage,
     "display_name" | "bio" | "lang" | "slug" | "updated_at"
   > & { other_lang: string | null },
-  domain: string,
+  site: SiteUrl,
   /** The address chose the language, so what is shared must keep it. */
   langInUrl: boolean
 ): Metadata {
@@ -31,7 +32,7 @@ export function bioMetadata(
   const url = langInUrl ? inLanguage(lang) : path
   const image = `${page.slug ? path : ""}/preview.png?lang=${encodeURIComponent(lang)}&v=${previewVersion(page)}`
   return {
-    metadataBase: new URL(`https://${domain}`),
+    metadataBase: new URL(site),
     title,
     description: description || null,
     robots: { index: true, follow: true, "max-image-preview": "large" },
@@ -47,7 +48,7 @@ export function bioMetadata(
     },
     openGraph: {
       type: "profile",
-      siteName: domain,
+      siteName: hostOf(site),
       title,
       // Some validators ask for a description even when there is none.
       description: description || title,
@@ -85,15 +86,14 @@ export function personJsonLd(
     BioBlock,
     "block_type" | "url_id" | "direct_url" | "short_code"
   >[],
-  domain: string,
+  site: SiteUrl,
   /** The main page, when `page` is another one and the main one is online. */
   main?: Person | null
 ) {
-  const site = `https://${domain}`
   // Short links only redirect to a profile, so they do not identify it.
   const profiles = blocks.flatMap((block) => {
     const href = block.block_type === "social" && getBioHref(block)
-    return href && /^https?:/i.test(href) && !isOwnSite(href, domain)
+    return href && /^https?:/i.test(href) && !isOwnSite(href, site)
       ? [href]
       : []
   })
@@ -127,9 +127,9 @@ export function personJsonLd(
 }
 
 /** A link to this site, like "All my links", is not a profile elsewhere. */
-function isOwnSite(href: string, domain: string) {
+function isOwnSite(href: string, site: SiteUrl) {
   const host = (url: string) => URL.parse(url)?.hostname.replace(/^www\./, "")
-  return host(href) === host(`https://${domain}`)
+  return host(href) === host(site)
 }
 
 /** JSON that cannot close the script element it is written in. */

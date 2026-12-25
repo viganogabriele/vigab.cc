@@ -1,7 +1,7 @@
-import logo from "@/assets/logo.png"
 import { type PdfPage, picturesToPdf } from "./pdf"
 import type { QrStyle } from "./qr-config"
 import { type QrRender, renderQr } from "./qr-render"
+import { siteIcon } from "./site-url"
 
 /** Everything here needs a browser: pictures are drawn on a canvas. */
 
@@ -27,18 +27,12 @@ export function logoData(name: string): Promise<string> {
 }
 
 async function drawLogo(name: string): Promise<string> {
-  const site = name === "site"
-  const image = await loadImage(site ? logo.src : name)
+  const image = await loadImage(name === "site" ? siteIcon(512) : name)
   const scale = 320 / Math.max(image.width, image.height)
   const canvas = document.createElement("canvas")
   canvas.width = Math.round(image.width * scale)
   canvas.height = Math.round(image.height * scale)
-  // The file of the site has a wide margin around the mark.
-  const zoom = site ? 1.4 : 1
-  const [w, h] = [canvas.width * zoom, canvas.height * zoom]
-  canvas
-    .getContext("2d")
-    ?.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
+  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height)
   return canvas.toDataURL("image/png")
 }
 

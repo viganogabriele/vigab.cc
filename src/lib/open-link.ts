@@ -1,5 +1,4 @@
 import { after } from "next/server"
-import { env } from "@/env"
 import { analyticsService, PRIMARY_SCOPE } from "@/lib/analytics-service"
 import { getBioPagesCached } from "@/lib/bio-cache"
 import { bioPath } from "@/lib/bio-seo"
@@ -31,6 +30,8 @@ import {
   visitorSources,
 } from "@/lib/redirect-url"
 import { extractIp, isPreviewCrawler, isVisit } from "@/lib/request-ip"
+import { siteHost, siteUrl } from "@/lib/site"
+import { onHost } from "@/lib/site-url"
 import { resolveClickTargetCached, revalidateUrlCodes } from "@/lib/url-cache"
 import { type ClickTarget, urlService } from "@/lib/url-service"
 import { isLookupableShortCode, isSafeHttpUrl } from "@/lib/validations"
@@ -67,9 +68,9 @@ function shortUrlNotFound(request: Request, code?: string) {
   const [language] = preferredLanguages(request.headers.get("accept-language"))
   return missingPage(
     language === "it" ? "it" : "en",
-    env.DOMAIN,
+    siteHost(),
     // Other domains only open short links.
-    extraDomainOf(request.headers) ? `https://${env.DOMAIN}/` : "/"
+    extraDomainOf(request.headers) ? `${siteUrl()}/` : "/"
   )
 }
 
@@ -230,9 +231,10 @@ export async function openShortLink(request: Request, shortCode: string) {
   const { code, target } = found
   const { access, notice } = target
   if (access && !isOnline(access)) return unavailable(request, access)
+  const host = extraDomainOf(request.headers)
   if (target.preview && isPreviewCrawler(request.headers))
     return socialPage(
-      `https://${extraDomainOf(request.headers) ?? env.DOMAIN}/${shortCode}`,
+      `${host ? onHost(siteUrl(), host) : siteUrl()}/${shortCode}`,
       target.preview,
       access?.protected || access?.limited ? null : target.originalUrl
     )

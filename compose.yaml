@@ -1,0 +1,138 @@
+# A whole installation: the app, its database and, if you want, HTTPS.
+#
+#   docker compose up -d
+#   docker compose logs app      # shows the code that creates the admin account
+#
+# It needs no other file. To change something, write it in a file named `.env`
+# next to this one: https://github.com/viganogabriele/vigab.cc/blob/main/docs/self-hosting.md
+
+services:
+  app:
+    image: ghcr.io/viganogabriele/vigab.cc:${VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    # Only this computer can open the site. LISTEN=0.0.0.0:6111 opens it to the
+    # network; with the `https` profile below leave it as it is.
+    ports:
+      - "${LISTEN:-127.0.0.1:6111}:6111"
+    # Every variable of docs/configuration.md can be in `.env`.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DOMAIN: ${DOMAIN:-localhost:6111}
+      PORT: 6111
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: links
+      DB_USER: links
+      DB_PASS_FILE: /run/secrets-volume/db_password
+      SESSION_SECRET_FILE: /run/secrets-volume/session_secret
+      ANALYTICS_HASH_SECRET_FILE: /run/secrets-volume/analytics_secret
+    volumes:
+      - secrets:/run/secrets-volume:ro
+    networks:
+      - default
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: links
+      POSTGRES_USER: links
+      POSTGRES_PASSWORD_FILE: /run/secrets-volume/db_password
+    volumes:
+      - database:/var/lib/postgresql/data
+      - secrets:/run/secrets-volume:ro
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # By address: while the database is created it answers only on its socket.
+      test: pg_isready -h 127.0.0.1 -U links -d links
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+      start_interval: 1s
+
+  # Makes the random secrets of this installation, only the first time.
+  secrets:
+    image: postgres:17-alpine
+    network_mode: none
+    volumes:
+      - secrets:/secrets
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        umask 077
+        cd /secrets
+        for name in db_password session_secret analytics_secret; do
+          [ -s "$$name" ] && continue
+          head -c 48 /dev/urandom | base64 | tr -d '\n' > "$$name.new"
+          mv "$$name.new" "$$name"
+        done
+        # 1000 is the user of the app, 70 the one of the database.
+        chown 1000:1000 session_secret analytics_secret
+        chown 1000:70 db_password
+        chmod 400 session_secret analytics_secret
+        chmod 440 db_password
+
+  # HTTPS with a certificate that renews itself. In `.env`:
+  #   DOMAIN=links.example.com
+  #   COMPOSE_PROFILES=https
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      EXTRA_DOMAINS: ${EXTRA_DOMAINS:-}
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        site="$${DOMAIN:-}"
+        if [ -z "$$site" ] && [ -n "$${PUBLIC_URL:-}" ]; then
+          site="$$(printf '%s' "$$PUBLIC_URL" | sed -E 's|^https?://||; s|/.*||')"
+        fi
+        site="$${site:-localhost}"
+        if [ -n "$${EXTRA_DOMAINS:-}" ]; then
+          extra="$$(printf '%s' "$$EXTRA_DOMAINS" | sed 's/[[:space:],]*,[[:space:],]*/, /g; s/^[[:space:],]*//; s/[[:space:],]*$$//')"
+          [ -n "$$extra" ] && site="$$site, $$extra"
+        fi
+        printf '%s {\n  encode zstd gzip\n  reverse_proxy app:6111 {\n    header_up -CF-IPCountry\n    header_up -X-Vercel-IP-Country\n  }\n}\n' "$$site" > /tmp/Caddyfile
+        exec caddy run --config /tmp/Caddyfile --adapter caddyfile
+    volumes:
+      - certificates:/data
+    networks:
+      - default
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  backend:
+    internal: true
+
+volumes:
+  database:
+  secrets:
+  certificates:

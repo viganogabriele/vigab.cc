@@ -54,7 +54,7 @@ import { bioService } from "./bio-service"
 import { bioPageSchema, bioStyleSchema } from "./validations"
 
 const FULL_PAGE = {
-  display_name: "Gabriele",
+  display_name: "Ada",
   is_published: true,
   layout_mode: "bento" as const,
   theme_preset: "minimal-dark" as const,
@@ -210,7 +210,7 @@ describe("bio API permission matrix", () => {
     const getRes = await callApi("GET", "/bio/page")
     expect(getRes.status).toBe(200)
     const body = await getRes.json()
-    expect(body.page.display_name).toBe("Gabriele")
+    expect(body.page.display_name).toBe("Ada")
     // Viewer includes inactive blocks and sees short-link details (has urls:read)
     expect(body.blocks).toHaveLength(3)
     expect(body.blocks[0]).toMatchObject({
@@ -715,7 +715,7 @@ describe("bio API validation, 404s, and service error mapping", () => {
     const { page } = await getRes.json()
     expect(page.id).toBe(initialPage.id)
     expect(page.is_published).toBe(true)
-    expect(page.display_name).toBe("Gabriele")
+    expect(page.display_name).toBe("Ada")
     expect(page.accent_color).toBe("#112233")
   })
 

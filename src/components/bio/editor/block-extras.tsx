@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import { IconButton } from "@/components/icon-button"
 import { Button } from "@/components/ui/button"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
@@ -19,6 +19,7 @@ import type { BioPagePutInput } from "@/lib/bio-contract"
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
+import { displayUrl } from "@/lib/utils"
 import {
   BIO_BENTO_SIZES,
   BIO_MAX_ITEMS,
@@ -278,7 +279,7 @@ export function EventFields({
           <Input
             id={id}
             maxLength={140}
-            placeholder="Aula Magna, Milano"
+            placeholder="Main Hall"
             value={block.extra?.location ?? ""}
             onChange={(e) => set({ location: e.target.value }, "location")}
           />
@@ -351,7 +352,7 @@ export function AudienceFields({
   slug,
   set,
 }: Props & { page: BioPagePutInput; slug: string | null }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const { extra } = block
   const [typed, setTyped] = useState<string | null>(null)
   const isCard = block.block_type !== "social"
@@ -405,7 +406,7 @@ export function AudienceFields({
           )}
         </Field>
         {extra?.contexts?.map((name) => {
-          const address = `${domain}${slug ? bioPath(slug) : "/"}?via=${name}`
+          const address = `${site}${slug ? bioPath(slug) : "/"}?via=${name}`
           return (
             <Button
               key={name}
@@ -413,9 +414,9 @@ export function AudienceFields({
               variant="outline"
               className="w-full justify-between gap-2 font-normal"
               aria-label={`Copy ${address}`}
-              onClick={() => copyToClipboard(`https://${address}`)}
+              onClick={() => copyToClipboard(address)}
             >
-              <span className="truncate">{address}</span>
+              <span className="truncate">{displayUrl(address)}</span>
               <Copy />
             </Button>
           )

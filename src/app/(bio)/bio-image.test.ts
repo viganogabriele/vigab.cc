@@ -75,7 +75,10 @@ beforeEach(async () => {
 })
 
 it("draws the preview once for every address of a page", async () => {
-  await publish({ translation: { lang: "en", bio: "Hello", badge_text: "" } })
+  await publish({
+    lang: "it",
+    translation: { lang: "en", bio: "Hello", badge_text: "" },
+  })
   const first = await preview()
   expect(first.headers.get("content-type")).toBe("image/png")
   const png = await bytes(first)

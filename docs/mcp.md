@@ -1,8 +1,16 @@
 # MCP server
 
-AI agents can manage links and the bio page through `https://<DOMAIN>/api/mcp`
-(Streamable HTTP). Sign-in goes through your OIDC provider, and the signed-in
-user gets the same roles as in the dashboard.
+AI agents can manage links and the bio pages through `https://<DOMAIN>/api/mcp`
+(Streamable HTTP).
+
+**It needs an OpenID Connect provider.** The agent opens a sign-in page, and the
+person who signs in gives it the same roles they have in the dashboard. The password
+of a site without a provider does not work here, and neither do API tokens: this is
+on purpose, so that every agent acts as a person with an account. The provider must
+be able to issue access tokens for the address of the server (the `resource`
+parameter of OAuth) and accept the clients below. It is in use with Pocket ID; other
+providers were not tried. Without one, agents and scripts can use the REST API with
+an API token.
 
 One-time setup in [Pocket ID](https://pocket-id.org/docs/guides/apis):
 
@@ -27,49 +35,49 @@ One-time setup in [Pocket ID](https://pocket-id.org/docs/guides/apis):
    **Allow all metadata document clients**, which covers every URL allowed in
    step 2.
 
-Then add the server to your agent and sign in (replace `vigab.cc` with your
-domain).
+Then add the server to your agent and sign in (replace
+`links.example.com` with your domain; `links` is a name you choose).
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http --scope user vigab https://vigab.cc/api/mcp
-claude mcp login vigab               # over SSH or on a VM: add --no-browser
+claude mcp add --transport http --scope user links https://links.example.com/api/mcp
+claude mcp login links               # over SSH or on a VM: add --no-browser
 ```
 
-**claude.ai and Claude apps:** add `https://vigab.cc/api/mcp` as a custom
+**claude.ai and Claude apps:** add `https://links.example.com/api/mcp` as a custom
 connector.
 
 **Codex**
 
 ```bash
-codex mcp add vigab --url https://vigab.cc/api/mcp
-codex mcp login vigab                # over SSH or on a VM: add --no-browser
+codex mcp add links --url https://links.example.com/api/mcp
+codex mcp login links                # over SSH or on a VM: add --no-browser
 ```
 
 **Antigravity**
 
 ```bash
-agy mcp add vigab https://vigab.cc/api/mcp
+agy mcp add links https://links.example.com/api/mcp
 ```
 
-Then open `agy`, type `/mcp`, select `vigab` and choose **Authenticate**. To
+Then open `agy`, type `/mcp`, select `links` and choose **Authenticate**. To
 edit the file yourself, add this under `mcpServers` in
 `~/.gemini/config/mcp_config.json`:
 
 ```json
-"vigab": { "serverUrl": "https://vigab.cc/api/mcp" }
+"links": { "serverUrl": "https://links.example.com/api/mcp" }
 ```
 
 **OpenCode**
 
 ```bash
-opencode mcp add --url https://vigab.cc/api/mcp --global vigab
-opencode mcp auth vigab
+opencode mcp add --url https://links.example.com/api/mcp --global links
+opencode mcp auth links
 ```
 
 **VS Code:** run **MCP: Add Server** from the Command Palette, choose **HTTP**
-and enter `https://vigab.cc/api/mcp`.
+and enter `https://links.example.com/api/mcp`.
 
 ## Clients without a metadata document
 
@@ -82,6 +90,6 @@ Pocket ID does not register clients by itself, so create one for them:
    local (stdio) server, with your client ID:
 
 ```bash
-npx -y mcp-remote@0.19.0 https://vigab.cc/api/mcp 3334 \
+npx -y mcp-remote@0.19.0 https://links.example.com/api/mcp 3334 \
   --static-oauth-client-info '{"client_id":"<client-id>"}'
 ```

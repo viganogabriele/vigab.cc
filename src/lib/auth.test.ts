@@ -5,7 +5,10 @@ import type { SessionData } from "./auth"
 const VALID_SECRET = "0123456789abcdef0123456789abcdef"
 
 // In-memory mock session backing `getIronSession` + `next/headers` cookies()
-let mockSessionStore: SessionData & { save: ReturnType<typeof vi.fn> }
+let mockSessionStore: SessionData & {
+  save: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+}
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({})),
@@ -33,6 +36,9 @@ const buildAuthorizationUrlMock = vi.fn(
 const authorizationCodeGrantMock = vi.fn()
 const fetchUserInfoMock = vi.fn()
 const allowInsecureRequestsMock = vi.fn()
+const clientAuthMock = (method: string) => (secret: string) => () =>
+  usedClientAuth.push(`${method}:${secret}`)
+const usedClientAuth: string[] = []
 
 vi.mock("openid-client", () => ({
   discovery: (...args: unknown[]) => discoveryMock(...args),
@@ -46,6 +52,10 @@ vi.mock("openid-client", () => ({
     authorizationCodeGrantMock(...args),
   fetchUserInfo: (...args: unknown[]) => fetchUserInfoMock(...args),
   allowInsecureRequests: allowInsecureRequestsMock,
+  ClientSecretBasic: (secret: string) => clientAuthMock("basic")(secret),
+  ClientSecretPost: (secret: string) => clientAuthMock("post")(secret),
+  buildEndSessionUrl: (_config: unknown, params: Record<string, string>) =>
+    new URL(`https://auth.vigab.cc/logout?${new URLSearchParams(params)}`),
 }))
 
 function resetMockSession(initial?: Partial<SessionData>) {
@@ -58,6 +68,19 @@ function resetMockSession(initial?: Partial<SessionData>) {
     userInfo: undefined,
     ...initial,
     save: vi.fn(async () => {}),
+    destroy: vi.fn(() => {
+      Object.assign(mockSessionStore, {
+        isLoggedIn: false,
+        codeVerifier: undefined,
+        state: undefined,
+        role: undefined,
+        roles: undefined,
+        userInfo: undefined,
+        emailVerified: undefined,
+        idToken: undefined,
+        local: undefined,
+      })
+    }),
   }
 }
 
@@ -81,6 +104,11 @@ async function importWithEnv(vars: Record<string, string | undefined>) {
     "ROLE_URLS",
     "ROLE_BIO",
     "ROLE_VIEWER",
+    "PUBLIC_URL",
+    "LOCAL_SIGN_IN",
+    "OIDC_CLIENT_AUTH",
+    "OIDC_REQUIRE_VERIFIED_EMAIL",
+    "OIDC_LOGOUT",
   ]
   for (const key of allKeys) {
     vi.stubEnv(key, "")
@@ -167,7 +195,7 @@ describe("resolveRoles & resolveRole", () => {
     expect(withRoles.resolveRoles(owner)).toEqual([])
   })
 
-  it("maps Pocket ID default `groups` claim onto admin, urls, bio, and viewer roles", async () => {
+  it("maps the default `groups` claim onto admin, urls, bio, and viewer roles", async () => {
     const auth = await importWithEnv({
       ROLE_ADMIN: "vigab-admin",
       ROLE_URLS: "vigab-urls",
@@ -223,8 +251,8 @@ describe("resolveRoles & resolveRole", () => {
     expect(auth.canWriteUrls(bioViewerRoles)).toBe(false)
   })
 
-  it("supports custom ROLES_CLAIM and PoliNetwork OpenIddict identity permission objects", async () => {
-    const identityClaim = "https://auth.polinetwork.org/api/identity"
+  it("supports custom ROLES_CLAIM and objects with a `permissions` property", async () => {
+    const identityClaim = "https://auth.example.org/api/identity"
     const auth = await importWithEnv({
       ROLES_CLAIM: identityClaim,
       ROLE_ADMIN: "shortener:admin",
@@ -343,10 +371,11 @@ describe("production fail-closed security & local dev bypass", () => {
   it("configures iron-session with 1-day default TTL, custom TTL override, and secure flag in production", async () => {
     const prodAuth = await importWithEnv({
       NODE_ENV: "production",
+      DOMAIN: "links.example.com",
       SESSION_SECRET: VALID_SECRET,
     })
     const prodOpts = prodAuth.getSessionOptions()
-    expect(prodOpts.cookieName).toBe("vigab_cc_session")
+    expect(prodOpts.cookieName).toBe("links_session")
     expect(prodOpts.ttl).toBe(24 * 60 * 60)
     expect(prodOpts.cookieOptions).toMatchObject({
       httpOnly: true,
@@ -476,12 +505,12 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       DOMAIN: "localhost:6111",
       OIDC_URL: "https://auth.vigab.cc",
       OIDC_CLIENT_ID: "vigab-confidential",
-      OIDC_CLIENT_SECRET: "super-secret-pocket-id-key",
+      OIDC_CLIENT_SECRET: "super-secret-provider-key",
       SESSION_SECRET: VALID_SECRET,
     })
     expect(confidentialAuth.getOIDCConfig()).toMatchObject({
       clientId: "vigab-confidential",
-      clientSecret: "super-secret-pocket-id-key",
+      clientSecret: "super-secret-provider-key",
       redirectUri: "http://localhost:6111/auth/openiddict",
       postLoginRoute: "http://localhost:6111/admin",
     })
@@ -489,8 +518,8 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
     expect(discoveryMock).toHaveBeenLastCalledWith(
       new URL("https://auth.vigab.cc"),
       "vigab-confidential",
-      "super-secret-pocket-id-key",
-      undefined,
+      "super-secret-provider-key",
+      expect.any(Function),
       undefined
     )
   })
@@ -503,7 +532,7 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       OIDC_CLIENT_ID: "vigab-client",
       OIDC_CLIENT_SECRET: "client-secret",
       SESSION_SECRET: VALID_SECRET,
-      ALLOWED_EMAILS: "gabriele@vigab.cc",
+      ALLOWED_EMAILS: "ada@example.com",
     })
 
     discoveryMock.mockResolvedValue({
@@ -536,14 +565,14 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
     authorizationCodeGrantMock.mockResolvedValue({
       access_token: "access-token-1",
       claims: () => ({
-        sub: "user-gabriele-1",
+        sub: "user-ada-1",
         groups: ["vigab-cc"],
       }),
     })
     fetchUserInfoMock.mockResolvedValue({
-      sub: "user-gabriele-1",
-      name: "Gabriele Viganò",
-      email: "gabriele@vigab.cc",
+      sub: "user-ada-1",
+      name: "Ada Example",
+      email: "ada@example.com",
       groups: undefined, // should not shadow ID token groups
     })
 
@@ -568,9 +597,9 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
     expect(mockSessionStore.role).toBe("admin")
     expect(mockSessionStore.roles).toEqual(["admin"])
     expect(mockSessionStore.userInfo).toEqual({
-      sub: "user-gabriele-1",
-      name: "Gabriele Viganò",
-      email: "gabriele@vigab.cc",
+      sub: "user-ada-1",
+      name: "Ada Example",
+      email: "ada@example.com",
     })
 
     // 3. /session reflects logged-in state
@@ -579,9 +608,9 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
     expect(await sessionRes.json()).toEqual({
       isLoggedIn: true,
       userInfo: {
-        sub: "user-gabriele-1",
-        name: "Gabriele Viganò",
-        email: "gabriele@vigab.cc",
+        sub: "user-ada-1",
+        name: "Ada Example",
+        email: "ada@example.com",
       },
       role: "admin",
       roles: ["admin"],
@@ -640,7 +669,7 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       "https://vigab.cc/admin?error=invalid_state"
     )
 
-    // Token grant throws (e.g. access_denied from Pocket ID group restriction)
+    // Token grant throws (e.g. access_denied from a group restriction)
     resetMockSession({
       codeVerifier: "pkce-verifier-123",
       state: "random-state-xyz",
@@ -754,5 +783,262 @@ describe("API and Server Actions authorization enforcement", () => {
       await actions.editUrlAction(1, { removeCodes: ["myalias"] })
     ).toEqual(forbidden)
     expect(await actions.deleteUrlAction("mycode")).toEqual(forbidden)
+  })
+})
+
+describe("providers that differ from the usual", () => {
+  const OIDC = {
+    NODE_ENV: "production",
+    DOMAIN: "links.example.com",
+    OIDC_URL: "https://auth.example.com",
+    OIDC_CLIENT_ID: "links",
+    SESSION_SECRET: VALID_SECRET,
+  }
+
+  it("gives roles by email, in upper or lower case", async () => {
+    const auth = await importWithEnv({
+      ROLES_CLAIM: "email",
+      ROLE_ADMIN: "Ada@example.com",
+      ROLE_BIO: "bob@example.com",
+    })
+    expect(auth.resolveRoles({ email: "ada@Example.com" })).toEqual(["admin"])
+    expect(auth.resolveRoles({ email: "bob@example.com" })).toEqual(["bio"])
+    expect(auth.resolveRoles({ email: "eve@example.com" })).toEqual([])
+    // Groups are names, and those can differ only by case.
+    const groups = await importWithEnv({ ROLE_ADMIN: "Admins" })
+    expect(groups.resolveRoles({ groups: ["admins"] })).toEqual([])
+  })
+
+  it("reads roles from objects and from nested claims", async () => {
+    const claim = "urn:zitadel:iam:org:project:roles"
+    const zitadel = await importWithEnv({ ROLES_CLAIM: claim, ROLE_ADMIN: "a" })
+    expect(
+      zitadel.resolveRoles({ [claim]: { a: { 1: "example.com" } } })
+    ).toEqual(["admin"])
+    expect(zitadel.resolveRoles({ [claim]: { a: false } })).toEqual([])
+
+    const keycloak = await importWithEnv({
+      ROLES_CLAIM: "realm_access.roles",
+      ROLE_ADMIN: "links-admin",
+    })
+    const roles = ["links-admin"]
+    expect(keycloak.resolveRoles({ realm_access: { roles } })).toEqual([
+      "admin",
+    ])
+    expect(keycloak.resolveRoles({ "realm_access.roles": roles })).toEqual([
+      "admin",
+    ])
+    expect(keycloak.resolveRoles({ realm_access: "links-admin" })).toEqual([])
+    // Never through what every object inherits.
+    const odd = await importWithEnv({
+      ROLES_CLAIM: "constructor.name",
+      ROLE_ADMIN: "Object",
+    })
+    expect(odd.resolveRoles({})).toEqual([])
+  })
+
+  it("asks for groups only when they are used and the provider has them", async () => {
+    const server = (scopes_supported?: string[]) =>
+      ({ issuer: "https://auth.example.com", scopes_supported }) as never
+    const usual = "openid profile email"
+    const mapped = await importWithEnv({ ...OIDC, ROLE_ADMIN: "admins" })
+    expect(mapped.getLoginScope(server(["openid", "groups"]))).toBe(
+      `${usual} groups`
+    )
+    expect(mapped.getLoginScope(server(["openid"]))).toBe(usual)
+    expect(mapped.getLoginScope(server())).toBe(usual)
+    const listed = await importWithEnv({ ...OIDC, ALLOWED_EMAILS: "a@b.c" })
+    expect(listed.getLoginScope(server(["groups"]))).toBe(usual)
+    const chosen = await importWithEnv({
+      ...OIDC,
+      ROLE_ADMIN: "admins",
+      OIDC_SCOPE: "openid",
+    })
+    expect(chosen.getLoginScope(server(["groups"]))).toBe("openid")
+  })
+
+  it.each([
+    [undefined, undefined, "post"],
+    [undefined, ["client_secret_basic"], "basic"],
+    [undefined, ["client_secret_basic", "client_secret_post"], "post"],
+    ["client_secret_basic", ["client_secret_post"], "basic"],
+  ])(
+    "with OIDC_CLIENT_AUTH=%s and %s sends the secret with %s",
+    async (OIDC_CLIENT_AUTH, token_endpoint_auth_methods_supported, method) => {
+      const auth = await importWithEnv({
+        ...OIDC,
+        OIDC_CLIENT_SECRET: "s",
+        OIDC_CLIENT_AUTH,
+      })
+      usedClientAuth.length = 0
+      await auth.getClientConfig()
+      discoveryMock.mock.lastCall?.[3]({
+        token_endpoint_auth_methods_supported,
+      })
+      expect(usedClientAuth).toEqual([`${method}:s`])
+    }
+  )
+
+  it("refuses emails that are not verified only when asked to", async () => {
+    const claims = { email: "ada@example.com" }
+    const policy = { ...OIDC, ALLOWED_EMAILS: claims.email }
+    const usual = await importWithEnv(policy)
+    expect(usual.resolveRoles({ ...claims, email_verified: false })).toEqual([
+      "admin",
+    ])
+
+    const strict = await importWithEnv({
+      ...policy,
+      OIDC_REQUIRE_VERIFIED_EMAIL: "true",
+    })
+    for (const email_verified of [false, "false", undefined, 1, null])
+      expect(strict.resolveRoles({ ...claims, email_verified })).toEqual([])
+    for (const email_verified of [true, "true"])
+      expect(strict.resolveRoles({ ...claims, email_verified })).toEqual([
+        "admin",
+      ])
+    // Sessions from before the setting say nothing, so they end.
+    const session = {
+      roles: ["admin" as const],
+      userInfo: { sub: "1", name: "Ada", email: claims.email },
+    }
+    expect(strict.getSessionRoles(session)).toEqual([])
+    expect(strict.getSessionRoles({ ...session, emailVerified: true })).toEqual(
+      ["admin"]
+    )
+  })
+
+  it("ends the session of the provider only with OIDC_LOGOUT", async () => {
+    const signedIn = {
+      isLoggedIn: true,
+      roles: ["admin" as const],
+      idToken: "the-id-token",
+    }
+    discoveryMock.mockResolvedValue({
+      serverMetadata: () => ({ end_session_endpoint: "https://x" }),
+    })
+    const logout = async (vars: Record<string, string>) => {
+      await importWithEnv({ ...OIDC, ...vars })
+      resetMockSession(signedIn)
+      const { GET } = await import("@/app/auth/logout/route")
+      const location = (await GET()).headers.get("location") ?? ""
+      expect(mockSessionStore.isLoggedIn).toBe(false)
+      expect(mockSessionStore.idToken).toBeUndefined()
+      return new URL(location)
+    }
+    expect((await logout({})).href).toBe("https://links.example.com/admin")
+    const elsewhere = await logout({ OIDC_LOGOUT: "true" })
+    expect(elsewhere.origin).toBe("https://auth.vigab.cc")
+    expect(Object.fromEntries(elsewhere.searchParams)).toEqual({
+      id_token_hint: "the-id-token",
+      post_logout_redirect_uri: "https://links.example.com/admin",
+    })
+    // A provider that is down must not keep anybody signed in here.
+    discoveryMock.mockRejectedValue(new Error("down"))
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {})
+    expect((await logout({ OIDC_LOGOUT: "true" })).pathname).toBe("/admin")
+    failed.mockRestore()
+  })
+
+  it("blocks cross-site logout CSRF on GET and POST", async () => {
+    await importWithEnv({ ...OIDC, OIDC_LOGOUT: "true" })
+    const { GET, POST } = await import("@/app/auth/logout/route")
+    resetMockSession({
+      isLoggedIn: true,
+      roles: ["admin"],
+      idToken: "the-id-token",
+    })
+    const crossGet = await GET(
+      new Request("https://links.example.com/auth/logout", {
+        headers: { "sec-fetch-site": "cross-site" },
+      })
+    )
+    expect(crossGet.headers.get("location")).toBe(
+      "https://links.example.com/admin"
+    )
+    expect(mockSessionStore.isLoggedIn).toBe(true)
+
+    const crossPost = await POST(
+      new Request("https://links.example.com/auth/logout", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      })
+    )
+    expect(crossPost.status).toBe(403)
+    expect(mockSessionStore.isLoggedIn).toBe(true)
+
+    const ownPost = await POST(
+      new Request("https://links.example.com/auth/logout", {
+        method: "POST",
+        headers: {
+          origin: "https://links.example.com",
+          "sec-fetch-site": "same-origin",
+        },
+      })
+    )
+    expect(ownPost.status).toBe(303)
+    expect(mockSessionStore.isLoggedIn).toBe(false)
+  })
+
+  it("does not split email claims on commas or spaces when ROLES_CLAIM=email", async () => {
+    const auth = await importWithEnv({
+      ...OIDC,
+      ROLES_CLAIM: "email",
+      ROLE_ADMIN: "owner@example.com",
+    })
+    expect(
+      auth.resolveRoles({ email: "attacker@evil.com,owner@example.com" })
+    ).toEqual([])
+    expect(
+      auth.resolveRoles({ email: "attacker@evil.com owner@example.com" })
+    ).toEqual([])
+    expect(auth.resolveRoles({ email: "OWNER@EXAMPLE.COM" })).toEqual(["admin"])
+  })
+
+  it("handles a Zitadel role literally named permissions", async () => {
+    const auth = await importWithEnv(OIDC)
+    expect(
+      auth.claimToRoleNames({
+        permissions: { "1": "org" },
+        admin: { "1": "org" },
+      })
+    ).toEqual(["permissions", "admin"])
+  })
+})
+
+describe("whether the sign-in with a password is there", () => {
+  const on = async (vars: Record<string, string>) =>
+    (
+      await importWithEnv({ SESSION_SECRET: VALID_SECRET, ...vars })
+    ).isLocalSignInEnabled()
+
+  it("is on by itself only where nothing speaks of a provider", async () => {
+    expect(await on({})).toBe(true)
+    for (const [name, value] of [
+      ["OIDC_URL", "https://x.example.com"],
+      ["OIDC_CLIENT_ID", "client"],
+      ["OIDC_CLIENT_SECRET", "secret"],
+      ["OIDC_SCOPE", "openid email"],
+      ["OIDC_CLIENT_AUTH", "client_secret_basic"],
+      ["OIDC_REQUIRE_VERIFIED_EMAIL", "true"],
+      ["OIDC_LOGOUT", "true"],
+      ["OIDC_REDIRECT_URI", "https://x.example.com/auth/openiddict"],
+      ["ALLOWED_EMAILS", "a@example.com"],
+      ["ALLOWED_SUBS", "sub-1"],
+      ["ROLE_ADMIN", "admins"],
+      ["ROLE_VIEWER", "viewers"],
+    ])
+      expect(await on({ [name]: value }), name).toBe(false)
+  })
+
+  it("follows LOCAL_SIGN_IN, but never without a real secret", async () => {
+    expect(await on({ LOCAL_SIGN_IN: "false" })).toBe(false)
+    expect(
+      await on({ LOCAL_SIGN_IN: "true", OIDC_URL: "https://x.example.com" })
+    ).toBe(true)
+    expect(await on({ LOCAL_SIGN_IN: "true", SESSION_SECRET: "" })).toBe(false)
+    expect(
+      await on({ SESSION_SECRET: "replace-with-at-least-32-random-characters" })
+    ).toBe(false)
   })
 })
