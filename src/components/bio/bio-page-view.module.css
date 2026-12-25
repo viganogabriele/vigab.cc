@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Attribute-scoped theme variants and responsive rules share descendants but apply to different page states. Preserve cascade order. */
 .page {
   container: bio-page / inline-size;
   position: relative;

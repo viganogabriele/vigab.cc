@@ -385,6 +385,24 @@ function isOwnOrigin({ headers }: NextRequest): boolean {
   return URL.canParse(origin) && new URL(origin).host === host
 }
 
+// Bound validation work before Zod can build an issue for every invalid item.
+// Allow large imports while also bounding the sum across nested collections.
+function withinCollectionLimits(body: unknown): boolean {
+  const pending: unknown[] = [body]
+  let remaining = 50000
+  while (pending.length) {
+    const value = pending.pop()
+    if (!value || typeof value !== "object") continue
+    if (Array.isArray(value) && value.length > 4096) return false
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue
+      if (--remaining < 0) return false
+      pending.push((value as Record<string, unknown>)[key])
+    }
+  }
+  return true
+}
+
 /**
  * ts-rest reads every body sent as JSON, also where none is expected, and
  * answers 500 when it is empty or broken. No `DELETE` takes a body, so there
@@ -400,7 +418,12 @@ async function handleWrite(request: NextRequest): Promise<Response> {
     return handler(new NextRequest(request.url, { method, headers }))
   }
   try {
-    await request.clone().json()
+    if (!withinCollectionLimits(await request.clone().json())) {
+      return Response.json(
+        { error: "Too many items in the request." },
+        { status: 413 }
+      )
+    }
   } catch {
     return Response.json(
       { error: "The request body is not valid JSON." },

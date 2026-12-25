@@ -16,6 +16,16 @@ it("sets the three headers on every response", async () => {
         },
       ],
     },
+    {
+      source: "/admin/:path*",
+      headers: [
+        {
+          key: "Content-Security-Policy",
+          value:
+            "base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src-attr 'none'",
+        },
+      ],
+    },
   ])
 })
 

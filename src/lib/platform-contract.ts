@@ -62,7 +62,7 @@ export const platformContract = c.router({
           .describe("False refuses a name that is already in use, with a 409"),
       })
       .strict(),
-    responses: { 204: z.void(), ...failures, 409: APIError },
+    responses: { 413: APIError, 204: z.void(), ...failures, 409: APIError },
     summary:
       "Rename a project or merge it into another; null takes its links out",
   },
@@ -77,7 +77,11 @@ export const platformContract = c.router({
     method: "POST",
     path: "/bulk",
     body: bulkEditSchema,
-    responses: { 200: z.object({ changed: z.number().int() }), ...failures },
+    responses: {
+      413: APIError,
+      200: z.object({ changed: z.number().int() }),
+      ...failures,
+    },
     summary:
       "Change tags, project, archive or part of the address of many links, or delete them",
   },
@@ -101,7 +105,7 @@ export const platformContract = c.router({
     path: "/history/:id/undo",
     pathParams: id,
     body: z.object({}),
-    responses: { 200: URLRecord, ...failures },
+    responses: { 413: APIError, 200: URLRecord, ...failures },
     summary: "Take back a change, or bring back a deleted link",
   },
   listMissing: {
@@ -129,7 +133,7 @@ export const platformContract = c.router({
     path: "/urls/:shortCode/qr-codes",
     pathParams: codeParams,
     body: qrCodeSchema,
-    responses: { 201: QrCodeRecord, ...failures },
+    responses: { 413: APIError, 201: QrCodeRecord, ...failures },
     summary: "Add a QR code for one place, counted on its own",
   },
   changeQrCode: {
@@ -137,7 +141,7 @@ export const platformContract = c.router({
     path: "/qr-codes/:id",
     pathParams: id,
     body: qrCodeSchema,
-    responses: { 204: z.void(), ...failures },
+    responses: { 413: APIError, 204: z.void(), ...failures },
     summary: "Change the name or the look of a QR code; its address stays",
   },
   removeQrCode: {
@@ -162,7 +166,7 @@ export const platformContract = c.router({
       name: pathText.pipe(presetName),
     }),
     body: z.record(z.unknown()),
-    responses: { 204: z.void(), ...failures },
+    responses: { 413: APIError, 204: z.void(), ...failures },
     summary: "Save or replace a preset",
   },
   removePreset: {
@@ -191,7 +195,11 @@ export const platformContract = c.router({
         .strict(),
       z.object({ from_url: destinationSchema }).strict(),
     ]),
-    responses: { 201: z.object({ url: z.string() }), ...failures },
+    responses: {
+      413: APIError,
+      201: z.object({ url: z.string() }),
+      ...failures,
+    },
     summary: "Store a PDF of up to 3 MB, sent in base64 or copied from a URL",
   },
   removeFile: {
@@ -228,7 +236,7 @@ export const platformContract = c.router({
           .regex(/^[\w-]{1,40}$/, "Use a short name like signup"),
       })
       .strict(),
-    responses: { 204: z.void(), 400: APIError, 404: APIError },
+    responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary: "Report that a click led to something, such as a signup",
   },
   listReports: {
@@ -242,6 +250,7 @@ export const platformContract = c.router({
     path: "/reports",
     body: createReportSchema,
     responses: {
+      413: APIError,
       201: z.object({ url: z.string(), record: SharedReport }),
       ...failures,
     },
@@ -265,6 +274,7 @@ export const platformContract = c.router({
     path: "/webhooks",
     body: createWebhookSchema,
     responses: {
+      413: APIError,
       201: z.object({ secret: z.string(), record: WebhookRecord }),
       ...failures,
     },
@@ -276,6 +286,7 @@ export const platformContract = c.router({
     pathParams: id,
     body: z.object({}),
     responses: {
+      413: APIError,
       200: z.object({
         ok: z.boolean(),
         status: z.number().nullable(),

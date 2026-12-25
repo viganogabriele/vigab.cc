@@ -16,3 +16,15 @@ export const SECURITY_HEADERS = [
     ],
   },
 ]
+
+// Keep the dashboard policy separate from the stricter short-link pages.
+export const ADMIN_HEADERS = {
+  source: "/admin/:path*",
+  headers: [
+    {
+      key: "Content-Security-Policy",
+      value:
+        "base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src-attr 'none'",
+    },
+  ],
+}

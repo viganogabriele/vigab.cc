@@ -991,19 +991,20 @@ describe("OpenAPI document generation", () => {
       "401",
       "403",
       "404",
+      "413",
     ])
     expect(Object.keys(doc.paths["/bio/blocks"].post.responses).sort()).toEqual(
-      ["201", "400", "401", "403", "404"]
+      ["201", "400", "401", "403", "404", "413"]
     )
     expect(
       Object.keys(doc.paths["/bio/blocks/{id}"].patch.responses).sort()
-    ).toEqual(["200", "400", "401", "403", "404"])
+    ).toEqual(["200", "400", "401", "403", "404", "413"])
     expect(
       Object.keys(doc.paths["/bio/blocks/{id}"].delete.responses).sort()
     ).toEqual(["204", "401", "403", "404"])
     expect(
       Object.keys(doc.paths["/bio/blocks/order"].put.responses).sort()
-    ).toEqual(["204", "400", "401", "403", "404"])
+    ).toEqual(["204", "400", "401", "403", "404", "413"])
 
     const putSchema =
       doc.paths["/bio/page"].put.requestBody?.content["application/json"].schema

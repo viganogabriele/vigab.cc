@@ -48,7 +48,12 @@ export const contract = c.router(
       method: "POST",
       path: "/urls",
       body: createUrlSchema,
-      responses: { 201: URLRecord, 400: APIError, 500: APIError },
+      responses: {
+        413: APIError,
+        201: URLRecord,
+        400: APIError,
+        500: APIError,
+      },
       summary: "Create a new short URL",
     },
     updateUrl: {
@@ -56,7 +61,7 @@ export const contract = c.router(
       path: "/urls/:shortCode",
       pathParams: codeParams,
       body: z.object({ url: destinationSchema }),
-      responses: { 200: URLRecord, 404: APIError },
+      responses: { 413: APIError, 200: URLRecord, 404: APIError },
       summary: "Update a short URL destination",
     },
     patchUrl: {
@@ -65,6 +70,7 @@ export const contract = c.router(
       pathParams: codeParams,
       body: patchUrlSchema,
       responses: {
+        413: APIError,
         200: URLRecord,
         400: APIError,
         404: APIError,
@@ -92,6 +98,7 @@ export const contract = c.router(
       pathParams: codeParams,
       body: tagSchema,
       responses: {
+        413: APIError,
         201: z.void(),
         400: APIError,
         404: APIError,
@@ -112,6 +119,7 @@ export const contract = c.router(
       pathParams: codeParams,
       body: aliasSchema,
       responses: {
+        413: APIError,
         201: AliasRecord,
         400: APIError,
         404: APIError,
@@ -132,6 +140,7 @@ export const contract = c.router(
       pathParams: codeParams.extend({ aliasCode: pathText }),
       body: z.object({}),
       responses: {
+        413: APIError,
         200: URLRecord,
         400: APIError,
         404: APIError,
@@ -179,7 +188,12 @@ export const contract = c.router(
       method: "POST",
       path: "/import/links",
       body: z.object({ csv: z.string().max(1_000_000) }),
-      responses: { 200: ImportResult, 400: APIError, 500: APIError },
+      responses: {
+        413: APIError,
+        200: ImportResult,
+        400: APIError,
+        500: APIError,
+      },
       summary: "Create up to 500 links from a CSV; invalid rows are reported",
     },
     listTokens: {
@@ -193,6 +207,7 @@ export const contract = c.router(
       path: "/tokens",
       body: createTokenSchema,
       responses: {
+        413: APIError,
         201: z.object({ token: z.string(), record: ApiTokenRecord }),
         400: APIError,
       },

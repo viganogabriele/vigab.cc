@@ -1,6 +1,12 @@
 import { getAuthContext, isOIDCConfigured } from "@/lib/auth"
 
 export async function GET() {
+  const response = await sessionResponse()
+  response.headers.set("Cache-Control", "private, no-store")
+  return response
+}
+
+async function sessionResponse() {
   try {
     const ctx = await getAuthContext()
     if (!ctx.authenticated) {

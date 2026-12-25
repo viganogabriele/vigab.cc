@@ -2,3 +2,16 @@ onlyBuiltDependencies:
   - '@tailwindcss/oxide'
   - sharp
   - vue-demi
+
+overrides:
+  sharp: 0.35.6
+  postcss@8: 8.5.35
+  ws@7: 7.5.14
+  source-map-js@1: 1.2.2
+  semver@7: 7.8.6
+  tar@7: 8.0.2
+  ts-deepmerge@6: 8.0.0
+
+# ts-deepmerge 8 exports merge by name. Adapt the OpenAPI generator's import.
+patchedDependencies:
+  '@anatine/zod-openapi@1.14.2': patches/zod-openapi.patch

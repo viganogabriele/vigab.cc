@@ -88,6 +88,13 @@ export async function GET(request: NextRequest) {
       ...stripUndefined(userinfo),
     }
 
+    // Never inherit verification from a different source than the address.
+    const source = userinfo.email !== undefined ? userinfo : claims
+    const email = pickNonEmptyString(source.email)
+    const email_verified = source.email_verified === true
+    mergedClaims.email = email
+    mergedClaims.email_verified = email_verified
+
     const sub = pickNonEmptyString(userinfo.sub, claims.sub)
     if (!sub) {
       throw new Error("OIDC response is missing subject identifier")
@@ -108,7 +115,8 @@ export async function GET(request: NextRequest) {
         userinfo.email,
         claims.email
       ),
-      email: pickNonEmptyString(userinfo.email, claims.email),
+      email,
+      email_verified,
     }
     session.roles = resolveRoles(mergedClaims)
     session.role = resolveRole(mergedClaims) ?? undefined
