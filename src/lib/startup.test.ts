@@ -20,8 +20,8 @@ beforeEach(() => {
 it("names each missing setting and shows how to write it", () => {
   const missing = missingSettings({})
   expect(missing).toHaveLength(2)
-  expect(missing[0]).toMatch(/^PUBLIC_URL: .*https:\/\/links\.example\.com/s)
-  expect(missing[1]).toMatch(/^DB_URL: .*postgresql:\/\//s)
+  expect(missing[0]).toMatch(/^PUBLIC_URL: [^]*https:\/\/links\.example\.com/)
+  expect(missing[1]).toMatch(/^DB_URL: [^]*postgresql:\/\//)
 })
 
 it("accepts every way to say the same", () => {

@@ -1,7 +1,15 @@
 "use client"
 
 import { LogIn, UserPlus } from "lucide-react"
-import { type ComponentProps, useActionState, useEffect, useId } from "react"
+import {
+  type ComponentProps,
+  type FormEvent,
+  startTransition,
+  useActionState,
+  useEffect,
+  useId,
+  useSyncExternalStore,
+} from "react"
 import { toast } from "sonner"
 import {
   type AccountFormState,
@@ -21,6 +29,36 @@ import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 
 const START: AccountFormState = { error: null }
+const never = () => () => {}
+
+/**
+ * Not the `action` of a form: React would empty the fields after a mistake,
+ * and the server does not answer to forms sent before the scripts have run. So
+ * the button waits for them, and `post` keeps passwords out of the address.
+ */
+function useAccountForm(
+  action: (
+    before: AccountFormState,
+    form: FormData
+  ) => Promise<AccountFormState>
+) {
+  const [state, send, pending] = useActionState(action, START)
+  const ready = useSyncExternalStore(
+    never,
+    () => true,
+    () => false
+  )
+  const form = {
+    method: "post",
+    className: "flex flex-col gap-3",
+    onSubmit: (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      startTransition(() => send(data))
+    },
+  }
+  return { state, form, disabled: pending || !ready }
+}
 /** The same as `MIN_ACCOUNT_PASSWORD`, whose file is only for the server. */
 const NEW_PASSWORD = { minLength: 12, maxLength: 128 }
 
@@ -64,9 +102,9 @@ const USERNAME = {
 }
 
 export function SignInForm() {
-  const [state, submit, pending] = useActionState(signIn, START)
+  const { state, form, disabled } = useAccountForm(signIn)
   return (
-    <form action={submit} className="flex flex-col gap-3">
+    <form {...form}>
       <Field {...USERNAME} autoFocus />
       <Field
         label="Password"
@@ -75,7 +113,7 @@ export function SignInForm() {
         autoComplete="current-password"
       />
       <Problem>{state.error}</Problem>
-      <Button type="submit" size="lg" disabled={pending}>
+      <Button type="submit" size="lg" disabled={disabled}>
         <LogIn />
         Sign in
       </Button>
@@ -84,9 +122,9 @@ export function SignInForm() {
 }
 
 export function SetupForm() {
-  const [state, submit, pending] = useActionState(createAccount, START)
+  const { state, form, disabled } = useAccountForm(createAccount)
   return (
-    <form action={submit} className="flex flex-col gap-3">
+    <form {...form}>
       <Field
         label="Setup code"
         name="code"
@@ -115,7 +153,7 @@ export function SetupForm() {
         {...NEW_PASSWORD}
       />
       <Problem>{state.error}</Problem>
-      <Button type="submit" size="lg" disabled={pending}>
+      <Button type="submit" size="lg" disabled={disabled}>
         <UserPlus />
         Create the account
       </Button>
@@ -146,7 +184,7 @@ export function PasswordDialog({
 }
 
 function PasswordForm({ done }: { done: () => void }) {
-  const [state, submit, pending] = useActionState(changePassword, START)
+  const { state, form, disabled } = useAccountForm(changePassword)
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each answer
   useEffect(() => {
     if (!state.done) return
@@ -154,7 +192,7 @@ function PasswordForm({ done }: { done: () => void }) {
     done()
   }, [state])
   return (
-    <form action={submit} className="flex flex-col gap-3">
+    <form {...form}>
       <Field
         label="Current password"
         name="current"
@@ -177,7 +215,7 @@ function PasswordForm({ done }: { done: () => void }) {
         {...NEW_PASSWORD}
       />
       <Problem>{state.error}</Problem>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={disabled}>
         Change password
       </Button>
     </form>

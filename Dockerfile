@@ -52,6 +52,7 @@ COPY --from=builder /app/.next/static ./.next/static
 # The command line for an admin who lost the password; Node runs it as it is.
 COPY --from=builder /app/scripts/admin.ts ./scripts/
 COPY --from=builder /app/src/lib/password.ts /app/src/lib/secret-files.ts ./src/lib/
+RUN echo '{ "type": "module" }' | tee scripts/package.json > src/package.json
 COPY LICENSE NOTICE ./
 
 # The application files stay owned by root, so the server cannot rewrite its

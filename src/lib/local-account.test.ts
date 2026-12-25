@@ -174,6 +174,7 @@ describe("the first setup", () => {
 
   it("prints the same code on every instance, and once in a while", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {})
+    vi.stubGlobal("__setupCodePrintedAt", undefined)
     const other = new LocalAccountService({ pool: holder.pool })
     await other.announceSetup()
     await other.announceSetup()
@@ -183,6 +184,7 @@ describe("the first setup", () => {
     expect(printed.replaceAll("-", "")).toContain(await code())
     await setUp()
     log.mockClear()
+    vi.stubGlobal("__setupCodePrintedAt", undefined)
     await new LocalAccountService({ pool: holder.pool }).announceSetup()
     expect(log).not.toHaveBeenCalled()
     log.mockRestore()

@@ -29,6 +29,8 @@ export type AccountResult =
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 const CODE_LENGTH = 16
 const CODE_LOG_MS = 10 * 60_000
+/** Shared by the startup and the pages, which load this file apart. */
+const printed = globalThis as { __setupCodePrintedAt?: number }
 
 const newKey = () => randomBytes(18).toString("base64url")
 
@@ -72,7 +74,6 @@ function sameCode(typed: string, code: string): boolean {
  */
 export class LocalAccountService {
   private pool: Pool
-  private announced = 0
 
   constructor(opts?: { pool?: Pool }) {
     this.pool = opts?.pool ?? getPool()
@@ -109,8 +110,8 @@ export class LocalAccountService {
 
   /** Writes the setup code in the log, for whoever runs the server. */
   async announceSetup(): Promise<void> {
-    if (Date.now() - this.announced < CODE_LOG_MS) return
-    this.announced = Date.now()
+    if (Date.now() - (printed.__setupCodePrintedAt ?? 0) < CODE_LOG_MS) return
+    printed.__setupCodePrintedAt = Date.now()
     const code = await this.getSetupCode()
     if (!code) return
     console.log(
