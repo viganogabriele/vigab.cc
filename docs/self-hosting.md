@@ -28,7 +28,7 @@ docker compose up -d
 docker compose logs app
 ```
 
-The log shows a setup code. Open <http://localhost:6111/admin>, type it, and choose
+After a few seconds the log shows a setup code. Open <http://localhost:6111/admin>, type it, and choose
 a username and a password.
 
 The first start makes random secrets and keeps them in the volume `secrets`; the
@@ -249,8 +249,8 @@ sign in again, and unique visitors of that day can count twice.
 To restore, also on another server with an empty installation:
 
 ```bash
-docker compose up -d db
 docker compose stop app
+docker compose up -d --wait db
 docker compose exec -T db pg_restore -U links -d links --clean --if-exists < links.dump
 docker compose up -d
 ```
@@ -322,6 +322,9 @@ from jsDelivr. Without internet, use `/openapi.json` with a viewer of your own.
   is revoked, also when whoever made it loses their role. It never opens the
   dashboard or the MCP server.
 - Passwords are stored with scrypt.
+- IP addresses and User-Agents of visitors are never written to the database. A
+  keyed hash, different every day and for each link, recognizes repeat visits, and
+  is deleted within 48 hours.
 - Pages of other sites that the app reads by itself, such as feeds and
   destinations, can never be private addresses of your network.
 - Found a problem? See [SECURITY.md](../SECURITY.md).

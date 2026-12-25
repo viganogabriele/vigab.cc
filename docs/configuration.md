@@ -17,7 +17,7 @@ works for the ones marked 📄.
 | --- | --- | --- |
 | `PUBLIC_URL` | – | The whole address where people open the site: `https://links.example.com`, or `http://192.168.1.10:6111` in a local network. This or `DOMAIN` is required. |
 | `DOMAIN` | – | Only the host, such as `links.example.com`. It means HTTPS, except for `localhost`. On Vercel it is the production domain of the project when you leave it out. |
-| `EXTRA_DOMAINS` | – | More domains that point to the same server, separated by commas. Every short link opens on them too, and a link can be made for one of them only. The dashboard and the bio pages stay on the main one. |
+| `EXTRA_DOMAINS` | – | More domains that point to the same server, separated by commas. Every short link opens on them too, and a link can be made for one of them only. The dashboard and the bio pages stay on the main one. With the `https` profile of Compose write a space after each comma. |
 | `PORT` | `6111` | Port the server listens on. |
 
 The address ends up in copied links and in printed QR codes, so the server does
