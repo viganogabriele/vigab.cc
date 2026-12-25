@@ -18,7 +18,7 @@ it("sets the three headers on every response", async () => {
       ],
     },
     {
-      source: "/admin",
+      source: ADMIN_HEADERS.source,
       headers: [
         {
           key: "Content-Security-Policy",
@@ -30,15 +30,23 @@ it("sets the three headers on every response", async () => {
   ])
 })
 
-it("gives the dashboard policy to /admin alone", () => {
+it("gives the dashboard policy to plain and encoded /admin only", () => {
   const { match } = buildCustomRoute(
     "header",
     ADMIN_HEADERS,
     "",
     nextConfig.experimental?.caseSensitiveRoutes
   )
-  expect(match("/admin")).toBeTruthy()
-  for (const path of ["/Admin", "/admin/x", "/administrator", "/x/admin"])
+  for (const path of ["/admin", "/%61dmin", "/%61%64%6D%69%6e"])
+    expect(match(path)).toBeTruthy()
+  for (const path of [
+    "/Admin",
+    "/%41dmin",
+    "/admin/x",
+    "/%61dmin/x",
+    "/administrator",
+    "/x/admin",
+  ])
     expect(match(path)).toBe(false)
 })
 
