@@ -138,6 +138,9 @@ export async function runDailyJobs({ inRequest = true } = {}) {
         data: { short_code: shortCode, original_url: url, error },
       })
     },
+  }).catch((error) => {
+    console.error('The daily job "checkLinks" failed:', error)
+    return null
   })
   if (inRequest) revalidateBio()
   await webhookService.flush({ budgetMs: 10_000 }).catch(() => {

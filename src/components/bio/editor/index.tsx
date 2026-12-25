@@ -46,6 +46,7 @@ import {
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { saveFile } from "@/lib/qr-files"
+import { makeAliasUrl } from "@/lib/site-url"
 import { cn } from "@/lib/utils"
 import type { BioScreen } from "../bio-presentation"
 import { AddDialog, type Placement } from "./add-dialog"
@@ -239,7 +240,7 @@ function Editor({
         JSON.stringify(
           exportDocument(draft, ({ url_id, short_code }) => {
             const code = short_code ?? links.get(url_id ?? 0)?.short_code
-            return code ? `${site}/${code}` : null
+            return code ? makeAliasUrl(site, code) : null
           }),
           null,
           2
@@ -608,9 +609,7 @@ function Editor({
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!online}
-                onSelect={() =>
-                  copyToClipboard(`${window.location.origin}/${slug ?? ""}`)
-                }
+                onSelect={() => copyToClipboard(`${site}/${slug ?? ""}`)}
               >
                 <Copy /> Copy link
               </DropdownMenuItem>

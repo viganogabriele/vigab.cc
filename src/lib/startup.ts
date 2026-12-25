@@ -7,6 +7,7 @@ import {
 } from "./auth"
 import { isPlaceholderSecret } from "./placeholder-secret"
 import { isPlainHttp, siteHostname, siteUrl } from "./site"
+import { isLocalHost } from "./site-url"
 
 type Settings = Record<string, string | undefined>
 
@@ -47,7 +48,7 @@ export function settingsWarnings(): string[] {
     )
   if (env.CRON_SECRET && isPlaceholderSecret(env.CRON_SECRET))
     warnings.push("CRON_SECRET is still an example, so it is ignored.")
-  if (isPlainHttp() && !["localhost", "127.0.0.1"].includes(siteHostname()))
+  if (isPlainHttp() && !isLocalHost(siteHostname()))
     warnings.push(
       `${siteUrl()} uses plain HTTP: passwords and sessions can be read on the network.`
     )

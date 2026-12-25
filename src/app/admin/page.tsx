@@ -21,6 +21,7 @@ import {
 import { localAccount } from "@/lib/local-account"
 import { PROJECT } from "@/lib/project"
 import { isPlainHttp, siteHostname } from "@/lib/site"
+import { isLocalHost } from "@/lib/site-url"
 
 /**
  * Auth state depends on runtime environment variables and cookies; never
@@ -39,7 +40,7 @@ function siteNotices(): SiteNotice[] {
       text: "The page /privacy does not say yet who is responsible for the data of your visitors.",
       href: docs("configuration.md#privacy-page"),
     })
-  if (isPlainHttp() && !["localhost", "127.0.0.1"].includes(siteHostname()))
+  if (isPlainHttp() && !isLocalHost(siteHostname()))
     notices.push({
       id: "http",
       text: "This site uses plain HTTP, so passwords can be read on the network. Use it only on a network you trust.",

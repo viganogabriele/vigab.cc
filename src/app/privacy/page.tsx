@@ -19,14 +19,14 @@ export const metadata: Metadata = {
     "How this URL shortener collects minimal, anonymous, aggregated click analytics.",
 }
 
-const LINK = /(https:\/\/[^\s<>()]*[^\s<>().,;:])/
+const LINK = /(https:\/\/[^\s<>()"']*[^\s<>().,;:"'])/
 
 /** Text of the settings, with its web addresses made into links. */
 function Prose({ text }: { text: string }) {
-  return text.split(LINK).map((part) =>
+  return text.split(LINK).map((part, index) =>
     LINK.test(part) ? (
       <a
-        key={part}
+        key={`${index}:${part}`}
         href={part}
         target="_blank"
         rel="noopener noreferrer"
@@ -76,16 +76,26 @@ export default function PrivacyPage() {
           anonymous click statistics. This page explains exactly what is and
           isn&apos;t collected.
         </p>
-        {controller && (
+        {(controller || contact) && (
           <p className="text-sm text-muted-foreground">
-            Data controller: <strong>{controller}</strong>
-            {contact && (
+            {controller ? (
               <>
-                {", contact "}
-                <Contact>{contact}</Contact>
+                Data controller: <strong>{controller}</strong>
+                {contact && (
+                  <>
+                    {", contact "}
+                    <Contact>{contact}</Contact>
+                  </>
+                )}
+                .
               </>
+            ) : (
+              contact && (
+                <>
+                  Contact: <Contact>{contact}</Contact>.
+                </>
+              )
             )}
-            .
           </p>
         )}
       </div>
@@ -336,8 +346,8 @@ export default function PrivacyPage() {
             <CardTitle>Hosting & data transfers</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
-            {hosting.map((paragraph) => (
-              <p key={paragraph}>
+            {hosting.map((paragraph, index) => (
+              <p key={`${index}:${paragraph.slice(0, 32)}`}>
                 <Prose text={paragraph} />
               </p>
             ))}

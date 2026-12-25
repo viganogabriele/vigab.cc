@@ -279,7 +279,7 @@ export function EventFields({
           <Input
             id={id}
             maxLength={140}
-            placeholder="Aula Magna, Milano"
+            placeholder="Main Hall"
             value={block.extra?.location ?? ""}
             onChange={(e) => set({ location: e.target.value }, "location")}
           />

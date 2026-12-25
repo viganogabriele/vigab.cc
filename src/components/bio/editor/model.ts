@@ -264,7 +264,8 @@ export function blockProblem(b: Block): string | null {
     if (!b.title.trim()) return "Add a city."
     if (!cityCoordinates(b.subtitle ?? ""))
       return "Add latitude and longitude, like 45.5, 9.2."
-    if (!validZone(b.content ?? "")) return "Add a time zone, like Europe/Rome."
+    if (!validZone(b.content ?? ""))
+      return "Add a time zone, like Europe/London."
   }
   const text = b.content ?? ""
   if (b.block_type === "stats") {
@@ -333,7 +334,7 @@ export function pageProblem(page: BioPagePutInput): string | null {
 
 /* Destinations */
 
-/** Turn what people type or paste ("example.com", "me@x.it") into a link. */
+/** Turn what people type or paste ("example.com", "name@example.com") into a link. */
 export function normalizeDestination(raw: string): string | null {
   const value = raw.trim()
   if (!value) return null
@@ -495,10 +496,10 @@ export const services: Service[] = (
     ["github", "GitHub", "https://github.com/", "username"],
     ["x", "X", "https://x.com/", "username"],
     ["mail", "Email", "mailto:", "name@example.com"],
-    ["whatsapp", "WhatsApp", "https://wa.me/", "39 333 1234567"],
+    ["whatsapp", "WhatsApp", "https://wa.me/", "1 555 0100"],
     ["telegram", "Telegram", "https://t.me/", "username"],
-    ["phone", "Phone", "tel:", "+39 333 1234567"],
-    ["phone", "SMS", "sms:", "+39 333 1234567"],
+    ["phone", "Phone", "tel:", "+1 555 0100"],
+    ["phone", "SMS", "sms:", "+1 555 0100"],
     ["spotify", "Spotify", "https://open.spotify.com/user/", "username"],
     ["discord", "Discord", "https://discord.gg/", "invite"],
     ["threads", "Threads", "https://threads.com/@", "username"],

@@ -1227,6 +1227,7 @@ export function BioPageView({
         <Optional>
           <ShareSheet
             title={page.display_name}
+            site={site}
             // Shorter than /p/<slug>, so the squares of the code are larger.
             path={`/${page.slug ?? ""}`}
             photo={qr.photo}

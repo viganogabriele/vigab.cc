@@ -111,7 +111,7 @@ function LocationFields({ block, update }: Props) {
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Europe/Rome"
+            placeholder="Europe/London"
             value={block.content ?? ""}
             onChange={(e) =>
               update({ content: e.target.value.trim() || null }, "content")

@@ -7,6 +7,10 @@ const PORT = 6111
 
 const flag = z.enum(["true", "false"]).optional()
 
+/** Skip reading `*_FILE` paths during builds when validation is disabled. */
+const secret = (name: string) =>
+  process.env.SKIP_ENV_VALIDATION ? process.env[name] : readSecret(name)
+
 /** Every problem on its own line, with the name of the variable. */
 export const describeIssues = (
   issues: readonly { message: string; path?: readonly unknown[] }[]
@@ -29,7 +33,7 @@ export const env = createEnv({
       .string()
       .refine(
         (publicUrl) => parseSiteUrl({ publicUrl }) !== null,
-        "Write the whole address, like https://links.example.com"
+        "Write only the origin, like https://links.example.com (subpaths are not supported)"
       )
       .optional(),
     DOMAIN: z
@@ -45,7 +49,14 @@ export const env = createEnv({
     // A square picture: an address, a `data:` URL or a file on the server.
     SITE_LOGO: z.string().optional(),
     // Whoever changes the program must offer their source code to the users.
-    SOURCE_URL: z.string().url().optional(),
+    SOURCE_URL: z
+      .string()
+      .url()
+      .refine(
+        (value) => /^https?:\/\//i.test(value),
+        "SOURCE_URL must start with http:// or https://"
+      )
+      .optional(),
 
     // Who answers for the data of the visitors, shown at /privacy.
     PRIVACY_CONTROLLER: z.string().max(200).optional(),
@@ -159,17 +170,17 @@ export const env = createEnv({
     DB_HOST: process.env.DB_HOST,
     DB_PORT: process.env.DB_PORT,
     DB_USER: process.env.DB_USER,
-    DB_PASS: readSecret("DB_PASS"),
+    DB_PASS: secret("DB_PASS"),
     DB_NAME: process.env.DB_NAME,
     NODE_ENV: process.env.NODE_ENV,
-    DB_URL: readSecret("DB_URL") || readSecret("DATABASE_URL"),
+    DB_URL: secret("DB_URL") || secret("DATABASE_URL"),
     ALLOW_ANONYMOUS_LOCAL_ADMIN: process.env.ALLOW_ANONYMOUS_LOCAL_ADMIN,
-    SESSION_SECRET: readSecret("SESSION_SECRET"),
+    SESSION_SECRET: secret("SESSION_SECRET"),
     SESSION_TTL_DAYS: process.env.SESSION_TTL_DAYS,
     LOCAL_SIGN_IN: process.env.LOCAL_SIGN_IN,
     OIDC_URL: process.env.OIDC_URL,
     OIDC_CLIENT_ID: process.env.OIDC_CLIENT_ID,
-    OIDC_CLIENT_SECRET: readSecret("OIDC_CLIENT_SECRET"),
+    OIDC_CLIENT_SECRET: secret("OIDC_CLIENT_SECRET"),
     OIDC_SCOPE: process.env.OIDC_SCOPE,
     OIDC_CLIENT_AUTH: process.env.OIDC_CLIENT_AUTH,
     OIDC_REQUIRE_VERIFIED_EMAIL: process.env.OIDC_REQUIRE_VERIFIED_EMAIL,
@@ -182,9 +193,9 @@ export const env = createEnv({
     ROLE_URLS: process.env.ROLE_URLS,
     ROLE_BIO: process.env.ROLE_BIO,
     ROLE_VIEWER: process.env.ROLE_VIEWER,
-    ANALYTICS_HASH_SECRET: readSecret("ANALYTICS_HASH_SECRET"),
-    CRON_SECRET: readSecret("CRON_SECRET"),
-    GITHUB_TOKEN: readSecret("GITHUB_TOKEN"),
+    ANALYTICS_HASH_SECRET: secret("ANALYTICS_HASH_SECRET"),
+    CRON_SECRET: secret("CRON_SECRET"),
+    GITHUB_TOKEN: secret("GITHUB_TOKEN"),
     CLIENT_IP_HEADER: process.env.CLIENT_IP_HEADER,
     GEO_COUNTRY_HEADER: process.env.GEO_COUNTRY_HEADER,
   },
