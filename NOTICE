@@ -1,5 +1,5 @@
 vigab.cc
-Copyright (C) 2025-2026 Gabriele Viganò
+Copyright (C) 2025-2026 Gabriele Viganò and contributors
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU Affero General Public License, version 3, as published by
@@ -17,8 +17,8 @@ This project began as a copy of https://github.com/PoliNetworkOrg/polinet.cc at
 commit f319fd86 (7 December 2025). The commits up to that one are in the
 history of this repository, with their authors:
 
-  Copyright (c) 2025 Tommaso Morganti
-  Copyright (c) 2025 Lorenzo Corallo
+  Copyright (c) 2025-2026 Tommaso Morganti
+  Copyright (c) 2025-2026 Lorenzo Corallo
 
 The sign-in with OpenID Connect was later written starting from the one that
 the same people had added to polinet.cc in September and October 2026.
@@ -54,8 +54,8 @@ Files of others in this repository
 ==================================
 
 src/assets/noto-sans-*.woff
-  Noto Sans, reduced to Latin characters. Copyright The Noto Project Authors.
-  Apache License 2.0, in src/assets/noto-sans-LICENSE.txt.
+  Noto Sans, reduced to Latin characters. Copyright 2022 The Noto Project
+  Authors. SIL Open Font License 1.1, in src/assets/noto-sans-LICENSE.txt.
 
 src/components/bio/land.json
   Sampled from Natural Earth (public domain) through world-atlas 2.0.2.
