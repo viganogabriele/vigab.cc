@@ -95,7 +95,7 @@ it("keeps links, tokens, sessions and pages", async () => {
   expect(opened.headers.get("location")).toBe("https://example.org/")
 
   const bio = await new BioService({ pool: holder.pool }).getPublicPage(null)
-  expect(bio?.live.page).toMatchObject({
+  expect(bio?.live?.page).toMatchObject({
     theme_preset: "gabriele",
     lang: "it",
   })

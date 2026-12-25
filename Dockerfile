@@ -49,6 +49,11 @@ COPY --from=builder /app/public* ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 
+# The command line for an admin who lost the password; Node runs it as it is.
+COPY --from=builder /app/scripts/admin.ts ./scripts/
+COPY --from=builder /app/src/lib/password.ts /app/src/lib/secret-files.ts ./src/lib/
+COPY LICENSE NOTICE ./
+
 # The application files stay owned by root, so the server cannot rewrite its
 # own code. It only writes the Next.js data cache.
 RUN mkdir -p .next/cache && chown node:node .next/cache
@@ -58,6 +63,10 @@ EXPOSE 6111
 
 ENV PORT=6111
 ENV HOSTNAME="0.0.0.0"
+
+# Also says "unhealthy" when the database does not answer.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
+  CMD wget -qO /dev/null "http://127.0.0.1:$PORT/api/health" || exit 1
 
 # server.js is created by next build from the standalone output
 # https://nextjs.org/docs/pages/api-reference/next-config-js/output

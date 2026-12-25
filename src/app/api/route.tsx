@@ -42,7 +42,7 @@ const html = `<!doctype html>
     <script src="${SCALAR_URL}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
     <script type="text/javascript">
       if (!window.Scalar) document.getElementById('app').innerHTML =
-        '<p style="font: 16px system-ui; padding: 2rem">The viewer of this page comes from cdn.jsdelivr.net, which cannot be reached now. ' +
+        '<p style="font: 16px system-ui; padding: 2rem">The viewer of this page is downloaded from the internet, and it could not be reached. ' +
         'The whole description of the API is in <a href="/openapi.json">/openapi.json</a>, for any OpenAPI viewer.</p>'
     </script>
     <script type="text/javascript">

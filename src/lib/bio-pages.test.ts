@@ -528,7 +528,7 @@ it("gives chats and social networks a complete card", () => {
     description: "One two",
     alternates: { canonical: "/", languages: { en: "/links?lang=en" } },
     openGraph: {
-      siteName: "https://a.it",
+      siteName: "a.it",
       url: "/",
       locale: "it_IT",
       alternateLocale: "en_US",
