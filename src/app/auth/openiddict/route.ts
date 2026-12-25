@@ -125,7 +125,10 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    if (!session.emailVerified && getAllowedEmails())
+    if (
+      !session.emailVerified &&
+      (getAllowedEmails() || env.ROLES_CLAIM === "email")
+    )
       console.warn(
         env.OIDC_REQUIRE_VERIFIED_EMAIL === "true"
           ? "The provider did not say that the email of this account is verified, so it gets no role (OIDC_REQUIRE_VERIFIED_EMAIL)"
