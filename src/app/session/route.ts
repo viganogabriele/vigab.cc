@@ -1,4 +1,4 @@
-import { getAuthContext, isOIDCConfigured } from "@/lib/auth"
+import { getAuthContext, isSignInConfigured } from "@/lib/auth"
 
 export async function GET() {
   const response = await sessionResponse()
@@ -12,7 +12,7 @@ async function sessionResponse() {
     if (!ctx.authenticated) {
       return Response.json({
         isLoggedIn: false,
-        configured: isOIDCConfigured(),
+        configured: isSignInConfigured(),
       })
     }
     return Response.json({

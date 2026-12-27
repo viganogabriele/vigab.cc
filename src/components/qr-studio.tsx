@@ -87,7 +87,7 @@ export function useQrStyle() {
   return [style, change] as const
 }
 
-const SAMPLE = "vigab"
+const SAMPLE = "links"
 /** Parts of the sample code worth a closer look: its middle and a corner. */
 const MIDDLE = "115 115 100 100"
 const CORNER = "32 32 88 88"

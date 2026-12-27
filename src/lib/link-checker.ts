@@ -1,8 +1,8 @@
 import type { Pool } from "pg"
-import { env } from "@/env"
 import { getPool } from "./db"
 import { BROKEN_AFTER } from "./link-access"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
+import { siteHostname, siteUrl } from "./site"
 
 export interface LinkCheck {
   status: number | null
@@ -55,10 +55,10 @@ export async function checkLink(
         method,
         timeoutMs,
         // Our own links would count a visit, or use up a one-time link.
-        blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+        blockedHosts: [siteHostname(), `www.${siteHostname()}`],
         headers: {
           Accept: "text/html,*/*",
-          "User-Agent": `Mozilla/5.0 (compatible; LinkCheck/1.0; +https://${env.DOMAIN})`,
+          "User-Agent": `Mozilla/5.0 (compatible; LinkCheck/1.0; +${siteUrl()})`,
         },
       })
       return { status, error: statusError(status) }

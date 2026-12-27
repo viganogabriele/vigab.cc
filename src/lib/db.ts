@@ -3,8 +3,8 @@ import { env } from "@/env"
 import { DATABASE_BOOTSTRAP_SQL } from "./db-schema"
 
 const globalForDb = globalThis as typeof globalThis & {
-  __vigabPgPool?: Pool
-  __vigabDbInitPromise?: Promise<void>
+  __pgPool?: Pool
+  __dbInitPromise?: Promise<void>
 }
 
 export interface BuildPoolConfigInput {
@@ -44,7 +44,7 @@ export function buildPoolConfig(input: BuildPoolConfigInput): PoolConfig {
 }
 
 export function getPool(): Pool {
-  if (!globalForDb.__vigabPgPool) {
+  if (!globalForDb.__pgPool) {
     const pool = new Pool(
       buildPoolConfig({
         dbUrl: env.DB_URL,
@@ -61,9 +61,9 @@ export function getPool(): Pool {
     pool.on("error", (err) => {
       console.error("Unexpected idle PostgreSQL client error:", err)
     })
-    globalForDb.__vigabPgPool = pool
+    globalForDb.__pgPool = pool
   }
-  return globalForDb.__vigabPgPool
+  return globalForDb.__pgPool
 }
 
 /**
@@ -74,18 +74,18 @@ export function getPool(): Pool {
 export async function ensureDatabaseInitialized(
   pool: Pool = getPool()
 ): Promise<void> {
-  if (!globalForDb.__vigabDbInitPromise) {
-    globalForDb.__vigabDbInitPromise = pool
+  if (!globalForDb.__dbInitPromise) {
+    globalForDb.__dbInitPromise = pool
       .query(DATABASE_BOOTSTRAP_SQL)
       .then(() => {
         console.log("Database initialized and migrated successfully")
       })
       .catch((error) => {
-        globalForDb.__vigabDbInitPromise = undefined
+        globalForDb.__dbInitPromise = undefined
         throw error
       })
   }
-  return globalForDb.__vigabDbInitPromise
+  return globalForDb.__dbInitPromise
 }
 
 /**

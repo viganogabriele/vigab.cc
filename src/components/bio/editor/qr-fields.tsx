@@ -76,7 +76,7 @@ export function QrFields({
               alt=""
               className="aspect-square w-full max-w-16 rounded-sm"
               src={svgSource(
-                renderQr("vigab", cardQrStyle(look, pageStyle)).svg
+                renderQr("links", cardQrStyle(look, pageStyle)).svg
               )}
             />
           ),

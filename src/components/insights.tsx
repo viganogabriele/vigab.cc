@@ -9,7 +9,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { AnalyticsDialog } from "./analytics-dialog"
 import { request } from "./bio/editor/api"
-import { useDomain } from "./domain-provider"
+import { useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { OverviewView } from "./overview"
 import { ProjectFilter } from "./project-filter"
@@ -180,7 +180,7 @@ function ReportsDialog({
 
 /** All links together, next to the period before. */
 export function Insights({ canWrite }: { canWrite: boolean }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const [days, setDays] = useState<"7" | "30" | "90" | "365" | "all">("30")
   const [project, setProject] = useState<string>()
   const [bots, setBots] = useState(false)
@@ -263,7 +263,7 @@ export function Insights({ canWrite }: { canWrite: boolean }) {
               isPlaceholderData && "opacity-60"
             )}
           >
-            <OverviewView overview={data} domain={domain} onLink={setLink} />
+            <OverviewView overview={data} site={site} onLink={setLink} />
           </div>
         )}
       </CardContent>

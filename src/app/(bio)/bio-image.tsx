@@ -4,13 +4,13 @@ import { unstable_cache } from "next/cache"
 import { ImageResponse } from "next/og"
 import sharp from "sharp"
 import { resolveBioLook } from "@/components/bio/bio-presentation"
-import { env } from "@/env"
 import { MAX_IMAGE_PIXELS } from "@/lib/bio-assets"
 import { BIO_CACHE_TAG, getBioPageCached } from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { bioPath, PREVIEW_SIZE, previewVersion } from "@/lib/bio-seo"
 import { bioService } from "@/lib/bio-service"
 import type { BioPage } from "@/lib/schemas"
+import { siteHost } from "@/lib/site"
 import { ImageScene, imageBackground, WORDS_END } from "./bio-image-art"
 
 const SIDE_PADDING = 80
@@ -203,7 +203,7 @@ async function draw(page: BioPage) {
             color: colors["--bio-accent"],
           }}
         >
-          {env.DOMAIN + (page.slug ? bioPath(page.slug) : "")}
+          {siteHost() + (page.slug ? bioPath(page.slug) : "")}
         </div>
       </div>
       {image && (

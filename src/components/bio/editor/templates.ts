@@ -118,7 +118,7 @@ export const TEMPLATES = {
           bento_size: "4x1",
           extra: {
             ends_at: ends,
-            location: "Aula Magna, Milano",
+            location: "Main Hall",
             time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           },
         },
@@ -189,21 +189,20 @@ export const TEMPLATES = {
       {
         block_type: "embed",
         title: "Where we are",
-        direct_url:
-          "https://www.google.com/maps?q=Piazza+Leonardo+da+Vinci,+Milano",
+        direct_url: "https://www.google.com/maps?q=1+Main+Street",
         bento_size: "4x1",
       },
       {
         block_type: "link",
         title: "Write to us",
         direct_url:
-          "https://wa.me/393331234567?text=Hi!%20I%20would%20like%20to%20book%20a%20table.",
+          "https://wa.me/15550100?text=Hi!%20I%20would%20like%20to%20book%20a%20table.",
         icon_key: "whatsapp",
       },
       {
         block_type: "link",
         title: "Call us",
-        direct_url: "tel:+393331234567",
+        direct_url: "tel:+15550100",
         icon_key: "phone",
       },
     ],

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { isInterrupted, mayReload } from "@/lib/page-recovery"
+import { siteIcon } from "@/lib/site-url"
 
 const words = {
   it: {
@@ -56,11 +57,11 @@ export function PageCrash({ error }: { error: Error }) {
         <div role="alert" className="grid w-full max-w-xs gap-4 text-center">
           {/* biome-ignore lint/performance/noImgElement: must work when the rest does not */}
           <img
-            src="/favicon-dark.png?v=10"
+            src={siteIcon(192)}
             alt=""
             width={56}
             height={56}
-            className="mx-auto"
+            className="mx-auto rounded-xl"
           />
           <h1 className="text-xl font-semibold">{t.title}</h1>
           <p className="text-sm text-neutral-300">{t.text}</p>

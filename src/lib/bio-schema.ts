@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS bio_pages (
       (${themes})),
   accent_color  CHAR(7)
     CONSTRAINT bio_pages_accent_chk CHECK (accent_color ~ '^#[0-9a-fA-F]{6}$'),
-  lang          VARCHAR(8)   NOT NULL DEFAULT 'it',
+  lang          VARCHAR(8)   NOT NULL DEFAULT 'en',
   display_name  VARCHAR(100) NOT NULL,
   badge_text    VARCHAR(80),
   bio           TEXT NOT NULL DEFAULT ''
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS bio_pages (
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Al massimo una pagina radice
+-- At most one main page
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bio_pages_single_root
   ON bio_pages (is_root) WHERE is_root;
 
@@ -78,21 +78,21 @@ CREATE TABLE IF NOT EXISTS bio_blocks (
 
   CONSTRAINT bio_blocks_schedule_chk
     CHECK (starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at),
-  -- Un blocco non può avere due destinazioni
+  -- A block cannot lead to two places
   CONSTRAINT bio_blocks_single_target_chk
     CHECK (url_id IS NULL OR direct_url IS NULL),
-  -- link e social devono avere una destinazione
+  -- link and social must lead somewhere
   CONSTRAINT bio_blocks_target_required_chk
     CHECK (block_type NOT IN ('link', 'social') OR url_id IS NOT NULL OR direct_url IS NOT NULL),
-  -- section, text e copy non hanno destinazione
+  -- section, text and copy lead nowhere
   CONSTRAINT bio_blocks_target_forbidden_chk
     CHECK (block_type NOT IN ('section', 'text', 'copy') OR (url_id IS NULL AND direct_url IS NULL)),
-  -- Riordino in un'unica transazione senza collisioni intermedie
+  -- Blocks change order in one transaction without colliding halfway
   CONSTRAINT bio_blocks_position_uq
     UNIQUE (page_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 
--- Serve anche al controllo ON DELETE RESTRICT quando si cancella un URL
+-- Also for the ON DELETE RESTRICT check when a link is deleted
 CREATE INDEX IF NOT EXISTS idx_bio_blocks_url_id ON bio_blocks (url_id);
 
 -- Uploaded avatars and card images, served from /bio-assets/<name>
@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS bio_block_clicks (
 -- Compatibility changes for databases created before these options existed
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS style JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS vcard JSONB;
+ALTER TABLE bio_pages ALTER COLUMN lang SET DEFAULT 'en';
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS color CHAR(7)
   CONSTRAINT bio_blocks_color_chk CHECK (color ~ '^#[0-9a-fA-F]{6}$');
 ALTER TABLE bio_pages DROP CONSTRAINT IF EXISTS bio_pages_theme_chk;

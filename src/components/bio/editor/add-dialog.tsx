@@ -32,7 +32,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { useDebounce } from "use-debounce"
-import { useDomain } from "@/components/domain-provider"
+import { useSiteUrl } from "@/components/domain-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -132,7 +132,7 @@ function AddContent({ placement, readUrls, add }: Props) {
   const [service, setService] = useState<Service | null>(null)
   const [showAll, setShowAll] = useState(false)
   const iconsOnly = placement === "social"
-  const domain = useDomain()
+  const site = useSiteUrl()
   const [uploading, run] = useAction()
   const addFile = (file: File | undefined) =>
     file &&
@@ -140,7 +140,7 @@ function AddContent({ placement, readUrls, add }: Props) {
       const { url } = await uploadFile(file)
       add(
         newBlock({
-          direct_url: new URL(url, `https://${domain}`).href,
+          direct_url: new URL(url, site).href,
           title: file.name.replace(/\.pdf$/i, "").slice(0, 80),
           subtitle: "PDF",
           icon_key: "download",

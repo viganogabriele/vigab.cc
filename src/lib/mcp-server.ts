@@ -3,6 +3,7 @@ import { z } from "zod"
 import { bioDocumentSchema } from "./bio-contract"
 import { QR_LOOK_NAMES } from "./qr-config"
 import { GetUrlsQueryParams } from "./schemas"
+import { hostOf, type SiteUrl } from "./site-url"
 import {
   BIO_QR_MAX_BYTES,
   BIO_QR_SIZES,
@@ -87,11 +88,11 @@ const WRITE = { readOnlyHint: false, destructiveHint: false }
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true }
 
 /** MCP tools over the REST API: validation and cache handling stay there. */
-export function createMcpServer(api: ApiCall, domain: string) {
+export function createMcpServer(api: ApiCall, site: SiteUrl) {
   const server = new McpServer(
-    { name: "vigab.cc", version: "1.0.0" },
+    { name: hostOf(site), version: "1.0.0" },
     {
-      instructions: `Manage the short links and the bio page of ${domain}. Short URLs are https://${domain}/<code>. The main bio page is https://${domain}/, others are https://${domain}/p/<slug>.`,
+      instructions: `Manage the short links and the bio page of ${hostOf(site)}. Short URLs are ${site}/<code>. The main bio page is ${site}/, others are ${site}/p/<slug>.`,
     }
   )
 

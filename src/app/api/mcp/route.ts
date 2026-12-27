@@ -7,11 +7,11 @@ import {
   POST as restPost,
   PUT as restPut,
 } from "@/app/api/[...ts-rest]/route"
-import { env } from "@/env"
 import { actor } from "@/lib/actor"
 import { verifiedCaller } from "@/lib/internal-caller"
 import { getMcpMetadataUrl, getMcpRoles, isMcpEnabled } from "@/lib/mcp-auth"
 import { type ApiCall, createMcpServer } from "@/lib/mcp-server"
+import { siteUrl } from "@/lib/site"
 
 const rest = {
   DELETE: restDelete,
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
   })
-  await createMcpServer(api, env.DOMAIN || "vigab.cc").connect(transport)
+  await createMcpServer(api, siteUrl()).connect(transport)
   return transport.handleRequest(request)
 }
 

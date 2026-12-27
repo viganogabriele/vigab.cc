@@ -14,27 +14,49 @@
 <p align="center">
   <a href="https://github.com/viganogabriele/vigab.cc/actions/workflows/test.yml"><img src="https://github.com/viganogabriele/vigab.cc/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="https://github.com/viganogabriele/vigab.cc/actions/workflows/build.yml"><img src="https://github.com/viganogabriele/vigab.cc/actions/workflows/build.yml/badge.svg?branch=main" alt="Container image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
 </p>
 
 <p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> |
   <a href="https://vigab.cc"><b>See it live</b></a> |
   <a href="#a-page-people-remember"><b>Themes</b></a> |
   <a href="#links-that-do-more-than-redirect"><b>Links</b></a> |
   <a href="#built-for-agents-and-scripts"><b>Agents</b></a> |
-  <a href="#quick-start"><b>Quick start</b></a> |
   <a href="#how-it-compares"><b>Comparison</b></a> |
-  <a href="docs/self-hosting.md"><b>Self-hosting</b></a> |
-  <a href="https://vigab.cc/api"><b>API docs</b></a>
+  <a href="docs/self-hosting.md"><b>Self-hosting</b></a>
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="200"><h3>34</h3>themes</td>
-    <td align="center" width="200"><h3>16</h3>3D objects in plain CSS</td>
-    <td align="center" width="200"><h3>56</h3>tools for your agent</td>
-    <td align="center" width="200"><h3>0</h3>tracking cookies</td>
-  </tr>
-</table>
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 2.24
+or newer.
+
+```bash
+mkdir links && cd links
+curl -fsSLO https://raw.githubusercontent.com/viganogabriele/vigab.cc/main/compose.yaml
+docker compose up -d
+docker compose logs app
+```
+
+After a few seconds the log shows a **setup code**. Open
+[localhost:6111/admin](http://localhost:6111/admin), type it, choose a username and a password, and make your first link. There is
+nothing else to configure: the database, its tables and all the secrets are made at
+the first start, and stay when you restart or upgrade.
+
+**On your own domain**, with a certificate that renews itself, write two lines in a
+file named `.env` next to `compose.yaml`, then run `docker compose up -d` again:
+
+```env
+DOMAIN=links.example.com
+COMPOSE_PROFILES=https
+```
+
+The [self-hosting guide](docs/self-hosting.md) has the other ways: a local network
+without HTTPS, a proxy you already have, plain Docker, Node.js without Docker,
+Coolify and similar, and Vercel. Your name, logo and privacy details are in the
+[settings](docs/configuration.md), and you can sign in with a password or with
+[your own identity provider](docs/sign-in.md).
 
 ## Why it is different
 
@@ -56,6 +78,15 @@ link, not to a pasted URL:
 
 All of it is one Next.js app and one PostgreSQL database. No Redis, no analytics
 vendor, no per-click pricing.
+
+<table align="center">
+  <tr>
+    <td align="center" width="200"><h3>34</h3>themes</td>
+    <td align="center" width="200"><h3>16</h3>3D objects in plain CSS</td>
+    <td align="center" width="200"><h3>56</h3>tools for your agent</td>
+    <td align="center" width="200"><h3>0</h3>tracking cookies</td>
+  </tr>
+</table>
 
 ## A page people remember
 
@@ -139,16 +170,17 @@ You see clicks, estimated unique visitors, countries, referring sites and device
 Visitors get no cookies and no fingerprinting. IP addresses and User-Agents are never
 written to the database: a keyed hash that changes every day recognizes repeat
 visits, and is deleted within 48 hours
-([details](docs/self-hosting.md#security-and-privacy-notes)).
+([details](docs/self-hosting.md#security)).
 
 ## Built for agents and scripts
 
 The MCP server has 56 tools that cover links, statistics and bio pages. It signs in
 through your own identity provider, so an agent gets exactly the role of the person
-using it.
+using it. This is the one part that a password is not enough for: it needs a
+provider such as [Pocket ID](https://pocket-id.org).
 
 ```bash
-claude mcp add --transport http --scope user vigab https://<your-domain>/api/mcp
+claude mcp add --transport http --scope user links https://<your-domain>/api/mcp
 ```
 
 Then ask in plain words:
@@ -163,7 +195,7 @@ OpenAPI document at `/openapi.json`, and tokens limited to the scopes you choose
 
 ```bash
 curl https://<your-domain>/api/urls \
-  -H "Authorization: Bearer $VIGAB_TOKEN" \
+  -H "Authorization: Bearer $SHORTENER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/menu.pdf", "shortCode": "menu", "max_clicks": 100}'
 ```
@@ -190,45 +222,6 @@ out of date? Please open an issue.
 Choose Dub for large teams and marketing integrations, Shlink or Kutt for many
 domains with separate owners, and Sink to run entirely on Cloudflare.
 
-## Quick start
-
-Try the whole app on your machine, without an identity provider. You need Docker,
-Node.js 24+ and pnpm 10+.
-
-```bash
-git clone https://github.com/viganogabriele/vigab.cc.git
-cd vigab.cc
-pnpm install
-
-docker run -d --name vigab-db -p 127.0.0.1:5432:5432 \
-  -e POSTGRES_PASSWORD=vigab -e POSTGRES_DB=vigab postgres:17-alpine
-
-cat > .env.local <<'EOF'
-DOMAIN=localhost:6111
-DB_URL=postgresql://postgres:vigab@localhost:5432/vigab
-ALLOW_ANONYMOUS_LOCAL_ADMIN=true
-EOF
-
-pnpm dev
-```
-
-Open [localhost:6111/admin](http://localhost:6111/admin) and create your first link.
-The tables are created on startup. The sign-in bypass works only in development and
-is ignored in production.
-
-### Run it for real
-
-A ready image is published on every push to `main`:
-
-```bash
-docker run --env-file .env -p 127.0.0.1:6111:6111 \
-  ghcr.io/viganogabriele/vigab.cc:latest
-```
-
-In production you need PostgreSQL and an OpenID Connect provider, such as
-[Pocket ID](https://pocket-id.org). The [self-hosting guide](docs/self-hosting.md)
-covers sign-in and roles, reverse proxies, Cloudflare and Vercel.
-
 ## Under the hood
 
 ```mermaid
@@ -248,7 +241,7 @@ flowchart LR
 | App | Next.js 15, React 19, TypeScript, Tailwind CSS, shadcn/ui |
 | API | ts-rest and Zod: one contract for validation, handlers and OpenAPI |
 | Data | PostgreSQL with plain SQL: no ORM, one idempotent schema |
-| Sign-in | OpenID Connect with PKCE, encrypted session cookies, roles |
+| Sign-in | A password, or OpenID Connect with PKCE and roles; encrypted session cookies |
 | Tests | Vitest against a real PostgreSQL engine (PGlite) |
 
 Statistics are written after the redirect has been sent, so they never slow a visitor
@@ -257,23 +250,26 @@ while your public links keep working.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Before opening a pull request, run:
-
-```bash
-pnpm check:fix    # lint and format
-pnpm test         # needs no database
-pnpm build
-```
-
-[`CLAUDE.md`](CLAUDE.md) describes the architecture and the conventions, for people
-as much as for coding agents.
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+explains how to run the app on your computer and what to check before a pull
+request, and [`CLAUDE.md`](CLAUDE.md) describes the architecture, for people as much
+as for coding agents. Found a security problem? Please follow
+[SECURITY.md](SECURITY.md) instead of opening an issue.
 
 If vigab.cc replaces a subscription for you, a star helps others find it.
 
 ## Credits
 
-vigab.cc started from the URL shortener by [ToTo04](https://github.com/toto04) and
-the version made for [PoliNetwork](https://github.com/PoliNetworkOrg/polinet.cc). It
-is maintained and expanded by [Gabriele Viganò](https://github.com/viganogabriele),
+vigab.cc started from the URL shortener by [Tommaso Morganti](https://github.com/toto04)
+and the version made for [PoliNetwork](https://github.com/PoliNetworkOrg/polinet.cc).
+It is maintained and expanded by [Gabriele Viganò](https://github.com/viganogabriele),
 with Claude and Codex as tools: product direction, reviews and responsibility stay
 with the maintainer.
+
+## License
+
+[AGPL-3.0](LICENSE). You can use, change and host it, also for money. If you change it
+and let other people use it over a network, offer them the source code of your
+version: `SOURCE_URL` is the link they see for it. What came from earlier projects,
+and the fonts, icons and data by others, is listed with its own terms in
+[NOTICE](NOTICE).

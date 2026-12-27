@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/viganogabriele/vigab.cc/security/advisories/new
+    about: Please report it in private, not in an issue.
+  - name: Self-hosting guide
+    url: https://github.com/viganogabriele/vigab.cc/blob/main/docs/self-hosting.md#common-problems
+    about: The common problems when installing, and how to solve them.

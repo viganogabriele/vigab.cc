@@ -8,6 +8,7 @@ import { type LinkSettingsDraft, NO_NOTICE } from "@/lib/link-access-draft"
 import { displayUrl } from "@/lib/utils"
 import type { LinkNotice } from "@/lib/validations"
 import { request } from "./bio/editor/api"
+import { useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { UploadButton } from "./link-sharing-fields"
 import { ProjectSelect } from "./project-select"
@@ -191,6 +192,7 @@ export function LinkBackupFields({
   onChange,
 }: Props & { destination: string }) {
   const id = useId()
+  const site = useSiteUrl()
   const [copying, setCopying] = useState(false)
   const copy = async () => {
     setCopying(true)
@@ -198,7 +200,7 @@ export function LinkBackupFields({
       const { url } = await request("files", "POST", { from_url: destination })
       onChange({
         ...draft,
-        backupUrl: new URL(url, window.location.origin).href,
+        backupUrl: new URL(url, site).href,
       })
       toast.success("Copy saved")
     } catch (error) {

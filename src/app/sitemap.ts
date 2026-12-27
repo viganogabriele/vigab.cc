@@ -1,8 +1,8 @@
 import type { MetadataRoute } from "next"
-import { env } from "@/env"
 import { getBioPageCached, getBioPagesCached } from "@/lib/bio-cache"
 import { isLanguageTag } from "@/lib/bio-language"
 import { bioPath } from "@/lib/bio-seo"
+import { siteUrl } from "@/lib/site"
 
 export const dynamic = "force-dynamic"
 
@@ -10,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = (await getBioPagesCached()).filter(({ listed }) => listed)
   return Promise.all(
     pages.map(async ({ slug, updated_at }) => {
-      const url = `https://${env.DOMAIN}${bioPath(slug)}`
+      const url = `${siteUrl()}${bioPath(slug)}`
       const page = (await getBioPageCached(slug))?.page
       const languages = page?.translation
         ? [page.lang, page.translation.lang]

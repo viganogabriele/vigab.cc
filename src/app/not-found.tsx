@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { MissingPage } from "@/components/missing-page"
-import { env } from "@/env"
 import { MISSING_TITLE } from "@/lib/missing-page"
+import { siteHost } from "@/lib/site"
 
 export const metadata: Metadata = {
   title: MISSING_TITLE.en,
@@ -9,5 +9,5 @@ export const metadata: Metadata = {
 }
 
 export default function NotFound() {
-  return <MissingPage domain={env.DOMAIN} />
+  return <MissingPage domain={siteHost()} />
 }

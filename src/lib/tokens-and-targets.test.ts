@@ -251,7 +251,7 @@ it("round-trips the settings through the form and the CSV", async () => {
     changes
   )
   expect(accessChanges(accessDraft(link), accessDraft(link))).toEqual({})
-  const [row] = parseLinksCsv(linksToCsv([link], "vigab.cc"))
+  const [row] = parseLinksCsv(linksToCsv([link], "https://vigab.cc"))
   expect(row).toMatchObject({
     input: { og_title: "Title", targets: changes.targets },
   })

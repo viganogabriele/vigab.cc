@@ -10,7 +10,6 @@ import { Optional } from "@/components/bio/optional"
 import { PageTransitions } from "@/components/bio/page-transitions"
 import { preloadPictures } from "@/components/bio/pictures"
 import { WhenArrived } from "@/components/bio/when-arrived"
-import { env } from "@/env"
 import { analyticsService } from "@/lib/analytics-service"
 import {
   getBioPageCached,
@@ -25,6 +24,7 @@ import { bioViewFrom } from "@/lib/bio-view"
 import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
 import { isPageLoad, isPreviewCrawler, isVisit } from "@/lib/request-ip"
 import type { RootBioPage } from "@/lib/schemas"
+import { siteName, siteUrl } from "@/lib/site"
 import { isIgnoredVisitor } from "@/lib/visits"
 import { LockedPage } from "./locked-page"
 import { hasOpened } from "./opened"
@@ -52,13 +52,13 @@ export async function publicMetadata(
   // Nothing about a page behind a password, or not published yet, may leak
   // into a chat or a search engine.
   if (!open || draft)
-    return { title: env.DOMAIN, robots: { index: false, follow: false } }
+    return { title: siteName(), robots: { index: false, follow: false } }
   const data = await localize(open, searchParams)
   const langInUrl =
     data.page.other_lang !== null &&
     (await searchParams).lang === data.page.lang
   return {
-    ...bioMetadata(data.page, env.DOMAIN, langInUrl),
+    ...bioMetadata(data.page, siteUrl(), langInUrl),
     ...(open.visibility === "unlisted" && {
       robots: { index: false, follow: false },
     }),
@@ -135,13 +135,13 @@ export async function PublicBioPage({
           // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON with "<" escaped
           dangerouslySetInnerHTML={{
             __html: jsonLdScript(
-              personJsonLd(data.page, blocks, env.DOMAIN, main)
+              personJsonLd(data.page, blocks, siteUrl(), main)
             ),
           }}
         />
         <BioPageView
           page={data.page}
-          domain={env.DOMAIN}
+          site={siteUrl()}
           blocks={blocks}
           live={await live.data}
           menu={await menuOf(slug, data.page.style.menu)}

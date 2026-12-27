@@ -1,5 +1,5 @@
-import { env } from "@/env"
 import { badge } from "@/lib/badge"
+import { siteUrl } from "@/lib/site"
 import { resolveClickTargetCached } from "@/lib/url-cache"
 import { displayUrl, makeAliasUrl } from "@/lib/utils"
 import { isLookupableShortCode } from "@/lib/validations"
@@ -17,7 +17,7 @@ export async function GET(
   const hex = /^[\da-f]{3}$/i.test(typed) ? typed.replace(/./g, "$&$&") : typed
   const svg = badge(
     (query.get("label") ?? "link").slice(0, 40),
-    displayUrl(makeAliasUrl(env.DOMAIN, code)),
+    displayUrl(makeAliasUrl(siteUrl(), code)),
     /^[\da-f]{6}$/i.test(hex) ? `#${hex}` : "#1d4ed8"
   )
   return new Response(svg, {

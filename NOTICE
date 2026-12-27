@@ -1,0 +1,77 @@
+vigab.cc
+Copyright (C) 2025-2026 Gabriele Viganò and contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation. The full text is in the file LICENSE.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE.
+
+
+Earlier work under the MIT license
+==================================
+
+This project began as a copy of https://github.com/PoliNetworkOrg/polinet.cc at
+commit f319fd86 (7 December 2025). The commits up to that one are in the
+history of this repository, with their authors:
+
+  Copyright (c) 2025-2026 Tommaso Morganti
+  Copyright (c) 2025-2026 Lorenzo Corallo
+
+The sign-in with OpenID Connect was later written starting from the one that
+the same people had added to polinet.cc in September and October 2026.
+
+At those times the README of polinet.cc said "License: MIT", without a license
+file or a copyright line; the names above come from the history of the commits.
+polinet.cc added a GPL-3.0 license file on 15 December 2026. Nothing newer than
+that was taken from it.
+
+As far as that statement covers them, these parts stay available under the MIT
+license:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+Files of others in this repository
+==================================
+
+src/assets/noto-sans-*.woff
+  Noto Sans, reduced to Latin characters. Copyright 2022 The Noto Project
+  Authors. SIL Open Font License 1.1, in src/assets/noto-sans-LICENSE.txt.
+
+src/components/bio/land.json
+  Sampled from Natural Earth (public domain) through world-atlas 2.0.2.
+  Copyright Michael Bostock. ISC license, in src/components/bio/land.LICENSE.
+
+src/components/ui/
+  Based on shadcn/ui, https://ui.shadcn.com. Copyright (c) 2023 shadcn.
+  MIT license, with the text above.
+
+
+Downloaded when the app is built
+================================
+
+The packages in package.json keep their own licenses, all of them compatible
+with this one. Brand icons come from Simple Icons (CC0-1.0); the brands belong
+to their owners. The typefaces of the bio pages come from Google Fonts under
+the SIL Open Font License 1.1: Anton, Bricolage Grotesque, DM Sans, Fraunces,
+Instrument Serif, JetBrains Mono, Nunito, Poppins, Red Hat Text, Space Grotesk,
+Space Mono and Unbounded.

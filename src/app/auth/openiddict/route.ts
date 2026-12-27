@@ -1,8 +1,12 @@
 import type { NextRequest } from "next/server"
 import * as client from "openid-client"
+import { env } from "@/env"
 import {
+  defaultSession,
+  getAllowedEmails,
   getClientConfig,
   getOIDCConfig,
+  getRolesConfig,
   getSession,
   isAccessPolicyConfigured,
   isOIDCConfigured,
@@ -100,9 +104,11 @@ export async function GET(request: NextRequest) {
       throw new Error("OIDC response is missing subject identifier")
     }
 
+    Object.assign(session, defaultSession)
     session.isLoggedIn = true
-    session.codeVerifier = undefined
-    session.state = undefined
+    if (env.OIDC_LOGOUT === "true" && (tokenSet.id_token?.length ?? 0) < 1800)
+      // A cookie holds 4 KB. Without the token the provider may ask first.
+      session.idToken = tokenSet.id_token
     session.userInfo = {
       sub,
       name: pickNonEmptyString(
@@ -125,6 +131,16 @@ export async function GET(request: NextRequest) {
         "Sign-in granted no role: set ALLOWED_EMAILS, ALLOWED_SUBS and/or ROLE_* to allow access"
       )
     }
+
+    if (
+      !email_verified &&
+      (getAllowedEmails() ||
+        getRolesConfig()?.claim === "email" ||
+        env.OIDC_REQUIRE_VERIFIED_EMAIL === "true")
+    )
+      console.warn(
+        "The provider did not return boolean email_verified=true for this email, so it gets no role. Configure the provider to verify emails or use ALLOWED_SUBS / group roles."
+      )
 
     await session.save()
     return Response.redirect(config.postLoginRoute)

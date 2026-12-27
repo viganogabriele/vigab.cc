@@ -27,7 +27,7 @@ import {
   LifetimeChart,
   Sparkline,
 } from "./analytics-chart"
-import { useDomain } from "./domain-provider"
+import { useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -66,7 +66,7 @@ export function Addresses({
   select: (aliasId: number) => void
   onQrCode?: (aliasCode?: string) => void
 }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const total = Math.max(1, scopes[0].lifetimeClicks)
   const row = (scope: AnalyticsScope) => {
     const isAddress = scope.aliasId >= 0
@@ -109,7 +109,7 @@ export function Addresses({
             <>
               <IconButton
                 label={`Copy /${code}`}
-                onClick={() => copyToClipboard(makeAliasUrl(domain, code))}
+                onClick={() => copyToClipboard(makeAliasUrl(site, code))}
               >
                 <Copy />
               </IconButton>

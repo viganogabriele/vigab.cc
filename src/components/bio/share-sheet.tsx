@@ -1,6 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useRef, useState } from "react"
+import { copyText } from "@/lib/copy-text"
 import type { QrStyle } from "@/lib/qr-config"
 
 const OPEN = "bio-share"
@@ -49,6 +50,7 @@ type Drawn = { src: string; svg: string; width: number; height: number }
  */
 export function ShareSheet({
   title,
+  site,
   path,
   photo,
   qr,
@@ -58,6 +60,8 @@ export function ShareSheet({
   classes,
 }: {
   title: string
+  /** Canonical origin of this site, when known. */
+  site?: string
   /** Address of the page on this site. */
   path: string
   photo: string | null
@@ -80,7 +84,7 @@ export function ShareSheet({
   >
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [origin, setOrigin] = useState<string | null>(null)
+  const [origin, setOrigin] = useState<string | null>(site ?? null)
   const [drawn, setDrawn] = useState<Drawn | null>(null)
   const [copied, setCopied] = useState(false)
   const [canShare, setCanShare] = useState(false)
@@ -95,7 +99,8 @@ export function ShareSheet({
     }
     const open = async () => {
       setCopied(false)
-      setOrigin(window.location.origin)
+      const resolvedOrigin = site ?? window.location.origin
+      setOrigin(resolvedOrigin)
       setCanShare(typeof navigator.share === "function")
       node?.showModal()
       // The screen must not go dark while somebody aims a camera at it.
@@ -109,7 +114,7 @@ export function ShareSheet({
       const { logoData, svgSource } = await import("@/lib/qr-files")
       const { renderQr } = await import("@/lib/qr-render")
       // The marker tells scans from other visits in the statistics.
-      const address = `${window.location.origin}${path}?src=qr`
+      const address = `${resolvedOrigin}${path}?src=qr`
       const draw = (logo: string | null) => {
         const code = renderQr(address, qr, { logo })
         setDrawn({ ...code, src: svgSource(code.svg) })
@@ -125,7 +130,7 @@ export function ShareSheet({
       node?.removeEventListener(OPEN, open)
       node?.removeEventListener("close", release)
     }
-  }, [path, photo, qr])
+  }, [path, photo, qr, site])
 
   const save = async () => {
     if (!drawn) return
@@ -182,7 +187,7 @@ export function ShareSheet({
             type="button"
             className={classes.main}
             onClick={() =>
-              navigator.clipboard.writeText(url).then(
+              copyText(url).then(
                 () => setCopied(true),
                 () => setCopied(false)
               )

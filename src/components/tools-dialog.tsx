@@ -3,7 +3,8 @@
 import { Bookmark, Copy } from "lucide-react"
 import { useCallback } from "react"
 import { copyToClipboard } from "@/lib/clipboard"
-import { useDomain } from "./domain-provider"
+import { PROJECT } from "@/lib/project"
+import { useDomain, useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { Button } from "./ui/button"
 import {
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from "./ui/dialog"
 
-const REPOSITORY = "https://github.com/viganogabriele/vigab.cc/tree/main/tools"
+const TOOLS = `${PROJECT.repository}/tree/main/tools`
 
 function Snippet({ code, label }: { code: string; label: string }) {
   return (
@@ -38,7 +39,8 @@ export function ToolsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const domain = useDomain()
-  const bookmarklet = `javascript:(()=>{open("https://${domain}/admin?new="+encodeURIComponent(location.href),"_blank","width=620,height=760")})()`
+  const site = useSiteUrl()
+  const bookmarklet = `javascript:(()=>{open("${site}/admin?new="+encodeURIComponent(location.href),"_blank","width=620,height=760")})()`
   // React refuses to write such an address itself; here it is the point.
   const link = useCallback(
     (element: HTMLAnchorElement | null) => {
@@ -48,8 +50,8 @@ export function ToolsDialog({
     },
     [bookmarklet]
   )
-  const curl = `curl https://${domain}/api/urls \\
-  -H "Authorization: Bearer vgb_…" \\
+  const curl = `curl ${site}/api/urls \\
+  -H "Authorization: Bearer lnk_…" \\
   -H "Content-Type: application/json" \\
   -d '{"url":"https://example.com","shortCode":"promo"}'`
   return (
@@ -99,7 +101,7 @@ export function ToolsDialog({
             <p className="text-muted-foreground">
               All of them are in the{" "}
               <a
-                href={REPOSITORY}
+                href={TOOLS}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline"
@@ -115,7 +117,7 @@ export function ToolsDialog({
               A badge that shows the short address and opens it.
             </p>
             <Snippet
-              code={`[![link](https://${domain}/badge/promo)](https://${domain}/promo)`}
+              code={`[![link](${site}/badge/promo)](${site}/promo)`}
               label="Copy the badge"
             />
           </section>

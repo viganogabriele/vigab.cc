@@ -54,6 +54,8 @@ README.md
 .github
 .dockerignore
 Dockerfile*
+compose.yaml
+scripts/smoke.mjs
 
 # Logs
 logs

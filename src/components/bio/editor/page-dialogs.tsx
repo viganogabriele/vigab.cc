@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { ConfirmButton } from "@/components/confirm-button"
+import { useSiteUrl } from "@/components/domain-provider"
 import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
@@ -33,8 +34,8 @@ export const useSettings = (slug: string | null, enabled: boolean) =>
   })
 
 /** What only people with this address see, before it is online. */
-const draftUrl = (slug: string | null, token: string) =>
-  `${window.location.origin}${bioPath(slug)}?draft=${token}`
+const draftUrl = (site: string, slug: string | null, token: string) =>
+  `${site}${bioPath(slug)}?draft=${token}`
 
 export const when = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
@@ -282,6 +283,7 @@ export function WaitingDraft({
   /** Puts it in the editor. */
   load: (document: StoredBioDocument) => void
 }) {
+  const site = useSiteUrl()
   const client = useQueryClient()
   const [busy, run] = useAction()
   const { draft_token: token, publish_at } = settings
@@ -310,14 +312,18 @@ export function WaitingDraft({
         {token && (
           <>
             <Button size="sm" variant="outline" asChild>
-              <a href={draftUrl(slug, token)} target="_blank" rel="noopener">
+              <a
+                href={draftUrl(site, slug, token)}
+                target="_blank"
+                rel="noopener"
+              >
                 <ExternalLink /> Preview
               </a>
             </Button>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => copyToClipboard(draftUrl(slug, token))}
+              onClick={() => copyToClipboard(draftUrl(site, slug, token))}
             >
               <Copy /> Copy preview link
             </Button>

@@ -203,7 +203,7 @@ export function Destination({
             id={id}
             inputMode="url"
             autoComplete="off"
-            placeholder="example.com, name@example.com, +39…"
+            placeholder="example.com, name@example.com, +1…"
             value={block.direct_url ?? ""}
             onChange={(e) =>
               onChange({ direct_url: e.target.value || null }, "direct_url")

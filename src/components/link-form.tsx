@@ -26,7 +26,7 @@ import {
   newShortCodeValidator,
   tagSchema,
 } from "@/lib/validations"
-import { useDomain, useExtraDomains } from "./domain-provider"
+import { useDomain, useExtraDomains, useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { LinkAccessFields, useAccessSummary } from "./link-access-fields"
 import {
@@ -135,7 +135,7 @@ function CodeInput({
 
 /** Links that already lead there, so nobody makes the same one twice. */
 function Duplicates({ destination }: { destination: string }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const [url] = useDebounce(destination, 500)
   const valid = destinationSchema.safeParse(url).success
   const { data: links = [] } = useDuplicates(valid ? url : null)
@@ -149,7 +149,7 @@ function Duplicates({ destination }: { destination: string }) {
             <span key={link.id}>
               {index > 0 && ", "}
               <a
-                href={`${makeShortUrl(domain, link)}+`}
+                href={`${makeShortUrl(site, link)}+`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-mono text-blue-400 hover:underline"
@@ -189,7 +189,7 @@ export function LinkForm({
   onSubmit: (values: LinkFormValues) => Promise<string | null>
   onCancel: () => void
 }) {
-  const domain = useDomain()
+  const site = useSiteUrl()
   const id = useId()
   const [url, setUrl] = useState(initial?.original_url ?? start?.url ?? "")
   const [shortCode, setShortCode] = useState(
@@ -369,7 +369,7 @@ export function LinkForm({
                 className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-3"
               >
                 <span className="min-w-0 flex-1 truncate font-mono text-sm">
-                  {displayUrl(makeAliasUrl(domain, alias))}
+                  {displayUrl(makeAliasUrl(site, alias))}
                 </span>
                 {initial && (
                   <Button

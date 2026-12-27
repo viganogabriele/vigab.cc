@@ -1,8 +1,8 @@
 "use client"
 
-import { SiGithub as Github } from "@icons-pack/react-simple-icons"
 import { useQueryClient } from "@tanstack/react-query"
 import {
+  Code,
   Download,
   Ellipsis,
   FileCodeCorner,
@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   ListChecks,
+  LockKeyhole,
   LogOut,
   Menu,
   Plus,
@@ -27,11 +28,9 @@ import {
   X,
 } from "lucide-react"
 import dynamic from "next/dynamic"
-import Image from "next/image"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { useDebounce } from "use-debounce"
-import logo from "@/assets/logo.png"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -76,6 +75,7 @@ import { failure } from "@/hooks/use-action"
 import type { Role } from "@/lib/auth"
 import { type NewLink, takeNewLink } from "@/lib/new-link"
 import type { UrlRecord, UrlsQueryParams } from "@/lib/schemas"
+import { siteIcon } from "@/lib/site-url"
 import { cn, getTagColor } from "@/lib/utils"
 import { IGNORE_COOKIE } from "@/lib/visits"
 import type { BioTarget } from "./bio/editor"
@@ -91,6 +91,7 @@ import { EditUrlDialog } from "./edit-url-dialog"
 import { IconButton } from "./icon-button"
 import { PaginationControls } from "./pagination"
 import { ProjectFilter } from "./project-filter"
+import { type SiteNotice, SiteNotices } from "./site-notices"
 import { Badge } from "./ui/badge"
 import { Checkbox } from "./ui/checkbox"
 import { Toggle } from "./ui/toggle"
@@ -207,6 +208,14 @@ const ToolsDialog = dynamic(
     ),
   { ssr: false }
 )
+const PasswordDialog = dynamic(
+  () =>
+    import("./account-forms").then(
+      (dialog) => dialog.PasswordDialog,
+      () => ReloadNotice
+    ),
+  { ssr: false }
+)
 const WebhooksDialog = dynamic(
   () =>
     import("./webhooks-dialog").then(
@@ -225,6 +234,11 @@ export interface DashboardProps {
   writeBio: boolean
   manageTokens?: boolean
   authEnabled?: boolean
+  /** Signed in with the password of the account, which can be changed. */
+  ownPassword?: boolean
+  /** Where the program that runs this site can be read and copied. */
+  source: string
+  notices?: readonly SiteNotice[]
 }
 
 type Section = "links" | "bio" | "insights"
@@ -303,6 +317,7 @@ export function Dashboard({
         show={show}
         create={() => create()}
       />
+      <SiteNotices notices={props.notices ?? []} />
       {props.readUrls && (
         <div hidden={section !== "links"}>
           <ShortLinks
@@ -359,13 +374,17 @@ function DashboardHeader({
   userRole = "admin",
   manageTokens,
   authEnabled = true,
+  ownPassword,
+  source,
 }: DashboardProps & {
   section: Section
   show: (section: Section) => void
   create: () => void
 }) {
   const domain = useDomain()
-  const [dialog, setDialog] = useState<"tokens" | "webhooks" | "tools">()
+  const [dialog, setDialog] = useState<
+    "tokens" | "webhooks" | "tools" | "password"
+  >()
   const [ignored, setIgnored] = useState(false)
   useEffect(
     () => setIgnored(document.cookie.includes(`${IGNORE_COOKIE}=1`)),
@@ -400,6 +419,12 @@ function DashboardHeader({
           </DropdownMenuItem>
         </>
       )}
+      {ownPassword && (
+        <DropdownMenuItem onSelect={() => setDialog("password")}>
+          <LockKeyhole />
+          Change password
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={() => setDialog("tools")}>
         <Puzzle />
         Shorten from anywhere
@@ -417,19 +442,17 @@ function DashboardHeader({
   // Icons side by side on large screens, one menu on small ones.
   const links = [
     {
-      label: "Source code on GitHub",
-      href: "https://github.com/viganogabriele/vigab.cc",
-      icon: <Github />,
+      label: "Source code",
+      href: source,
+      icon: <Code />,
     },
     { label: "API docs", href: "/api", icon: <FileCodeCorner /> },
   ]
   return (
     <header className="flex h-9 items-center gap-3">
       <div className="flex items-center gap-2.5">
-        {/* The file has a wide white margin around the mark. */}
-        <span className="size-8 shrink-0 overflow-hidden rounded-md bg-white">
-          <Image src={logo} alt="" className="size-full scale-140" />
-        </span>
+        {/* biome-ignore lint/performance/noImgElement: already the right size */}
+        <img src={siteIcon(64)} alt="" className="size-8 shrink-0 rounded-md" />
         <h1 className="text-lg font-semibold tracking-tight max-sm:sr-only">
           {domain}
         </h1>
@@ -497,16 +520,16 @@ function DashboardHeader({
           </Button>
         )}
         {authEnabled && (
-          <IconButton
-            asChild
-            size="icon"
-            className="text-muted-foreground max-md:hidden"
-            label={account ? `Logout (${account})` : "Logout"}
-          >
-            <a href="/auth/logout">
+          <form method="post" action="/auth/logout" className="max-md:hidden">
+            <IconButton
+              type="submit"
+              size="icon"
+              className="text-muted-foreground"
+              label={account ? `Logout (${account})` : "Logout"}
+            >
               <LogOut />
-            </a>
-          </IconButton>
+            </IconButton>
+          </form>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -537,12 +560,14 @@ function DashboardHeader({
             {authEnabled && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <a href="/auth/logout">
-                    <LogOut />
-                    Logout
-                  </a>
-                </DropdownMenuItem>
+                <form method="post" action="/auth/logout">
+                  <DropdownMenuItem asChild>
+                    <button type="submit" className="w-full">
+                      <LogOut />
+                      Logout
+                    </button>
+                  </DropdownMenuItem>
+                </form>
               </>
             )}
           </DropdownMenuContent>
@@ -554,6 +579,10 @@ function DashboardHeader({
       />
       <WebhooksDialog
         open={dialog === "webhooks"}
+        onOpenChange={() => setDialog(undefined)}
+      />
+      <PasswordDialog
+        open={dialog === "password"}
         onOpenChange={() => setDialog(undefined)}
       />
       <ToolsDialog
@@ -618,7 +647,7 @@ function ShortLinks({
     sortOrder: "desc",
   })
 
-  // A pasted "https://vigab.cc/code" should find the link with that code.
+  // A pasted "https://links.example.com/code" should find the link with that code.
   const typed = debouncedSearch.trim()
   const ownLink = typed.replace(/^https?:\/\//i, "")
   const prefix = `${domain}/`

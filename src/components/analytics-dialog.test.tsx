@@ -31,7 +31,7 @@ it("keeps aliases called link and primary apart from the fixed scopes", async ()
 
   for (const selected of scopes) {
     const html = renderToStaticMarkup(
-      <DomainProvider domain="vigab.cc">
+      <DomainProvider site="https://vigab.cc">
         <Addresses
           scopes={scopes}
           selected={selected.aliasId}

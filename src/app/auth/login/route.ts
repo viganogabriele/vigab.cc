@@ -1,6 +1,7 @@
 import * as client from "openid-client"
 import {
   getClientConfig,
+  getLoginScope,
   getOIDCConfig,
   getSession,
   isOIDCConfigured,
@@ -24,7 +25,7 @@ export async function GET() {
 
   const redirectTo = client.buildAuthorizationUrl(openIdClientConfig, {
     redirect_uri: config.redirectUri,
-    scope: config.scope,
+    scope: getLoginScope(openIdClientConfig.serverMetadata()),
     code_challenge: codeChallenge,
     code_challenge_method: config.codeChallengeMethod,
     state,

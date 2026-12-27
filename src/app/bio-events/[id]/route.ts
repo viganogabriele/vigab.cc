@@ -1,9 +1,9 @@
 import { getOpenedBio } from "@/app/(bio)/opened"
-import { env } from "@/env"
 import { getBioPagesCached } from "@/lib/bio-cache"
 import { buildIcs, eventOf } from "@/lib/bio-calendar"
 import { bioPath } from "@/lib/bio-seo"
 import { selectVisibleBlocks } from "@/lib/bio-visibility"
+import { siteHost, siteUrl } from "@/lib/site"
 
 export const dynamic = "force-dynamic"
 
@@ -25,8 +25,8 @@ export async function GET(_request: Request, { params }: Props) {
     if (event)
       return new Response(
         buildIcs(event, {
-          id: `bio-event-${id}@${env.DOMAIN}`,
-          url: `https://${env.DOMAIN}${bioPath(slug)}`,
+          id: `bio-event-${id}@${siteHost()}`,
+          url: `${siteUrl()}${bioPath(slug)}`,
         }),
         {
           headers: {

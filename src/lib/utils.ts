@@ -2,6 +2,9 @@ import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { splitCode } from "./codes"
 import type { UrlRecord } from "./schemas"
+import { makeAliasUrl, type SiteUrl } from "./site-url"
+
+export { makeAliasUrl }
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -25,17 +28,11 @@ export function withPages(current: number, total: number) {
     })
 }
 
-/** Address of a code. Codes like "go.example.com:promo" bring their domain. */
-export function makeAliasUrl(domain: string, code: string): string {
-  const { host, path } = splitCode(code)
-  return `https://${host ?? domain}/${path}`
-}
-
 export function makeShortUrl(
-  domain: string,
+  site: SiteUrl,
   url: Pick<UrlRecord, "short_code">
 ): string {
-  return makeAliasUrl(domain, url.short_code)
+  return makeAliasUrl(site, url.short_code)
 }
 
 /** How a code is written in lists: "/promo" or "go.example.com/promo". */

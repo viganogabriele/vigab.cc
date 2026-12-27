@@ -1,6 +1,7 @@
 import { darkEnough } from "@/lib/colors"
 import { DEFAULT_QR_STYLE, QR_LOOKS, type QrStyle } from "@/lib/qr-config"
 import type { BioBlock } from "@/lib/schemas"
+import type { SiteUrl } from "@/lib/site-url"
 import { makeAliasUrl } from "@/lib/utils"
 import {
   type BioBlockExtra,
@@ -90,17 +91,17 @@ export function cardQrStyle(
  */
 export function cardQrAddress(
   block: Pick<BioBlock, "url_id" | "direct_url" | "short_code">,
-  { domain, slug }: { domain?: string; slug?: string | null }
+  { site, slug }: { site?: SiteUrl; slug?: string | null }
 ): string | null {
-  if (!domain) return null
+  if (!site) return null
   if (block.url_id != null)
     return block.short_code && isLookupableShortCode(block.short_code)
-      ? `${makeAliasUrl(domain, block.short_code)}?src=qr`
+      ? `${makeAliasUrl(site, block.short_code)}?src=qr`
       : null
   if (block.direct_url)
     return isSafeHref(block.direct_url) && fitsBioQr(block.direct_url)
       ? block.direct_url
       : null
   // Shorter than /p/<slug>, so the squares of the code are larger.
-  return `https://${domain}/${slug ?? ""}?src=qr`
+  return `${site}/${slug ?? ""}?src=qr`
 }

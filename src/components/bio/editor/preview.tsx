@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { useDomain } from "@/components/domain-provider"
+import { useDomain, useSiteUrl } from "@/components/domain-provider"
 import { Segmented } from "@/components/ui/segmented"
 import {
   Select,
@@ -188,6 +188,7 @@ export function Preview({
   setScheme?: (scheme: BioStyle["scheme"]) => void
 }) {
   const domain = useDomain()
+  const site = useSiteUrl()
   // Two previews can be open at once, with the same ids inside.
   const previewId = useId()
   const device = devices.find((d) => d.value === shownOn) ?? devices[0]
@@ -513,7 +514,7 @@ export function Preview({
                     ? shown.page
                     : { ...shown.page, style: { ...style, scheme: side } }
                 }
-                domain={domain}
+                site={site}
                 blocks={blocks}
                 side={side}
               />

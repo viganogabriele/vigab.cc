@@ -9,6 +9,7 @@ import type { NewLink } from "@/lib/new-link"
 import { displayCode } from "@/lib/utils"
 import { MAX_FILE_MB, request, uploadFile } from "./bio/editor/api"
 import { ConfirmButton } from "./confirm-button"
+import { useSiteUrl } from "./domain-provider"
 import { IconButton } from "./icon-button"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -103,6 +104,7 @@ export function MissingCodesDialog({
 
 /** PDFs kept here, for links and bio pages. */
 export function FilesDialog({ open, canWrite, onOpenChange, onCreate }: Props) {
+  const site = useSiteUrl()
   const client = useQueryClient()
   const { data, error } = useFiles(open)
   const [busy, run] = useAction()
@@ -153,7 +155,7 @@ export function FilesDialog({ open, canWrite, onOpenChange, onCreate }: Props) {
         )}
         <ul className="divide-y">
           {data?.map((file) => {
-            const href = new URL(file.url, window.location.origin).href
+            const href = new URL(file.url, site).href
             return (
               <li key={file.name} className="flex items-center gap-2 py-2">
                 <FileText className="size-4 shrink-0 text-muted-foreground" />

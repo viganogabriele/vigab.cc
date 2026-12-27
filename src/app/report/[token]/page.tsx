@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { OverviewView } from "@/components/overview"
-import { env } from "@/env"
 import { insightsService } from "@/lib/insights-service"
+import { siteHost, siteUrl } from "@/lib/site"
 
 export const dynamic = "force-dynamic"
 
@@ -27,12 +27,12 @@ export default async function ReportPage({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{report.name}</h1>
         <p className="text-sm text-muted-foreground">
-          {report.project ?? `All links of ${env.DOMAIN}`}, last {overview.days}{" "}
+          {report.project ?? `All links of ${siteHost()}`}, last {overview.days}{" "}
           days, until {overview.to}. Anonymous totals, without automated
           requests.
         </p>
       </header>
-      <OverviewView overview={overview} domain={env.DOMAIN} />
+      <OverviewView overview={overview} site={siteUrl()} />
     </main>
   )
 }

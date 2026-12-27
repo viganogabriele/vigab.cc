@@ -1,8 +1,8 @@
-import { env } from "@/env"
 import { bioAssetType, MAX_IMAGE_PIXELS } from "./bio-assets"
 import { parseEmbed } from "./bio-embeds"
 import { attribute } from "./feed"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
+import { siteHostname } from "./site"
 
 /** Why a link has no picture, in words for its editor. */
 export class CoverError extends Error {}
@@ -36,7 +36,7 @@ export async function fetchCover(
   url: string,
   fetcher: typeof safeFetch = safeFetch
 ): Promise<Buffer> {
-  const host = new URL(`https://${env.DOMAIN}`).hostname.replace(/\.$/, "")
+  const host = siteHostname().replace(/\.$/, "")
   const bare = host.replace(/^www\./, "")
   const get = async (address: string, maxBytes: number, accept: string) => {
     const response = await fetcher(address, {

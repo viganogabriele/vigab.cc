@@ -1,0 +1,37 @@
+name: Something does not work
+description: A bug in the app, or an installation that does not start
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is it installed?
+      options:
+        - Docker Compose
+        - Docker with my own database
+        - Node.js without Docker
+        - Vercel
+        - Another platform
+        - I am working on the code
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "0.2.0, or the commit"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines around the problem. Remove passwords, setup codes, addresses and names first.
+      render: text

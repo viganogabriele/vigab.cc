@@ -64,7 +64,7 @@ export function buildIcs(
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//vigab//bio//EN",
+    "PRODID:-//Bio page//EN",
     "BEGIN:VEVENT",
     `UID:${id}`,
     `DTSTAMP:${stamp(now)}`,

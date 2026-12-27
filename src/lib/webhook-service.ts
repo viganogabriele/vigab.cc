@@ -1,10 +1,10 @@
 import { createHmac, randomBytes } from "node:crypto"
 import { after } from "next/server"
 import type { Pool } from "pg"
-import { env } from "@/env"
 import { getPool } from "./db"
 import { safeFetch } from "./safe-fetch"
 import type { WebhookRecord } from "./schemas"
+import { siteName, siteUrl } from "./site"
 import type { CreateWebhookInput, WebhookEvent } from "./validations"
 
 /** Minutes before each new attempt; after the last one the event is dropped. */
@@ -54,7 +54,7 @@ export function webhookRequest(
       url: target,
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        Title: env.DOMAIN || "vigab.cc",
+        Title: siteName(),
         ...(url && { Click: url }),
       },
       body: text,
@@ -67,15 +67,20 @@ export function webhookRequest(
     data,
   })
   const timestamp = String(Math.floor(now.getTime() / 1000))
+  const signature = `sha256=${createHmac("sha256", secret)
+    .update(`${timestamp}.${body}`)
+    .digest("hex")}`
   return {
     url: target,
     headers: {
       ...json,
+      "X-Webhook-Event": event,
+      "X-Webhook-Timestamp": timestamp,
+      "X-Webhook-Signature": signature,
+      // The names before the project had other users; receivers may check them.
       "X-Vigab-Event": event,
       "X-Vigab-Timestamp": timestamp,
-      "X-Vigab-Signature": `sha256=${createHmac("sha256", secret)
-        .update(`${timestamp}.${body}`)
-        .digest("hex")}`,
+      "X-Vigab-Signature": signature,
     },
     body,
   }
@@ -128,8 +133,8 @@ export class WebhookService {
     )
     if (!rows[0]) return null
     return this.send(rows[0], "test", {
-      text: `This is a test message from ${env.DOMAIN}.`,
-      url: `https://${env.DOMAIN}/admin`,
+      text: `This is a test message from ${siteName()}.`,
+      url: `${siteUrl()}/admin`,
       data: {},
     })
   }
@@ -222,7 +227,7 @@ export class WebhookService {
         headers: {
           ...request.headers,
           "Content-Length": String(Buffer.byteLength(request.body)),
-          "User-Agent": `vigab-webhooks (+https://${env.DOMAIN})`,
+          "User-Agent": `webhooks (+${siteUrl()})`,
         },
         timeoutMs: 8_000,
         maxRedirects: 0,

@@ -1,6 +1,7 @@
 "use client"
 
 import { ArrowUp, Plus, Shuffle, X } from "lucide-react"
+import { nanoid } from "nanoid"
 import { useId, useState } from "react"
 import { SYSTEMS, type System } from "@/lib/click-dimensions"
 import {
@@ -270,8 +271,8 @@ function Simulator({
   const [device, setDevice] =
     useState<(typeof TARGET_DEVICES)[number]>("Mobile")
   const [system, setSystem] = useState<System>("iOS")
-  const [country, setCountry] = useState("IT")
-  const [language, setLanguage] = useState("it")
+  const [country, setCountry] = useState("US")
+  const [language, setLanguage] = useState("en")
   const [source, setSource] = useState("")
   const [when, setWhen] = useState("")
   const rules = draft.targets.filter((target) => !targetProblem(target))
@@ -431,7 +432,7 @@ export function LinkVariantFields({
   const update = (next: VariantDraft[]) =>
     onChange({ ...draft, variants: next })
   const variant = (name: string, url = ""): VariantDraft => ({
-    key: crypto.randomUUID(),
+    key: nanoid(),
     name,
     url,
     weight: "50",

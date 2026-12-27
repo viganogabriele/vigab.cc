@@ -1,6 +1,7 @@
 "use client"
 
 import { type ComponentProps, useEffect, useState } from "react"
+import { copyText } from "@/lib/copy-text"
 
 /** A card that copies its text, e.g. an email address or a Discord handle. */
 export function CopyCard({
@@ -26,7 +27,7 @@ export function CopyCard({
       {...props}
       type="button"
       onClick={() =>
-        navigator.clipboard.writeText(text).then(
+        copyText(text).then(
           () => setDone(true),
           () => setDone(false)
         )

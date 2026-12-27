@@ -1,4 +1,5 @@
-import { env } from "@/env"
+import { siteName } from "@/lib/site"
+import { siteIcon } from "@/lib/site-url"
 
 export const dynamic = "force-dynamic"
 
@@ -9,15 +10,15 @@ export const dynamic = "force-dynamic"
 export function GET() {
   return Response.json(
     {
-      name: `${env.DOMAIN} links`,
-      short_name: env.DOMAIN,
+      name: siteName(),
+      short_name: siteName(),
       start_url: "/admin",
       scope: "/",
       display: "standalone",
       background_color: "#0b0c10",
       theme_color: "#0b0c10",
-      icons: [192, 512].map((size) => ({
-        src: `/icon-${size}.png`,
+      icons: ([192, 512] as const).map((size) => ({
+        src: siteIcon(size),
         sizes: `${size}x${size}`,
         type: "image/png",
         purpose: "any",

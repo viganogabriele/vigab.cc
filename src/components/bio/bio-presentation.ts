@@ -473,7 +473,7 @@ export const BIO_THEME_DETAILS: Record<ThemeName, Theme> = {
     },
   },
   polinetwork: {
-    label: "PoliNetwork",
+    label: "Network",
     group: "depth",
     accent: "#51a2ff",
     background: "#f1f5f9",
@@ -563,7 +563,7 @@ export const BIO_THEME_DETAILS: Record<ThemeName, Theme> = {
     },
   },
   gabriele: {
-    label: "Gabriele",
+    label: "Blueprint",
     group: "bold",
     accent: "#78a9ff",
     background: "#080b16",

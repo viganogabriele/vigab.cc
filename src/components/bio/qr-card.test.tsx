@@ -56,7 +56,7 @@ describe("the share button", () => {
     renderToStaticMarkup(
       <BioPageView
         page={{ ...page, style: bioStyleSchema.parse(style) }}
-        domain="vigab.test"
+        site="https://vigab.test"
         blocks={blocks}
       />
     )
@@ -88,7 +88,7 @@ const draw = (patch?: Partial<Block>, props: Partial<BioPageViewProps> = {}) =>
   renderToStaticMarkup(
     <BioPageView
       page={page}
-      domain="vigab.test"
+      site="https://vigab.test"
       blocks={[qrBlock(patch)]}
       {...props}
     />
@@ -244,7 +244,7 @@ describe("QR code card", () => {
     expect(
       codes(draw({ direct_url: `https://a.test/${"x".repeat(3000)}` }))
     ).toEqual([])
-    expect(codes(draw({}, { domain: undefined }))).toEqual([])
+    expect(codes(draw({}, { site: undefined }))).toEqual([])
   })
 })
 
