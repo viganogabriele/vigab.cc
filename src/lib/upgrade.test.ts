@@ -69,7 +69,12 @@ beforeEach(async () => {
     isLoggedIn: true,
     role: "admin",
     roles: ["admin"],
-    userInfo: { sub: "u1", name: "Owner", email: "owner@example.com" },
+    userInfo: {
+      sub: "u1",
+      name: "Owner",
+      email: "owner@example.com",
+      email_verified: true,
+    },
   })
 })
 

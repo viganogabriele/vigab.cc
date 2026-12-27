@@ -385,6 +385,28 @@ function isOwnOrigin({ headers }: NextRequest): boolean {
   return URL.canParse(origin) && new URL(origin).host === host
 }
 
+// Bound validation work before Zod can build an issue for every invalid item.
+// The sum has room for a full bio page: 200 blocks with 40 items each and every
+// option set come to about 65,000 entries.
+const MAX_BODY_ENTRIES = 75_000
+const MAX_ARRAY_ENTRIES = 4096
+
+function withinCollectionLimits(body: unknown, maxArray: number): boolean {
+  const pending: unknown[] = [body]
+  let remaining = MAX_BODY_ENTRIES
+  while (pending.length) {
+    const value = pending.pop()
+    if (!value || typeof value !== "object") continue
+    if (Array.isArray(value) && value.length > maxArray) return false
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue
+      if (--remaining < 0) return false
+      pending.push((value as Record<string, unknown>)[key])
+    }
+  }
+  return true
+}
+
 /**
  * ts-rest reads every body sent as JSON, also where none is expected, and
  * answers 500 when it is empty or broken. No `DELETE` takes a body, so there
@@ -400,7 +422,17 @@ async function handleWrite(request: NextRequest): Promise<Response> {
     return handler(new NextRequest(request.url, { method, headers }))
   }
   try {
-    await request.clone().json()
+    // Undoing the removal of a folder sends back all the pages it had.
+    const maxArray =
+      request.nextUrl.pathname === "/api/bio/folders/restore"
+        ? MAX_BODY_ENTRIES
+        : MAX_ARRAY_ENTRIES
+    if (!withinCollectionLimits(await request.clone().json(), maxArray)) {
+      return Response.json(
+        { error: "Too many items in the request." },
+        { status: 413 }
+      )
+    }
   } catch {
     return Response.json(
       { error: "The request body is not valid JSON." },

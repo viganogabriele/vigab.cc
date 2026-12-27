@@ -6,9 +6,9 @@ import {
   getAllowedEmails,
   getClientConfig,
   getOIDCConfig,
+  getRolesConfig,
   getSession,
   isAccessPolicyConfigured,
-  isEmailVerified,
   isOIDCConfigured,
   resolveRole,
   resolveRoles,
@@ -92,6 +92,13 @@ export async function GET(request: NextRequest) {
       ...stripUndefined(userinfo),
     }
 
+    // Never inherit verification from a different source than the address.
+    const source = userinfo.email !== undefined ? userinfo : claims
+    const email = pickNonEmptyString(source.email)
+    const email_verified = source.email_verified === true
+    mergedClaims.email = email
+    mergedClaims.email_verified = email_verified
+
     const sub = pickNonEmptyString(userinfo.sub, claims.sub)
     if (!sub) {
       throw new Error("OIDC response is missing subject identifier")
@@ -99,7 +106,6 @@ export async function GET(request: NextRequest) {
 
     Object.assign(session, defaultSession)
     session.isLoggedIn = true
-    session.emailVerified = isEmailVerified(mergedClaims)
     if (env.OIDC_LOGOUT === "true" && (tokenSet.id_token?.length ?? 0) < 1800)
       // A cookie holds 4 KB. Without the token the provider may ask first.
       session.idToken = tokenSet.id_token
@@ -115,7 +121,8 @@ export async function GET(request: NextRequest) {
         userinfo.email,
         claims.email
       ),
-      email: pickNonEmptyString(userinfo.email, claims.email),
+      email,
+      email_verified,
     }
     session.roles = resolveRoles(mergedClaims)
     session.role = resolveRole(mergedClaims) ?? undefined
@@ -126,13 +133,13 @@ export async function GET(request: NextRequest) {
     }
 
     if (
-      !session.emailVerified &&
-      (getAllowedEmails() || env.ROLES_CLAIM === "email")
+      !email_verified &&
+      (getAllowedEmails() ||
+        getRolesConfig()?.claim === "email" ||
+        env.OIDC_REQUIRE_VERIFIED_EMAIL === "true")
     )
       console.warn(
-        env.OIDC_REQUIRE_VERIFIED_EMAIL === "true"
-          ? "The provider did not say that the email of this account is verified, so it gets no role (OIDC_REQUIRE_VERIFIED_EMAIL)"
-          : "The provider did not say that the email of this account is verified. If people can choose their own email there, set OIDC_REQUIRE_VERIFIED_EMAIL=true or use ALLOWED_SUBS"
+        "The provider did not return boolean email_verified=true for this email, so it gets no role. Configure the provider to verify emails or use ALLOWED_SUBS / group roles."
       )
 
     await session.save()

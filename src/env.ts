@@ -92,6 +92,7 @@ export const env = createEnv({
     LOCAL_SIGN_IN: flag,
     // Roles are resolved at sign-in and stored in the session, so this is also
     // the longest time a role removed in the IdP can keep working.
+    SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).optional(),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(1),
     OIDC_URL: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().min(1).optional(),
@@ -103,7 +104,8 @@ export const env = createEnv({
     OIDC_CLIENT_AUTH: z
       .enum(["client_secret_post", "client_secret_basic"])
       .optional(),
-    // Refuse accounts whose email the provider does not declare verified.
+    // Refuse accounts whose email the provider does not declare verified
+    // (boolean email_verified=true), even when using ALLOWED_SUBS or group roles.
     OIDC_REQUIRE_VERIFIED_EMAIL: flag,
     // Also end the session of the provider when signing out here.
     OIDC_LOGOUT: flag,
@@ -112,7 +114,8 @@ export const env = createEnv({
     // Access policy. At least one of these or ROLE_* must be set,
     // otherwise signed-in users receive no role (fail closed).
     // ALLOWED_EMAILS: comma-separated, case-insensitive. When set, only these
-    // emails can receive a role; without ROLE_* they receive `admin`.
+    // verified emails (boolean email_verified=true) can receive a role; without
+    // ROLE_* they receive `admin`.
     ALLOWED_EMAILS: z.string().min(1).optional(),
     // ALLOWED_SUBS: comma-separated OIDC `sub` values. An extra gate that works
     // the same way; when both are set, both must match.
@@ -176,6 +179,7 @@ export const env = createEnv({
     DB_URL: secret("DB_URL") || secret("DATABASE_URL"),
     ALLOW_ANONYMOUS_LOCAL_ADMIN: process.env.ALLOW_ANONYMOUS_LOCAL_ADMIN,
     SESSION_SECRET: secret("SESSION_SECRET"),
+    SESSION_TTL_MINUTES: process.env.SESSION_TTL_MINUTES,
     SESSION_TTL_DAYS: process.env.SESSION_TTL_DAYS,
     LOCAL_SIGN_IN: process.env.LOCAL_SIGN_IN,
     OIDC_URL: process.env.OIDC_URL,

@@ -76,7 +76,6 @@ function resetMockSession(initial?: Partial<SessionData>) {
         role: undefined,
         roles: undefined,
         userInfo: undefined,
-        emailVerified: undefined,
         idToken: undefined,
         local: undefined,
       })
@@ -91,6 +90,7 @@ async function importWithEnv(vars: Record<string, string | undefined>) {
     "DOMAIN",
     "ALLOW_ANONYMOUS_LOCAL_ADMIN",
     "SESSION_SECRET",
+    "SESSION_TTL_MINUTES",
     "SESSION_TTL_DAYS",
     "OIDC_URL",
     "OIDC_CLIENT_ID",
@@ -135,7 +135,9 @@ describe("resolveRoles & resolveRole", () => {
     })
     expect(auth.isRoleMappingEnabled()).toBe(false)
     expect(auth.isAccessPolicyConfigured()).toBe(false)
-    expect(auth.resolveRoles({ email: "anyone@example.com" })).toEqual([])
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "anyone@example.com" })
+    ).toEqual([])
     expect(auth.resolveRole({ groups: ["vigab-cc"] })).toBeNull()
   })
 
@@ -145,10 +147,30 @@ describe("resolveRoles & resolveRole", () => {
       ALLOWED_EMAILS: "Owner@Example.com, second@example.com",
     })
     expect(auth.isAccessPolicyConfigured()).toBe(true)
-    expect(auth.resolveRoles({ email: "owner@example.com" })).toEqual(["admin"])
-    expect(auth.resolveRole({ email: " SECOND@example.com " })).toBe("admin")
-    expect(auth.resolveRoles({ email: "stranger@example.com" })).toEqual([])
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "owner@example.com" })
+    ).toEqual(["admin"])
+    expect(
+      auth.resolveRole({ email_verified: true, email: " SECOND@example.com " })
+    ).toBe("admin")
+    expect(
+      auth.resolveRoles({ email_verified: true, email: "stranger@example.com" })
+    ).toEqual([])
     expect(auth.resolveRoles({})).toEqual([])
+  })
+
+  it("rejects unverified addresses and legacy email sessions", async () => {
+    const auth = await importWithEnv({ ALLOWED_EMAILS: "owner@example.com" })
+    const email = "owner@example.com"
+    for (const email_verified of [false, undefined, "true"]) {
+      expect(auth.resolveRoles({ email, email_verified })).toEqual([])
+    }
+    expect(
+      auth.getSessionRoles({
+        roles: ["admin"],
+        userInfo: { sub: "1", name: "Owner", email },
+      })
+    ).toEqual([])
   })
 
   it("combines ALLOWED_EMAILS with ROLE_* mapping: both must match", async () => {
@@ -157,18 +179,34 @@ describe("resolveRoles & resolveRole", () => {
       ROLE_ADMIN: "vigab-admin",
     })
     expect(
-      auth.resolveRoles({ email: "owner@example.com", groups: ["vigab-admin"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "owner@example.com",
+        groups: ["vigab-admin"],
+      })
     ).toEqual(["admin"])
     expect(
-      auth.resolveRoles({ email: "other@example.com", groups: ["vigab-admin"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "other@example.com",
+        groups: ["vigab-admin"],
+      })
     ).toEqual([])
     expect(
-      auth.resolveRoles({ email: "owner@example.com", groups: ["others"] })
+      auth.resolveRoles({
+        email_verified: true,
+        email: "owner@example.com",
+        groups: ["others"],
+      })
     ).toEqual([])
   })
 
   it("gates every role on ALLOWED_SUBS when it is set", async () => {
-    const owner = { sub: "sub-owner", email: "owner@example.com" }
+    const owner = {
+      sub: "sub-owner",
+      email_verified: true,
+      email: "owner@example.com",
+    }
 
     const subsOnly = await importWithEnv({ ALLOWED_SUBS: "sub-owner, sub-2" })
     expect(subsOnly.isAccessPolicyConfigured()).toBe(true)
@@ -383,6 +421,12 @@ describe("production fail-closed security & local dev bypass", () => {
       secure: true,
     })
 
+    const short = await importWithEnv({
+      SESSION_SECRET: VALID_SECRET,
+      SESSION_TTL_MINUTES: "15",
+      SESSION_TTL_DAYS: "30",
+    })
+    expect(short.getSessionOptions().ttl).toBe(900)
     const customAuth = await importWithEnv({
       NODE_ENV: "development",
       SESSION_SECRET: VALID_SECRET,
@@ -406,7 +450,7 @@ describe("sessions and secrets after a configuration change", () => {
       isLoggedIn: true,
       role: "admin",
       roles: ["admin"],
-      userInfo: { sub, name: "User", email },
+      userInfo: { sub, name: "User", email, email_verified: true },
     })
 
   it("drops the roles of a session whose email is no longer allowed", async () => {
@@ -573,6 +617,7 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       sub: "user-ada-1",
       name: "Ada Example",
       email: "ada@example.com",
+      email_verified: true,
       groups: undefined, // should not shadow ID token groups
     })
 
@@ -600,17 +645,20 @@ describe("OIDC discovery, PKCE S256 login, callback, and logout flow", () => {
       sub: "user-ada-1",
       name: "Ada Example",
       email: "ada@example.com",
+      email_verified: true,
     })
 
     // 3. /session reflects logged-in state
     const { GET: sessionGet } = await import("@/app/session/route")
     const sessionRes = await sessionGet()
+    expect(sessionRes.headers.get("cache-control")).toBe("private, no-store")
     expect(await sessionRes.json()).toEqual({
       isLoggedIn: true,
       userInfo: {
         sub: "user-ada-1",
         name: "Ada Example",
         email: "ada@example.com",
+        email_verified: true,
       },
       role: "admin",
       roles: ["admin"],
@@ -795,15 +843,26 @@ describe("providers that differ from the usual", () => {
     SESSION_SECRET: VALID_SECRET,
   }
 
-  it("gives roles by email, in upper or lower case", async () => {
+  it("gives roles by email, in upper or lower case, only when verified", async () => {
     const auth = await importWithEnv({
       ROLES_CLAIM: "email",
       ROLE_ADMIN: "Ada@example.com",
       ROLE_BIO: "bob@example.com",
     })
-    expect(auth.resolveRoles({ email: "ada@Example.com" })).toEqual(["admin"])
-    expect(auth.resolveRoles({ email: "bob@example.com" })).toEqual(["bio"])
-    expect(auth.resolveRoles({ email: "eve@example.com" })).toEqual([])
+    expect(
+      auth.resolveRoles({ email: "ada@Example.com", email_verified: true })
+    ).toEqual(["admin"])
+    expect(
+      auth.resolveRoles({ email: "bob@example.com", email_verified: true })
+    ).toEqual(["bio"])
+    expect(
+      auth.resolveRoles({ email: "eve@example.com", email_verified: true })
+    ).toEqual([])
+    for (const email_verified of [false, undefined, "true"]) {
+      expect(
+        auth.resolveRoles({ email: "ada@example.com", email_verified })
+      ).toEqual([])
+    }
     // Groups are names, and those can differ only by case.
     const groups = await importWithEnv({ ROLE_ADMIN: "Admins" })
     expect(groups.resolveRoles({ groups: ["admins"] })).toEqual([])
@@ -879,9 +938,13 @@ describe("providers that differ from the usual", () => {
     }
   )
 
-  it("refuses emails that are not verified only when asked to", async () => {
-    const claims = { email: "ada@example.com" }
-    const policy = { ...OIDC, ALLOWED_EMAILS: claims.email }
+  it("enforces OIDC_REQUIRE_VERIFIED_EMAIL on non-email policies too", async () => {
+    const claims = {
+      sub: "sub-1",
+      email: "ada@example.com",
+      groups: ["admins"],
+    }
+    const policy = { ...OIDC, ROLE_ADMIN: "admins" }
     const usual = await importWithEnv(policy)
     expect(usual.resolveRoles({ ...claims, email_verified: false })).toEqual([
       "admin",
@@ -891,21 +954,23 @@ describe("providers that differ from the usual", () => {
       ...policy,
       OIDC_REQUIRE_VERIFIED_EMAIL: "true",
     })
-    for (const email_verified of [false, "false", undefined, 1, null])
+    for (const email_verified of [false, "false", "true", undefined, 1, null])
       expect(strict.resolveRoles({ ...claims, email_verified })).toEqual([])
-    for (const email_verified of [true, "true"])
-      expect(strict.resolveRoles({ ...claims, email_verified })).toEqual([
-        "admin",
-      ])
+    expect(strict.resolveRoles({ ...claims, email_verified: true })).toEqual([
+      "admin",
+    ])
     // Sessions from before the setting say nothing, so they end.
     const session = {
       roles: ["admin" as const],
       userInfo: { sub: "1", name: "Ada", email: claims.email },
     }
     expect(strict.getSessionRoles(session)).toEqual([])
-    expect(strict.getSessionRoles({ ...session, emailVerified: true })).toEqual(
-      ["admin"]
-    )
+    expect(
+      strict.getSessionRoles({
+        ...session,
+        userInfo: { ...session.userInfo, email_verified: true },
+      })
+    ).toEqual(["admin"])
   })
 
   it("ends the session of the provider only with OIDC_LOGOUT", async () => {
@@ -992,7 +1057,9 @@ describe("providers that differ from the usual", () => {
     expect(
       auth.resolveRoles({ email: "attacker@evil.com owner@example.com" })
     ).toEqual([])
-    expect(auth.resolveRoles({ email: "OWNER@EXAMPLE.COM" })).toEqual(["admin"])
+    expect(
+      auth.resolveRoles({ email: "OWNER@EXAMPLE.COM", email_verified: true })
+    ).toEqual(["admin"])
   })
 
   it("handles a Zitadel role literally named permissions", async () => {

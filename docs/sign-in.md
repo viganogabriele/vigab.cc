@@ -91,16 +91,18 @@ providers let anyone make an account.
 - a claim whose keys are the roles, as Zitadel sends them;
 - `email`, for providers without groups: `ROLE_VIEWER=bob@example.com`.
 
-**An email is not always proof of who someone is.** If people can write any email
-in their account, set `OIDC_REQUIRE_VERIFIED_EMAIL=true`, or use `ALLOWED_SUBS`.
-Your own `sub` is shown at `/session` while you are signed in. The setting is off
-by default because some providers always answer "not verified"; the log tells you
-when that happens.
+**An email is not always proof of who someone is.** With `ALLOWED_EMAILS` or
+`ROLES_CLAIM=email`, the provider must return boolean `email_verified: true`
+alongside the address in the same response (UserInfo takes precedence, and MCP
+uses UserInfo). If your provider does not verify emails, use `ALLOWED_SUBS` or
+group roles instead. Your own `sub` is shown at `/session` while you are signed
+in. Set `OIDC_REQUIRE_VERIFIED_EMAIL=true` to require verified emails for
+`ALLOWED_SUBS` and group roles too.
 
 Roles are read when someone signs in, so a role taken away in the provider stops
-working when the session ends (`SESSION_TTL_DAYS`). Someone removed from a list
-is out as soon as the server restarts with the new value. A new `SESSION_SECRET`
-ends all sessions at once.
+working when the session ends (`SESSION_TTL_DAYS`, or `SESSION_TTL_MINUTES` for
+5–1440 minutes). Someone removed from a list is out as soon as the server
+restarts with the new value. A new `SESSION_SECRET` ends all sessions at once.
 
 ### Providers
 
@@ -112,7 +114,7 @@ documentation of the providers: corrections are welcome.
 | **Pocket ID** | `OIDC_URL=https://id.example.com`. Groups work as they are. | In use by the maintainer |
 | **Keycloak** | `OIDC_URL=https://auth.example.com/realms/<realm>`. Realm roles: `ROLES_CLAIM=realm_access.roles`, and in the client scope `roles` turn on “Add to ID token” or “Add to userinfo” for the mapper “realm roles”. | Tested with version 26.4: roles, `ALLOWED_EMAILS`, both kinds of `OIDC_CLIENT_AUTH`, verified emails and `OIDC_LOGOUT` |
 | **Authelia** | `OIDC_URL=https://auth.example.com`. Its clients expect `OIDC_CLIENT_AUTH=client_secret_basic`, unless you set `token_endpoint_auth_method: client_secret_post`. For groups allow the scope `groups`. | Not tested |
-| **Authentik** | `OIDC_URL=https://auth.example.com/application/o/<slug>/`. It says that no email is verified, unless you change its mapping, so do not set `OIDC_REQUIRE_VERIFIED_EMAIL`. Groups are in the scope `profile`. | Not tested |
+| **Authentik** | `OIDC_URL=https://auth.example.com/application/o/<slug>/`. It says that no email is verified, unless you change its mapping, so use group roles (in the scope `profile`) or `ALLOWED_SUBS`, and do not set `OIDC_REQUIRE_VERIFIED_EMAIL`. | Not tested |
 | **Zitadel** | Turn on the roles in the token of the project, then `ROLES_CLAIM=urn:zitadel:iam:org:project:roles`. | Not tested |
 | **Google** | `OIDC_URL=https://accounts.google.com`. It has no groups: use `ALLOWED_EMAILS`, or `ROLES_CLAIM=email`. | Not tested |
 | **GitHub** | Not supported: it is not an OpenID Connect provider for signing people in. Put one in between, such as Keycloak or Authentik. | |

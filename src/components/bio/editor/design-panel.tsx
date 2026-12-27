@@ -491,13 +491,10 @@ export function DesignPanel({
               )}
           </>
         )}
-        {section === "background" && (
-          <>
-            {look("background", "Behind the page", 5, (value) =>
-              mini("background", value, "header", 48)
-            )}
-          </>
-        )}
+        {section === "background" &&
+          look("background", "Behind the page", 5, (value) =>
+            mini("background", value, "header", 48)
+          )}
         {section === "motion" && (
           <>
             <SwitchField
@@ -588,8 +585,9 @@ function SavedLooks({
   const [name, setName] = useState("")
   const [busy, run] = useAction()
   const saved = presets.flatMap(({ kind, name, data }) => {
-    const look = kind === "look" && bioLookSchema.safeParse(data)
-    return look && look.success ? [{ name, look: look.data }] : []
+    if (kind !== "look") return []
+    const look = bioLookSchema.safeParse(data)
+    return look.success ? [{ name, look: look.data }] : []
   })
   const send = (method: "PUT" | "DELETE", name: string, body?: BioSavedLook) =>
     run(

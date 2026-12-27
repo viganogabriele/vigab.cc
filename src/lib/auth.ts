@@ -213,11 +213,11 @@ export function isAccessPolicyConfigured(): boolean {
   return Boolean(getAllowedEmails() || getAllowedSubs() || getRolesConfig())
 }
 
-type Identity = { email?: unknown; sub?: unknown; email_verified?: unknown }
+type Identity = { email?: unknown; email_verified?: unknown; sub?: unknown }
 
-/** Some providers send it as text. Missing means that they did not say so. */
+/** OIDC Core 1.0 defines `email_verified` as a boolean. */
 export const isEmailVerified = ({ email_verified }: Identity) =>
-  email_verified === true || email_verified === "true"
+  email_verified === true
 
 function emailFromClaims(claims: Identity): string {
   return typeof claims.email === "string"
@@ -227,9 +227,12 @@ function emailFromClaims(claims: Identity): string {
 
 /** Whether every allowlist that is set contains this user. */
 function isAllowedIdentity(identity: Identity): boolean {
-  if (env.OIDC_REQUIRE_VERIFIED_EMAIL === "true" && !isEmailVerified(identity))
-    return false
   const emails = getAllowedEmails()
+  const requiresVerifiedEmail =
+    env.OIDC_REQUIRE_VERIFIED_EMAIL === "true" ||
+    Boolean(emails) ||
+    getRolesConfig()?.claim === "email"
+  if (requiresVerifiedEmail && !isEmailVerified(identity)) return false
   if (emails && !emails.has(emailFromClaims(identity))) return false
   const subs = getAllowedSubs()
   return (
@@ -241,6 +244,7 @@ export interface SessionUserInfo {
   sub: string
   name: string
   email: string
+  email_verified?: boolean
 }
 
 export interface SessionData {
@@ -250,8 +254,6 @@ export interface SessionData {
   role?: Role
   roles?: Role[]
   userInfo?: SessionUserInfo
-  /** What the provider said about the email, for OIDC_REQUIRE_VERIFIED_EMAIL. */
-  emailVerified?: boolean
   /** Only with OIDC_LOGOUT: tells the provider which session to end. */
   idToken?: string
   /**
@@ -268,7 +270,6 @@ export const defaultSession: SessionData = {
   role: undefined,
   roles: undefined,
   userInfo: undefined,
-  emailVerified: undefined,
   idToken: undefined,
   local: undefined,
 }
@@ -290,7 +291,9 @@ export function getSessionOptions(): SessionOptions {
       secure: process.env.NODE_ENV === "production" && !isPlainHttp(),
       path: "/",
     },
-    ttl: ttlDays * 24 * 60 * 60,
+    ttl: env.SESSION_TTL_MINUTES
+      ? Number(env.SESSION_TTL_MINUTES) * 60
+      : ttlDays * 24 * 60 * 60,
   }
 }
 
@@ -550,19 +553,10 @@ export const canWrite = canWriteUrls
  * `ALLOWED_SUBS` since then have none, even if their cookie is still valid.
  */
 export function getSessionRoles(
-  session: Pick<
-    SessionData,
-    "role" | "roles" | "userInfo" | "emailVerified" | "local"
-  >
+  session: Pick<SessionData, "role" | "roles" | "userInfo" | "local">
 ): Role[] {
   // The lists are about the accounts of the provider.
-  if (
-    session.local === undefined &&
-    !isAllowedIdentity({
-      ...session.userInfo,
-      email_verified: session.emailVerified,
-    })
-  )
+  if (session.local === undefined && !isAllowedIdentity(session.userInfo ?? {}))
     return []
   if (session.roles && session.roles.length > 0) return [...session.roles]
   if (session.role) return [session.role]

@@ -193,7 +193,7 @@ it("recognizes nested GitLab projects and excludes site and project navigation",
       ].map((path, i) =>
         block(i, {
           title: "Link",
-          direct_url: "https://" + path,
+          direct_url: `https://${path}`,
           is_featured: i === 3,
         })
       )}

@@ -317,6 +317,11 @@ from jsDelivr. Without internet, use `/openapi.json` with a viewer of your own.
 - **One admin** with a password; for more people use a provider.
 - **No separate owners**: everyone with the same role sees the same links.
 - The [MCP server](mcp.md) needs an OpenID Connect provider.
+- **JSON request limits.** REST writes reject JSON arrays with more than 4,096
+  entries or bodies with more than 75,000 total object properties and array
+  entries (HTTP 413). Only `/api/bio/folders/restore` takes longer arrays, up to
+  that total. These limits apply after JSON parsing: configure a request byte
+  limit at the reverse proxy as well, allowing room for uploads.
 
 ## Security
 

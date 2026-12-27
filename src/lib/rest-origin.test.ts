@@ -168,3 +168,20 @@ it("never keys visitor hashes with an example secret", () => {
   env.SESSION_SECRET = EXAMPLE_SECRET
   expect(hash).toThrow("must be configured")
 })
+
+it("bounds nested collections before schema validation", async () => {
+  for (const tags of [
+    Array(4097).fill(null),
+    Array(76).fill(Array(1000).fill(null)),
+  ]) {
+    const response = await rest.POST(
+      new NextRequest("https://vigab.cc/api/urls", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tags }),
+      })
+    )
+    expect(response.status).toBe(413)
+  }
+  expect(await storedLinks()).toBe(0)
+})

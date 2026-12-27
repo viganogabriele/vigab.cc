@@ -74,6 +74,7 @@ See [Signing in](sign-in.md) for what to choose.
 | --- | --- | --- |
 | `SESSION_SECRET` 📄 | – | Encrypts the session cookies. At least 32 random characters: `openssl rand -base64 48`. Without it nobody can sign in. A new value ends all sessions. |
 | `SESSION_TTL_DAYS` | `1` | Days before people have to sign in again. |
+| `SESSION_TTL_MINUTES` | – | Overrides `SESSION_TTL_DAYS` for new sessions (5–1440 minutes). |
 | `LOCAL_SIGN_IN` | see meaning | Sign-in with a username and password. Unset: on, unless a variable below shows that you use a provider. `true` offers both, `false` turns it off. |
 | `OIDC_URL` | – | Address of the OpenID Connect provider (the issuer). |
 | `OIDC_CLIENT_ID` | – | |
@@ -81,9 +82,9 @@ See [Signing in](sign-in.md) for what to choose.
 | `OIDC_CLIENT_AUTH` | automatic | `client_secret_basic` or `client_secret_post`: how the secret is sent, if the provider refuses the usual way. |
 | `OIDC_SCOPE` | `openid profile email` | `groups` is added by itself when roles come from groups and the provider has that scope. |
 | `OIDC_REDIRECT_URI` | `<address>/auth/openiddict` | Only if the provider needs another one; `/auth/callback` works too. |
-| `OIDC_REQUIRE_VERIFIED_EMAIL` | `false` | `true` refuses accounts whose email the provider does not declare verified. |
+| `OIDC_REQUIRE_VERIFIED_EMAIL` | `false` | `true` refuses accounts whose provider does not return boolean `email_verified: true`, even with `ALLOWED_SUBS` or group roles. Always required for `ALLOWED_EMAILS` and `ROLES_CLAIM=email`. |
 | `OIDC_LOGOUT` | `false` | `true` also ends the session of the provider when signing out. Allow `<address>/admin` there as the address to come back to. |
-| `ALLOWED_EMAILS` | – | Emails that can get in, separated by commas. |
+| `ALLOWED_EMAILS` | – | Emails that can get in, separated by commas. Requires boolean `email_verified: true` from the same provider response. |
 | `ALLOWED_SUBS` | – | The same with the `sub` of each account, which never changes. |
 | `ROLES_CLAIM` | `groups` | Claim that holds the roles. |
 | `ROLE_ADMIN` | – | Values of that claim, separated by commas, that give full access. |
