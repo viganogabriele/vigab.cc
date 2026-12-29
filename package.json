@@ -62,7 +62,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.2.0",
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^24.3.1",
     "@types/react": "^19",
