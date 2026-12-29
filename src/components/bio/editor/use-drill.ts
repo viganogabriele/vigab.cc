@@ -41,6 +41,9 @@ export function useDrill(
     before.slice(0, depthOf(window.history.state))
   )
   const current = useRef(path)
+  // Remember the history depth when this editor mounted so switching bio pages
+  // with an open panel does not leave a stale bioDepth breaking Back.
+  const baseDepth = useRef(before.length ? 0 : depthOf(window.history.state))
   const listAt = useRef<{ list: number; page: number } | null>(null)
 
   const apply = useCallback((next: string[]) => {
@@ -50,8 +53,9 @@ export function useDrill(
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
-      const depth = depthOf(event.state)
-      if (depth < current.current.length) apply(current.current.slice(0, depth))
+      const relative = Math.max(0, depthOf(event.state) - baseDepth.current)
+      if (relative < current.current.length)
+        apply(current.current.slice(0, relative))
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
@@ -62,7 +66,8 @@ export function useDrill(
     const { length } = current.current
     if (!length) return
     apply(current.current.slice(0, -1))
-    if (depthOf(window.history.state) === length) window.history.back()
+    if (depthOf(window.history.state) === baseDepth.current + length)
+      window.history.back()
   }, [apply])
 
   const open = useCallback(
@@ -77,7 +82,10 @@ export function useDrill(
         }
       apply(next)
       if (next.length > from.length)
-        window.history.pushState({ bioDepth: next.length }, "")
+        window.history.pushState(
+          { bioDepth: baseDepth.current + next.length },
+          ""
+        )
     },
     [apply, back, hub, scroller]
   )

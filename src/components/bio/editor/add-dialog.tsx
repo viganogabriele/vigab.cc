@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
   Briefcase,
@@ -128,6 +129,7 @@ export function AddDialog({
 }
 
 function AddContent({ placement, readUrls, add }: Props) {
+  const client = useQueryClient()
   const [text, setText] = useState("")
   const [service, setService] = useState<Service | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -138,6 +140,7 @@ function AddContent({ placement, readUrls, add }: Props) {
     file &&
     run(async () => {
       const { url } = await uploadFile(file)
+      void client.invalidateQueries({ queryKey: ["files"] })
       add(
         newBlock({
           direct_url: new URL(url, `https://${domain}`).href,

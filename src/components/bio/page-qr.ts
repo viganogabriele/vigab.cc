@@ -6,8 +6,8 @@ import {
   type BioBlockExtra,
   type BioStyle,
   fitsBioQr,
-  isLookupableShortCode,
   isSafeHref,
+  isStoredShortCode,
 } from "@/lib/validations"
 
 /** Shapes that go with the corners of the cards. */
@@ -94,7 +94,7 @@ export function cardQrAddress(
 ): string | null {
   if (!domain) return null
   if (block.url_id != null)
-    return block.short_code && isLookupableShortCode(block.short_code)
+    return block.short_code && isStoredShortCode(block.short_code)
       ? `${makeAliasUrl(domain, block.short_code)}?src=qr`
       : null
   if (block.direct_url)

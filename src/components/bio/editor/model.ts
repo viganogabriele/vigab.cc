@@ -174,11 +174,15 @@ export function blockBody(b: Block, saved?: Block) {
   const { key: _key, id: _id, short_code: _code, opaque, ...draft } = b
   const rest = { ...draft, extra: extraBody(b) }
   const { icon_key, url_id, direct_url, ...fields } = rest
+  // Only omit an unchanged legacy unknown icon so known icons always survive
+  // exports and kept/scheduled drafts even if the live block changes.
+  const keepLegacyIcon =
+    saved?.icon_key === icon_key &&
+    icon_key !== null &&
+    !(BIO_ICON_KEYS as readonly string[]).includes(icon_key)
   return {
     ...fields,
-    ...(saved?.icon_key === icon_key
-      ? {}
-      : { icon_key: icon_key as BioIconKey | null }),
+    ...(keepLegacyIcon ? {} : { icon_key: icon_key as BioIconKey | null }),
     ...(opaque
       ? {}
       : { url_id, direct_url: normalizeDestination(direct_url ?? "") }),
@@ -249,7 +253,10 @@ export function blockProblem(b: Block): string | null {
     !fitsBioQr(normalizeDestination(b.direct_url ?? "") ?? "")
   )
     return "This address is too long for a QR code. Use a short link."
-  if (b.block_type === "embed" && !parseEmbed(b.direct_url))
+  if (
+    b.block_type === "embed" &&
+    !parseEmbed(normalizeDestination(b.direct_url ?? ""))
+  )
     return "This link cannot open inside the page."
   if (
     b.block_type === "feed" &&

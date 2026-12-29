@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
+import { toast } from "sonner"
 import { ConfirmButton } from "@/components/confirm-button"
 import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
@@ -103,9 +104,20 @@ function SettingsFields({
   }
   return (
     <form
+      noValidate
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
+        if (password && password.length < MIN_PASSWORD_LENGTH) {
+          toast.error(
+            `The password needs at least ${MIN_PASSWORD_LENGTH} characters.`
+          )
+          return
+        }
+        if (url.trim() && !destination) {
+          toast.error("Enter a valid web address for launch mode.")
+          return
+        }
         void run(async () => {
           client.setQueryData(
             settingsKey(slug),

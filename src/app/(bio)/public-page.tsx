@@ -121,6 +121,10 @@ export async function PublicBioPage({
   const live = loadBioLiveData(blocks)
   // Slow sites are left out of this view, and ready for the next one.
   after(() => live.done)
+  const [liveData, menu] = await Promise.all([
+    live.data,
+    menuOf(slug, data.page.style.menu),
+  ])
   return (
     <WhenArrived
       look={{
@@ -143,8 +147,8 @@ export async function PublicBioPage({
           page={data.page}
           domain={env.DOMAIN}
           blocks={blocks}
-          live={await live.data}
-          menu={await menuOf(slug, data.page.style.menu)}
+          live={liveData}
+          menu={menu}
         />
         {preview ? (
           <p className="fixed inset-x-0 top-0 z-50 bg-black/80 py-1.5 text-center text-xs text-white">

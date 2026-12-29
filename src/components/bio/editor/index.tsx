@@ -448,27 +448,38 @@ function Editor({
     saving.mutate({ ...draft, page: { ...page, is_published } })
   }
 
+  const shortcuts = useRef({ save, writeBio })
+  shortcuts.current = { save, writeBio }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // The editor stays mounted while the short links are shown.
       if (!root.current?.offsetParent) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[role=dialog]")
+      )
+        return
       const key = event.key.toLowerCase()
       const inSearch =
         event.target instanceof HTMLInputElement &&
-        (event.target.type === "search" ||
-          !!event.target.closest("[role=dialog]"))
+        event.target.type === "search"
       if (key === "s") {
         event.preventDefault()
-        save()
-      } else if ((key === "z" || key === "y") && !inSearch && writeBio) {
+        shortcuts.current.save()
+      } else if (
+        (key === "z" || key === "y") &&
+        !inSearch &&
+        shortcuts.current.writeBio
+      ) {
         event.preventDefault()
         dispatch({ type: key === "y" || event.shiftKey ? "redo" : "undo" })
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  })
+  }, [])
 
   useEffect(() => {
     if (!dirty) return

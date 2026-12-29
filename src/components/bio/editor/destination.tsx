@@ -140,7 +140,9 @@ export function Destination({
   onChange,
 }: Props) {
   const client = useQueryClient()
-  const [picking, setPicking] = useState(!optional && !block.direct_url)
+  const [picking, setPicking] = useState(
+    readUrls && !optional && !block.direct_url
+  )
   const shorten = useMutation({
     mutationFn: async (url: string) =>
       URLRecord.parse(await request("urls", "POST", { url })),
@@ -165,7 +167,11 @@ export function Destination({
         <div className="flex items-center h-9 gap-2 rounded-md border bg-input/10 pr-0.5 pl-3 text-sm">
           <Link2 className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">
-            {block.opaque ? "Private short link" : `/${block.short_code}`}
+            {block.opaque
+              ? "Private short link"
+              : (block.short_code ?? link?.short_code)
+                ? `/${block.short_code ?? link?.short_code}`
+                : "Short link"}
           </span>
           <Button
             type="button"
@@ -250,7 +256,7 @@ export function Destination({
           detailed statistics.
         </p>
       )}
-      {picking && (
+      {readUrls && picking && (
         <Picker
           select={(url) => {
             setPicking(false)

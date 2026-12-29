@@ -226,12 +226,15 @@ export function Preview({
   /** Fingers do not hover: the card that was held keeps its corner. */
   const [touched, setTouched] = useState<string | null>(null)
   const cornerRef = useRef<HTMLDivElement>(null)
-  // The same block is the same card, wherever it goes.
-  const [ids] = useState(() => new Map<string, number>())
+  // Stable pure numeric ID per block key without mutating state during render.
   const idOf = (key: string) => {
-    const id = ids.get(key) ?? ids.size + 1
-    ids.set(key, id)
-    return String(id)
+    let hash = 2166136261
+    for (let i = 0; i < key.length; i++) {
+      hash ^= key.charCodeAt(i)
+      hash = Math.imul(hash, 16777619)
+    }
+    // Keep strictly positive within 31-bit signed int range for DOM/block IDs.
+    return String(hash & 0x7fffffff || 1)
   }
 
   useEffect(() => {
@@ -340,13 +343,19 @@ export function Preview({
   )
   const cornerId = !moving && cornerOf ? idOf(cornerOf.key) : null
   // Cards can still be on their way to a new place, so this follows them.
+  const layoutSig = `${cornerId ?? ""}|${pulled?.width ?? ""}|${pulled?.height ?? ""}|${scale}|${shownOn}|${arranging.blocks.map((b) => `${b.key}:${b.bento_size}`).join(",")}`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: layoutSig tracks all geometry-affecting inputs
   useLayoutEffect(() => {
+    const frame = frameRef.current
+    const corner = cornerRef.current
+    if (!cornerId) {
+      if (corner) corner.hidden = true
+      return
+    }
     const started = performance.now()
     let request = 0
     const put = () => {
-      const frame = frameRef.current
-      const corner = cornerRef.current
-      const node = cornerId && visibleNode(frame, cornerId)
+      const node = visibleNode(frame, cornerId)
       if (corner) corner.hidden = !node
       if (!frame || !corner || !node) return
       const outer = frame.getBoundingClientRect()
@@ -360,7 +369,7 @@ export function Preview({
     }
     put()
     return () => cancelAnimationFrame(request)
-  })
+  }, [layoutSig])
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">

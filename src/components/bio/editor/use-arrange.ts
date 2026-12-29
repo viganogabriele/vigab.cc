@@ -468,9 +468,9 @@ export function useArrange({
     drop(false)
     dropCorner(false)
   }
-  const latest = useRef({ update, cancel })
+  const latest = useRef({ update, cancel, pick })
   useEffect(() => {
-    latest.current = { update, cancel }
+    latest.current = { update, cancel, pick }
   })
 
   const busy = shown !== null
@@ -539,8 +539,12 @@ export function useArrange({
               ? undefined
               : window.setTimeout(() => {
                   press.current = null
-                  currentTarget.setPointerCapture(pointerId)
-                  pick(id, at, at)
+                  try {
+                    currentTarget.setPointerCapture(pointerId)
+                  } catch {
+                    return
+                  }
+                  latest.current.pick(id, at, at)
                 }, HOLD),
         }
       },

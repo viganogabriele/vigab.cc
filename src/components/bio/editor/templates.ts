@@ -318,7 +318,9 @@ export function exportDocument(
     return direct_url ? [{ ...block, url_id: null, direct_url }] : []
   })
   return standalone(
-    StoredBioDocument.parse(toDocument({ ...doc, blocks }, { ...doc, blocks }))
+    StoredBioDocument.parse(
+      toDocument({ ...doc, blocks }, { page: doc.page, blocks: [] })
+    )
   )
 }
 

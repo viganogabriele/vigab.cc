@@ -38,13 +38,15 @@ const escapeText = (text: string) =>
     .replace(/\r\n?|\n/g, "\\n")
     .replace(/\p{Cc}/gu, "")
 
+const utf8Encoder = new TextEncoder()
+
 /** Lines hold at most 75 bytes; the next one starts with a space. */
 function fold(line: string) {
   const parts: string[] = []
   let part = ""
   let size = 0
   for (const char of line) {
-    const bytes = new TextEncoder().encode(char).length
+    const bytes = utf8Encoder.encode(char).length
     if (size + bytes > 73) {
       parts.push(part)
       part = ""
