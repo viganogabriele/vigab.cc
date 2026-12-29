@@ -40,16 +40,37 @@ const escapeXml = (value: string) =>
       ] as string
   )
 
+const utf8Encoder = new TextEncoder()
+
 /** The dark modules of a text, with the correction a logo needs. */
 export function qrMatrix(data: string, withLogo: boolean): boolean[][] {
   const qr = qrcode(0, withLogo ? "H" : "M")
-  // The library takes one character for each byte.
-  qr.addData(String.fromCharCode(...new TextEncoder().encode(data)), "Byte")
-  qr.make()
+  // The library takes one character for each byte. Build in a loop rather than
+  // spreading into String.fromCharCode so large inputs never overflow the stack.
+  const bytes = utf8Encoder.encode(data)
+  let binary = ""
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  qr.addData(binary, "Byte")
+  try {
+    qr.make()
+  } catch {
+    throw new Error("Too much text for a QR code. Shorten it to fit.")
+  }
   const size = qr.getModuleCount()
   return Array.from({ length: size }, (_, row) =>
     Array.from({ length: size }, (_, column) => qr.isDark(row, column))
   )
+}
+
+/** Whether the text fits inside a version-40 QR code at this correction level. */
+export function canEncodeQr(data: string, withLogo: boolean): boolean {
+  if (utf8Encoder.encode(data).length <= 1273) return true
+  try {
+    qrMatrix(data, withLogo)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Shapes of the modules, as one path. */

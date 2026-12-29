@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { Archive, Loader2, X } from "lucide-react"
 import { useId, useState } from "react"
 import { toast } from "sonner"
@@ -191,11 +192,13 @@ export function LinkBackupFields({
   onChange,
 }: Props & { destination: string }) {
   const id = useId()
+  const client = useQueryClient()
   const [copying, setCopying] = useState(false)
   const copy = async () => {
     setCopying(true)
     try {
       const { url } = await request("files", "POST", { from_url: destination })
+      void client.invalidateQueries({ queryKey: ["files"] })
       onChange({
         ...draft,
         backupUrl: new URL(url, window.location.origin).href,

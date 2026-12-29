@@ -287,7 +287,17 @@ export function LinkForm({
     const demoted = aliases.includes(initial.short_code)
       ? code
       : initial.short_code
-    setAliases(aliases.map((item) => (item === alias ? demoted : item)))
+    const keepDemoted =
+      demoted &&
+      demoted !== alias &&
+      !aliases.includes(demoted) &&
+      ([initial.short_code, ...initial.aliases].includes(demoted) ||
+        newShortCodeValidator.safeParse(demoted).success)
+    setAliases(
+      keepDemoted
+        ? aliases.map((item) => (item === alias ? demoted : item))
+        : aliases.filter((item) => item !== alias)
+    )
     setShortCode(alias)
     setError("shortCode")
     setFormError(null)

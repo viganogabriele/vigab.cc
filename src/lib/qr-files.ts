@@ -61,15 +61,24 @@ async function paint(
   target: CanvasRenderingContext2D,
   x: number,
   y: number,
-  w: number
+  w: number,
+  cache?: Map<string, Promise<HTMLImageElement>>
 ) {
   const h = (w * height) / width
-  // Firefox and Safari take the size of the picture from the file itself.
-  const sized = svg.replace(
-    / width="[^"]*" height="[^"]*"/,
-    ` width="${Math.round(w)}" height="${Math.round(h)}"`
-  )
-  target.drawImage(await loadImage(svgSource(sized)), x, y, w, h)
+  const rw = Math.round(w)
+  const rh = Math.round(h)
+  const key = `${rw}x${rh}:${svg}`
+  let imagePromise = cache?.get(key)
+  if (!imagePromise) {
+    // Firefox and Safari take the size of the picture from the file itself.
+    const sized = svg.replace(
+      / width="[^"]*" height="[^"]*"/,
+      ` width="${rw}" height="${rh}"`
+    )
+    imagePromise = loadImage(svgSource(sized))
+    cache?.set(key, imagePromise)
+  }
+  target.drawImage(await imagePromise, x, y, w, h)
 }
 
 const toBlob = (canvas: HTMLCanvasElement, type: string) =>
@@ -111,15 +120,20 @@ const jpeg = async (canvas: HTMLCanvasElement) =>
 
 /** Pixels in a millimeter at the resolution that printers ask for. */
 const DOTS = 300 / 25.4
+/** Stay under WebKit/iOS Safari's 16.7 MP canvas area limit. */
+const MAX_CANVAS_PIXELS = 16_000_000
 
 /** One code on a page of its size, in millimeters. */
 export async function qrPdf(render: QrRender, width: number): Promise<Blob> {
   const height = (width * render.height) / render.width
-  const { canvas, context } = newCanvas(
-    width * DOTS * 2,
-    height * DOTS * 2,
-    true
-  )
+  let pixelWidth = width * DOTS * 2
+  let pixelHeight = height * DOTS * 2
+  if (pixelWidth * pixelHeight > MAX_CANVAS_PIXELS) {
+    const scale = Math.sqrt(MAX_CANVAS_PIXELS / (pixelWidth * pixelHeight))
+    pixelWidth *= scale
+    pixelHeight *= scale
+  }
+  const { canvas, context } = newCanvas(pixelWidth, pixelHeight, true)
   await paint(render, context, 0, 0, canvas.width)
   return pdfBlob([
     {
@@ -147,10 +161,12 @@ export async function labelSheet(
     cutLines,
   }: { columns: number; rows: number; cutLines: boolean }
 ): Promise<Blob> {
+  if (!labels.length) throw Error("Nothing to put on the sheet.")
   const [width, height, margin] = [210, 297, 8]
   const cellWidth = ((width - 2 * margin) / columns) * DOTS
   const cellHeight = ((height - 2 * margin) / rows) * DOTS
   const pages: PdfPage[] = []
+  const imageCache = new Map<string, Promise<HTMLImageElement>>()
   for (let from = 0; from < labels.length; from += columns * rows) {
     const { canvas, context } = newCanvas(width * DOTS, height * DOTS, true)
     context.textAlign = "center"
@@ -170,7 +186,7 @@ export async function labelSheet(
       )
       const h = (w * render.height) / render.width
       const y = top + pad + (room - h) / 2
-      await paint(render, context, left + (cellWidth - w) / 2, y, w)
+      await paint(render, context, left + (cellWidth - w) / 2, y, w, imageCache)
       if (text) {
         context.fillStyle = "#111318"
         context.font = `600 ${Math.round(foot * 0.62)}px Inter, system-ui, sans-serif`

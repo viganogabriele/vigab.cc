@@ -1,5 +1,3 @@
-"use client"
-
 import {
   CalendarClock,
   Eye,
@@ -16,8 +14,7 @@ import {
 } from "lucide-react"
 import type { Overview } from "@/lib/schemas"
 import { cn, displayCode, displayUrl, makeAliasUrl } from "@/lib/utils"
-import { countryName } from "./analytics-chart"
-import { Breakdown } from "./analytics-dialog"
+import { Breakdown, countryName } from "./breakdown"
 
 const day = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",

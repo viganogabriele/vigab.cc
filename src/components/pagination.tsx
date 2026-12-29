@@ -1,3 +1,4 @@
+import { Fragment } from "react"
 import type { PaginatedUrlsResponse } from "@/lib/schemas"
 import { withPages } from "@/lib/utils"
 import {
@@ -35,50 +36,41 @@ export function PaginationControls(
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious
+              disabled={props.page <= 1}
               onClick={() =>
                 props.page > 1 && props.onPageChange(props.page - 1)
-              }
-              className={
-                props.page === 1
-                  ? "pointer-events-none opacity-50"
-                  : "cursor-pointer"
               }
             />
           </PaginationItem>
 
-          {withPages(props.page, props.totalPages).map(({ page, ellipses }) => {
-            return (
-              <div key={page} className="flex">
-                {ellipses && (
-                  <PaginationItem>
-                    <span className="px-4">...</span>
-                  </PaginationItem>
-                )}
+          {withPages(props.page, props.totalPages).map(({ page, ellipses }) => (
+            <Fragment key={page}>
+              {ellipses && (
                 <PaginationItem>
-                  <PaginationLink
-                    onClick={() => props.onPageChange(page)}
-                    isActive={page === props.page}
-                    className="cursor-pointer"
-                  >
-                    {page}
-                  </PaginationLink>
+                  <span className="px-4" aria-hidden="true">
+                    ...
+                  </span>
                 </PaginationItem>
-              </div>
-            )
-          })}
+              )}
+              <PaginationItem>
+                <PaginationLink
+                  onClick={() => props.onPageChange(page)}
+                  isActive={page === props.page}
+                >
+                  {page}
+                </PaginationLink>
+              </PaginationItem>
+            </Fragment>
+          ))}
 
           <PaginationItem>
             <PaginationNext
+              disabled={props.page >= props.totalPages}
               onClick={() => {
                 if (props.page < props.totalPages) {
                   props.onPageChange(props.page + 1)
                 }
               }}
-              className={
-                props.page < props.totalPages
-                  ? "cursor-pointer"
-                  : "pointer-events-none opacity-50"
-              }
             />
           </PaginationItem>
         </PaginationContent>

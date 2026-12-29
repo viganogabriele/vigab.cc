@@ -22,17 +22,31 @@ export function newLinkFrom(params: URLSearchParams): NewLink | null {
 
 /** Signing in leaves this page, so remember what was asked for meanwhile. */
 export function keepNewLink() {
-  if (newLinkFrom(new URLSearchParams(window.location.search)))
+  if (!newLinkFrom(new URLSearchParams(window.location.search))) return
+  try {
     sessionStorage.setItem(PENDING, window.location.search)
+  } catch {
+    // Restricted storage contexts (e.g. private browsing / blocked storage).
+  }
 }
 
 /** The link to make, once: going back or reloading must not ask again. */
 export function takeNewLink(): NewLink | null {
+  let saved = ""
+  try {
+    saved = sessionStorage.getItem(PENDING) ?? ""
+  } catch {
+    saved = ""
+  }
   const link =
     newLinkFrom(new URLSearchParams(window.location.search)) ??
-    newLinkFrom(new URLSearchParams(sessionStorage.getItem(PENDING) ?? ""))
+    newLinkFrom(new URLSearchParams(saved))
   if (!link) return null
-  sessionStorage.removeItem(PENDING)
+  try {
+    sessionStorage.removeItem(PENDING)
+  } catch {
+    // Ignore storage removal errors.
+  }
   window.history.replaceState(null, "", window.location.pathname)
   return link
 }

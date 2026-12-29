@@ -626,8 +626,16 @@ function ShortLinks({
     ? ownLink.slice(prefix.length)
     : typed
 
+  const [lastSearch, setLastSearch] = useState(search)
+  const effectivePage = search !== lastSearch ? 1 : qp.page
+  useEffect(() => {
+    if (search === lastSearch) return
+    setLastSearch(search)
+    setQueryParams((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }))
+  }, [search, lastSearch])
+
   const { urls, pagination, loading, updating, error, refetch } = useUrls(
-    { ...qp, search: search || undefined },
+    { ...qp, page: effectivePage, search: search || undefined },
     { keepPrevious: true }
   )
   const { tags: allTags } = useAllTags()
@@ -991,10 +999,7 @@ function ShortLinks({
                 aria-label="Search links"
                 placeholder="Search links…"
                 value={searchInput}
-                onChange={(e) => {
-                  setSearchInput(e.target.value)
-                  setQueryParams((prev) => ({ ...prev, page: 1 }))
-                }}
+                onChange={(e) => setSearchInput(e.target.value)}
                 className="pl-9"
               />
             </div>
@@ -1179,7 +1184,13 @@ function ShortLinks({
       <EditUrlDialog
         url={editing}
         onClose={() => setEditing(undefined)}
-        onSuccess={() => {
+        onSuccess={(shortCode) => {
+          if (editing)
+            setChosen((prev) =>
+              prev?.has(editing.id)
+                ? new Map(prev).set(editing.id, shortCode)
+                : prev
+            )
           refresh()
           setEditing(undefined)
         }}
@@ -1189,6 +1200,13 @@ function ShortLinks({
         url={deleting}
         onClose={() => setDeleting(undefined)}
         onDeleted={() => {
+          if (deleting)
+            setChosen((prev) => {
+              if (!prev?.has(deleting.id)) return prev
+              const next = new Map(prev)
+              next.delete(deleting.id)
+              return next
+            })
           refresh()
           setDeleting(undefined)
         }}
