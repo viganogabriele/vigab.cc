@@ -51,11 +51,26 @@ export function qrMatrix(data: string, withLogo: boolean): boolean[][] {
   let binary = ""
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
   qr.addData(binary, "Byte")
-  qr.make()
+  try {
+    qr.make()
+  } catch {
+    throw new Error("Too much text for a QR code. Shorten it to fit.")
+  }
   const size = qr.getModuleCount()
   return Array.from({ length: size }, (_, row) =>
     Array.from({ length: size }, (_, column) => qr.isDark(row, column))
   )
+}
+
+/** Whether the text fits inside a version-40 QR code at this correction level. */
+export function canEncodeQr(data: string, withLogo: boolean): boolean {
+  if (utf8Encoder.encode(data).length <= 1273) return true
+  try {
+    qrMatrix(data, withLogo)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Shapes of the modules, as one path. */

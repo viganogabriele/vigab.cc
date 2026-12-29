@@ -22,7 +22,7 @@ export function EditUrlDialog({
 }: {
   url?: UrlRecord
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (shortCode: string) => void
 }) {
   const save = async (url: UrlRecord, values: LinkFormValues) => {
     const before = [url.short_code, ...url.aliases]
@@ -39,7 +39,7 @@ export function EditUrlDialog({
     })
     if (error) return error
     toast.success("Changes saved")
-    onSuccess()
+    onSuccess(values.shortCode)
     return null
   }
 

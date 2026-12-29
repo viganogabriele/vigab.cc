@@ -31,7 +31,8 @@ const wifi = (value: string) => value.replace(/([\\;,":])/g, "\\$1")
 const vcard = (value: string) =>
   value.replace(/([\\;,])/g, "\\$1").replace(/\r\n|\r|\n/g, "\\n")
 const singleLine = (value: string) => value.replace(/[\r\n]+/g, "").trim()
-const digits = (phone: string) => phone.replace(/[^\d+]/g, "")
+const digits = (phone: string) =>
+  phone.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "")
 
 /** Text to put in the code, or null while something needed is missing. */
 export function qrText(content: QrContent): string | null {
@@ -52,6 +53,7 @@ export function qrText(content: QrContent): string | null {
       const words = content.name.trim().split(/\s+/)
       const last = words.length > 1 ? words.pop() : ""
       const url = singleLine(content.url)
+      const phone = digits(content.phone)
       const lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
@@ -59,7 +61,7 @@ export function qrText(content: QrContent): string | null {
         `FN:${vcard(content.name.trim())}`,
         content.organization && `ORG:${vcard(content.organization)}`,
         content.title && `TITLE:${vcard(content.title)}`,
-        content.phone && `TEL:${digits(content.phone)}`,
+        /\d/.test(phone) && `TEL:${phone}`,
         content.email && `EMAIL:${vcard(content.email)}`,
         url && `URL:${url}`,
         "END:VCARD",

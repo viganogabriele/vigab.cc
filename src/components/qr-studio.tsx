@@ -35,7 +35,7 @@ import {
   saveFile,
   svgSource,
 } from "@/lib/qr-files"
-import { renderQr } from "@/lib/qr-render"
+import { canEncodeQr, renderQr } from "@/lib/qr-render"
 import { cn } from "@/lib/utils"
 import { request, uploadImage } from "./bio/editor/api"
 import { IconButton } from "./icon-button"
@@ -847,6 +847,7 @@ export function QrStudio({
     }
   }
   const scannable = isScannable(style)
+  const canRender = !!data && canEncodeQr(data, !!style.logo)
   return (
     <div className="grid min-w-0 gap-5 md:grid-cols-[19rem_minmax(0,1fr)]">
       <div className="flex flex-col gap-3">
@@ -885,7 +886,7 @@ export function QrStudio({
         <div className="flex gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="flex-1" disabled={!data}>
+              <Button className="flex-1" disabled={!canRender}>
                 <Download />
                 Download
               </Button>
@@ -904,7 +905,7 @@ export function QrStudio({
             name={name}
             style={style}
             batch={batch}
-            disabled={!data}
+            disabled={!canRender}
           />
         </div>
         {children}

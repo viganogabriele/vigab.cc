@@ -1,7 +1,7 @@
 "use client"
 
 import { FileSpreadsheet } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ImportResult } from "@/lib/schemas"
 import { cn } from "@/lib/utils"
 import { Button } from "./ui/button"
@@ -29,15 +29,19 @@ export function ImportLinksDialog({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const runId = useRef(0)
 
   const reset = (next: File | null) => {
+    runId.current += 1
     setFile(next)
+    setPending(false)
     setError(null)
     setResult(null)
   }
 
   const submit = async () => {
     if (!file) return
+    const run = ++runId.current
     setPending(true)
     setError(null)
     try {
@@ -52,12 +56,13 @@ export function ImportLinksDialog({
       if (!response.ok)
         throw new Error(body?.error ?? "The file could not be imported.")
       const imported = ImportResult.parse(body)
-      setResult(imported)
       if (imported.created.length) onImported()
+      if (run === runId.current) setResult(imported)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Import failed")
+      if (run === runId.current)
+        setError(e instanceof Error ? e.message : "Import failed")
     } finally {
-      setPending(false)
+      if (run === runId.current) setPending(false)
     }
   }
 

@@ -1184,14 +1184,13 @@ function ShortLinks({
       <EditUrlDialog
         url={editing}
         onClose={() => setEditing(undefined)}
-        onSuccess={() => {
+        onSuccess={(shortCode) => {
           if (editing)
-            setChosen((prev) => {
-              if (!prev?.has(editing.id)) return prev
-              const next = new Map(prev)
-              next.delete(editing.id)
-              return next
-            })
+            setChosen((prev) =>
+              prev?.has(editing.id)
+                ? new Map(prev).set(editing.id, shortCode)
+                : prev
+            )
           refresh()
           setEditing(undefined)
         }}
