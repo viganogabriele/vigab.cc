@@ -40,11 +40,17 @@ const escapeXml = (value: string) =>
       ] as string
   )
 
+const utf8Encoder = new TextEncoder()
+
 /** The dark modules of a text, with the correction a logo needs. */
 export function qrMatrix(data: string, withLogo: boolean): boolean[][] {
   const qr = qrcode(0, withLogo ? "H" : "M")
-  // The library takes one character for each byte.
-  qr.addData(String.fromCharCode(...new TextEncoder().encode(data)), "Byte")
+  // The library takes one character for each byte. Build in a loop rather than
+  // spreading into String.fromCharCode so large inputs never overflow the stack.
+  const bytes = utf8Encoder.encode(data)
+  let binary = ""
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  qr.addData(binary, "Byte")
   qr.make()
   const size = qr.getModuleCount()
   return Array.from({ length: size }, (_, row) =>

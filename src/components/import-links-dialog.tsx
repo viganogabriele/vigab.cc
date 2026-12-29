@@ -61,6 +61,11 @@ export function ImportLinksDialog({
     }
   }
 
+  const close = () => {
+    reset(null)
+    onOpenChange(false)
+  }
+
   return (
     <Dialog
       open={open}
@@ -157,7 +162,7 @@ export function ImportLinksDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={close}>
             {result ? "Close" : "Cancel"}
           </Button>
           <Button onClick={submit} disabled={!file || pending || !!result}>

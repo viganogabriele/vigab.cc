@@ -92,6 +92,27 @@ const SAMPLE = "vigab"
 const MIDDLE = "115 115 100 100"
 const CORNER = "32 32 88 88"
 
+const thumbnailCache = new Map<string, string>()
+
+function cachedSampleSvg(style: QrStyle, view?: string): string {
+  const key = `${view ?? ""}|${JSON.stringify(style)}`
+  let src = thumbnailCache.get(key)
+  if (!src) {
+    const { svg } = renderQr(SAMPLE, style)
+    src = svgSource(
+      view
+        ? svg.replace(
+            /viewBox="[^"]*" width="[^"]*" height="[^"]*"/,
+            `viewBox="${view}" width="88" height="88"`
+          )
+        : svg
+    )
+    if (thumbnailCache.size > 200) thumbnailCache.clear()
+    thumbnailCache.set(key, src)
+  }
+  return src
+}
+
 function Thumbnail({
   style,
   view,
@@ -102,19 +123,11 @@ function Thumbnail({
   view?: string
   className?: string
 }) {
-  const { svg } = renderQr(SAMPLE, style)
   return (
     // biome-ignore lint/performance/noImgElement: drawn here, nothing to load
     <img
       alt=""
-      src={svgSource(
-        view
-          ? svg.replace(
-              /viewBox="[^"]*" width="[^"]*" height="[^"]*"/,
-              `viewBox="${view}" width="88" height="88"`
-            )
-          : svg
-      )}
+      src={cachedSampleSvg(style, view)}
       className={cn("rounded-sm object-contain", className)}
     />
   )
@@ -189,8 +202,10 @@ function Looks({ style, onStyle }: StyleProps) {
       await task()
       toast.success(done)
       await client.invalidateQueries({ queryKey: ["presets"] })
+      return true
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "It did not work")
+      return false
     } finally {
       setBusy(false)
     }
@@ -259,7 +274,9 @@ function Looks({ style, onStyle }: StyleProps) {
             void run(
               () => request(path(wanted), "PUT", style),
               "Look saved"
-            ).then(() => setName(""))
+            ).then((ok) => {
+              if (ok) setName("")
+            })
           }}
         >
           <Input
@@ -621,11 +638,13 @@ function Print({
   name,
   style,
   batch,
+  disabled,
 }: {
   data: string
   name: string
   style: QrStyle
   batch?: QrBatch
+  disabled?: boolean
 }) {
   const id = useId()
   const [size, setSize] = useState("50")
@@ -644,10 +663,10 @@ function Print({
       setBusy(false)
     }
   }
+  const useBatch = every && !!batch && batch.items.length >= 2
   const sheet = async () => {
     const [columns, rows] = grid.split("x").map(Number)
-    const items =
-      every && batch ? batch.items : [{ data, text: name, style: null }]
+    const items = useBatch ? batch.items : [{ data, text: name, style: null }]
     const labels = await Promise.all(
       items.map(
         async (item): Promise<SheetLabel> => ({
@@ -694,7 +713,7 @@ function Print({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" disabled={disabled}>
           <Printer />
           Print
         </Button>
@@ -880,7 +899,13 @@ export function QrStudio({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Print data={data ?? ""} name={name} style={style} batch={batch} />
+          <Print
+            data={data ?? ""}
+            name={name}
+            style={style}
+            batch={batch}
+            disabled={!data}
+          />
         </div>
         {children}
       </div>

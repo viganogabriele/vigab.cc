@@ -36,7 +36,25 @@ export function QrCode({
     }
   }, [name])
   const loaded = name && logo?.name === name ? logo.data : null
-  const { svg } = renderQr(url, style, { logo: loaded })
+  let svg: string | null = null
+  try {
+    svg = renderQr(url, style, { logo: loaded }).svg
+  } catch {
+    svg = null
+  }
+  if (!svg) {
+    return (
+      <div
+        role="alert"
+        className={cn(
+          "flex size-full items-center justify-center rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground",
+          className
+        )}
+      >
+        Too much text for a QR code. Shorten it to fit.
+      </div>
+    )
+  }
   return (
     // biome-ignore lint/performance/noImgElement: drawn here, nothing to load
     <img

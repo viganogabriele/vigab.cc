@@ -202,7 +202,14 @@ export function QrCodeDialog({
 }: QrCodeDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {url && <LinkQr url={url} aliasCode={aliasCode} canWrite={canWrite} />}
+      {url && (
+        <LinkQr
+          key={url.id}
+          url={url}
+          aliasCode={aliasCode}
+          canWrite={canWrite}
+        />
+      )}
     </Dialog>
   )
 }

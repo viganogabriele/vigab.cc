@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 export const failure = (error: unknown) =>
@@ -9,7 +9,10 @@ export const failure = (error: unknown) =>
 /** Runs one thing at a time and says why it failed. */
 export function useAction() {
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
   const run = async (task: () => Promise<unknown>, done?: string) => {
+    if (inFlight.current) return false
+    inFlight.current = true
     setBusy(true)
     try {
       await task()
@@ -19,6 +22,7 @@ export function useAction() {
       failure(error)
       return false
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }

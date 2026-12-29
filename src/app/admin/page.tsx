@@ -68,7 +68,7 @@ export default async function AdminPage({
 
   const roles = getSessionRoles(session)
   if (!canReadUrls(roles) && !canReadBio(roles)) {
-    return <NoAccessPage user={session.userInfo} role={roles[0] ?? null} />
+    return <NoAccessPage user={session.userInfo} />
   }
 
   return (

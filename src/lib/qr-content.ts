@@ -29,7 +29,8 @@ export type QrContent =
 /** Characters with a meaning in the Wi-Fi format. */
 const wifi = (value: string) => value.replace(/([\\;,":])/g, "\\$1")
 const vcard = (value: string) =>
-  value.replace(/([\\;,])/g, "\\$1").replace(/\r?\n/g, "\\n")
+  value.replace(/([\\;,])/g, "\\$1").replace(/\r\n|\r|\n/g, "\\n")
+const singleLine = (value: string) => value.replace(/[\r\n]+/g, "").trim()
 const digits = (phone: string) => phone.replace(/[^\d+]/g, "")
 
 /** Text to put in the code, or null while something needed is missing. */
@@ -50,6 +51,7 @@ export function qrText(content: QrContent): string | null {
       if (!content.name.trim()) return null
       const words = content.name.trim().split(/\s+/)
       const last = words.length > 1 ? words.pop() : ""
+      const url = singleLine(content.url)
       const lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
@@ -59,17 +61,19 @@ export function qrText(content: QrContent): string | null {
         content.title && `TITLE:${vcard(content.title)}`,
         content.phone && `TEL:${digits(content.phone)}`,
         content.email && `EMAIL:${vcard(content.email)}`,
-        content.url && `URL:${content.url}`,
+        url && `URL:${url}`,
         "END:VCARD",
       ]
       return lines.filter(Boolean).join("\r\n")
     }
-    case "sms":
-      return digits(content.phone)
-        ? `SMSTO:${digits(content.phone)}:${content.message}`
-        : null
+    case "sms": {
+      const phone = digits(content.phone)
+      return /\d/.test(phone) ? `SMSTO:${phone}:${content.message}` : null
+    }
     case "whatsapp": {
-      const phone = digits(content.phone).replace(/^\+|^00/, "")
+      const phone = digits(content.phone)
+        .replace(/^\+|^00/, "")
+        .replace(/\D/g, "")
       const text = content.message
         ? `?text=${encodeURIComponent(content.message)}`
         : ""

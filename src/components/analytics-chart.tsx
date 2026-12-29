@@ -2,30 +2,55 @@
 
 import type { AnalyticsBucketPoint, AnalyticsScope } from "@/lib/schemas"
 import { cn } from "@/lib/utils"
+import { countryName } from "./breakdown"
+
+export { countryName }
 
 type BucketType = "hour" | "day" | "month"
 
+const labelFormatters: Record<BucketType, Intl.DateTimeFormat> = {
+  hour: new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }),
+  day: new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }),
+  month: new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }),
+}
+
+const fullLabelFormatters: Record<BucketType, Intl.DateTimeFormat> = {
+  hour: new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }),
+  day: new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }),
+  month: new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }),
+}
+
 // All bucket_start values are UTC-truncated, so format them in UTC to match.
 function labelFor(date: Date, type: BucketType): string {
-  const opts: Intl.DateTimeFormatOptions =
-    type === "hour"
-      ? { hour: "2-digit", minute: "2-digit", timeZone: "UTC", hour12: false }
-      : type === "day"
-        ? { month: "short", day: "numeric", timeZone: "UTC" }
-        : { month: "short", year: "numeric", timeZone: "UTC" }
-  return new Intl.DateTimeFormat(undefined, opts).format(date)
+  return labelFormatters[type].format(date)
 }
 
 function fullLabelFor(date: Date, type: BucketType): string {
-  const opts: Intl.DateTimeFormatOptions =
-    type === "month"
-      ? { month: "long", year: "numeric", timeZone: "UTC" }
-      : {
-          dateStyle: "medium",
-          ...(type === "hour" ? { timeStyle: "short" } : {}),
-          timeZone: "UTC",
-        }
-  return new Intl.DateTimeFormat(undefined, opts).format(date)
+  return fullLabelFormatters[type].format(date)
 }
 
 /**
@@ -257,15 +282,4 @@ export function Sparkline({
       ))}
     </div>
   )
-}
-
-/** ISO alpha-2 → display name; falls back to the raw value (e.g. "Unknown"). */
-export function countryName(code: string): string {
-  if (code === "Unknown") return "Unknown"
-  try {
-    const dn = new Intl.DisplayNames(undefined, { type: "region" })
-    return dn.of(code) ?? code
-  } catch {
-    return code
-  }
 }
