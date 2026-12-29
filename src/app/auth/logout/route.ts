@@ -26,7 +26,7 @@ export async function GET() {
     status: 302,
     headers: {
       ...NO_STORE,
-      Location: `${config.postLogoutRedirectUri}/admin`,
+      Location: new URL(`${config.postLogoutRedirectUri}/admin`).href,
     },
   })
 }

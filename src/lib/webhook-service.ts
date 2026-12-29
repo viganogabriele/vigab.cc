@@ -157,8 +157,16 @@ export class WebhookService {
   /** Deliver what is due. Runs that overlap never take the same event. */
   async flush({ budgetMs = 15_000 } = {}): Promise<number> {
     const deadline = Date.now() + budgetMs
+    const SEND_TIMEOUT_MS = 8_000
     let sent = 0
-    while (Date.now() < deadline) {
+    let claimed = false
+    // Only claim a new batch while a full send timeout fits in the remaining
+    // budget, since each claimed batch increments `attempts` immediately.
+    while (
+      deadline - Date.now() >= SEND_TIMEOUT_MS ||
+      (!claimed && budgetMs < SEND_TIMEOUT_MS && Date.now() < deadline)
+    ) {
+      claimed = true
       // The next attempt is planned before sending, so an instance that dies
       // in between loses nothing.
       const { rows } = await this.pool.query(
@@ -175,17 +183,13 @@ export class WebhookService {
         [RETRY_MINUTES]
       )
       if (!rows.length) break
-      const remainingMs = Math.min(
-        8_000,
-        Math.max(1_000, deadline - Date.now())
-      )
       await Promise.all(
         rows.map(async (row) => {
           const { ok } = await this.send(
             { id: row.webhook_id, url: row.url, secret: row.secret },
             row.event,
             row.payload,
-            remainingMs
+            SEND_TIMEOUT_MS
           )
           if (ok) sent++
           if (!ok && row.attempts <= RETRY_MINUTES.length) return

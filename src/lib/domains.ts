@@ -1,8 +1,17 @@
 import { env } from "@/env"
 
-/** Normalize a domain/host entry to a lowercase bare hostname without port or trailing dot. */
+/** Normalize a domain/host entry to a lowercase ASCII (punycode) bare hostname. */
 function bareHost(raw: string): string {
-  return raw.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.+$/, "")
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "")
+    .replace(/\.+$/, "")
+  if (!cleaned) return ""
+  return (URL.parse(`https://${cleaned}`)?.hostname ?? cleaned).replace(
+    /\.+$/,
+    ""
+  )
 }
 
 /** Other domains that open our short links, from `EXTRA_DOMAINS`. */

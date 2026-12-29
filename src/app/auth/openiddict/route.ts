@@ -36,7 +36,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" }
 function redirectNoStore(location: string) {
   return new Response(null, {
     status: 302,
-    headers: { ...NO_STORE, Location: location },
+    headers: { ...NO_STORE, Location: new URL(location).href },
   })
 }
 

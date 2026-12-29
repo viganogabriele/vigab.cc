@@ -392,15 +392,17 @@ function isOwnOrigin({ headers }: NextRequest): boolean {
 const MAX_BODY_ENTRIES = 75_000
 const MAX_ARRAY_ENTRIES = 4096
 
-/** Cap raw JSON payload bytes by route to prevent OOM DoS before JSON.parse. */
+/** Cap raw request payload bytes by route to prevent OOM DoS before parsing. */
 function maxBodyBytesFor(pathname: string): number {
-  if (pathname === "/api/files") return 5 * 1024 * 1024
   if (
-    pathname === "/api/bio/assets" ||
-    pathname === "/api/import/links" ||
-    pathname.startsWith("/api/bio/")
+    pathname === "/api/bio/document" ||
+    pathname === "/api/bio/draft" ||
+    pathname === "/api/bio/pages"
   )
-    return 2 * 1024 * 1024
+    return 12 * 1024 * 1024
+  if (pathname === "/api/import/links") return 6 * 1024 * 1024
+  if (pathname === "/api/files") return 5 * 1024 * 1024
+  if (pathname.startsWith("/api/bio/")) return 2 * 1024 * 1024
   return 512 * 1024
 }
 
@@ -450,46 +452,60 @@ function withinCollectionLimits(body: unknown, maxArray: number): boolean {
  * its type is dropped; other methods get a 400.
  */
 async function handleWrite(request: NextRequest): Promise<Response> {
-  if (!request.headers.get("content-type")?.toLowerCase().includes("json"))
-    return handler(request)
   const { method } = request
+  const contentType = request.headers.get("content-type")
+  const isJson = contentType?.toLowerCase().includes("json") ?? false
   if (method === "DELETE") {
+    if (!isJson) return handler(request)
     const headers = new Headers(request.headers)
     headers.delete("content-type")
     return handler(new NextRequest(request.url, { method, headers }))
   }
   const maxBytes = maxBodyBytesFor(request.nextUrl.pathname)
-  const raw = await readBoundedText(request, maxBytes)
+  let raw: string | null
+  try {
+    raw = await readBoundedText(request, maxBytes)
+  } catch {
+    return Response.json(
+      { error: "The request body could not be read." },
+      { status: 400 }
+    )
+  }
   if (raw === null) {
     return Response.json(
       { error: "Request body is too large." },
       { status: 413 }
     )
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return Response.json(
-      { error: "The request body is not valid JSON." },
-      { status: 400 }
-    )
-  }
-  // Undoing the removal of a folder sends back all the pages it had.
-  const maxArray =
-    request.nextUrl.pathname === "/api/bio/folders/restore"
-      ? MAX_BODY_ENTRIES
-      : MAX_ARRAY_ENTRIES
-  if (!withinCollectionLimits(parsed, maxArray)) {
-    return Response.json(
-      { error: "Too many items in the request." },
-      { status: 413 }
-    )
+  const headers = new Headers(request.headers)
+  if (isJson) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return Response.json(
+        { error: "The request body is not valid JSON." },
+        { status: 400 }
+      )
+    }
+    // Undoing the removal of a folder sends back all the pages it had.
+    const maxArray =
+      request.nextUrl.pathname === "/api/bio/folders/restore"
+        ? MAX_BODY_ENTRIES
+        : MAX_ARRAY_ENTRIES
+    if (!withinCollectionLimits(parsed, maxArray)) {
+      return Response.json(
+        { error: "Too many items in the request." },
+        { status: 413 }
+      )
+    }
+    // ts-rest matches `content-type` case-sensitively against `"json"`.
+    if (contentType) headers.set("content-type", contentType.toLowerCase())
   }
   return handler(
     new NextRequest(request.url, {
       method,
-      headers: request.headers,
+      headers,
       body: raw,
     })
   )

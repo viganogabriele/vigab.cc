@@ -36,9 +36,36 @@ function decode(text: string) {
 
 // Tags are matched with `[^<>]*`: without the `<`, every tag that is never
 // closed scans the rest of the document, which can take minutes on a bad one.
-// Only strip actual markup tags (`</?tagName...>`) so literal `<` / `>` in
-// titles like `1 < 2 and 3 > 1` are preserved.
+// Strip HTML comments and actual markup tags (`</?tagName...>`) while
+// preserving literal comparison characters such as `1 < 2 and 3 > 1`.
 const HTML_TAG_RE = /<\/?[a-z][a-z\d:-]*(?:\s[^<>]*)?\/?>/gi
+
+function stripComments(value: string): string {
+  let out = ""
+  let pos = 0
+  for (;;) {
+    const start = value.indexOf("<!--", pos)
+    if (start < 0) return out + value.slice(pos)
+    out += value.slice(pos, start)
+    const end = value.indexOf("-->", start + 4)
+    if (end < 0) return out
+    pos = end + 3
+  }
+}
+
+function unwrapCdata(value: string): string {
+  let out = ""
+  let pos = 0
+  for (;;) {
+    const start = value.indexOf("<![CDATA[", pos)
+    if (start < 0) return out + decode(value.slice(pos))
+    out += decode(value.slice(pos, start))
+    const end = value.indexOf("]]>", start + 9)
+    if (end < 0) return out + value.slice(start + 9)
+    out += value.slice(start + 9, end)
+    pos = end + 3
+  }
+}
 
 /** Text of the first `<name>` element. Titles can hold HTML, even escaped. */
 function text(xml: string, name: string) {
@@ -52,8 +79,7 @@ function text(xml: string, name: string) {
     const end = closeRe.exec(xml)
     if (!end) return ""
     const raw = xml.slice(from, end.index).trim()
-    const cdata = raw.match(/^<!\[CDATA\[([\s\S]*)\]\]>$/)
-    const content = cdata ? cdata[1] : decode(raw)
+    const content = stripComments(unwrapCdata(raw))
     return decode(content.replace(HTML_TAG_RE, "")).replace(/\s+/g, " ").trim()
   }
   return ""
