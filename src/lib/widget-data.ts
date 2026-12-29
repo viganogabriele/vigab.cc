@@ -22,7 +22,7 @@ export function entries(text: string) {
   return lines(text).map((line) => {
     const i = line.indexOf("=")
     return {
-      label: line.slice(0, i).trim(),
+      label: (i < 0 ? line : line.slice(0, i)).trim(),
       value: i < 0 ? "" : line.slice(i + 1).trim(),
     }
   })

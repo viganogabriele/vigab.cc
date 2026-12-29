@@ -142,7 +142,7 @@ Tables and their cascade behaviour:
 
 Analytics tables must not store a time finer than their bucket. `updated_at` on `click_analytics_buckets` and `click_country_analytics` is unused and waits to be dropped one release after the code stopped writing it: `pnpm db:migrate` runs while the previous deployment still serves clicks, so a column it writes can only be dropped in the next release.
 
-Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQL; there is no migration history. It runs via `pnpm db:migrate` (production Vercel builds run it after `next build`) and, outside Vercel, once at startup from `src/instrumentation.ts`. It waits at most 5 s for a lock (`SET LOCAL lock_timeout`), then rolls back: `db:migrate` fails, while startup retries, starts the server anyway and keeps retrying every minute. Code must therefore not query new tables during `next build`. `SKIP_ENV_VALIDATION` also skips startup initialization (suitable for builds, not runtime).
+Schema changes go in `DATABASE_BOOTSTRAP_SQL` in `db-schema.ts` as idempotent SQL; there is no migration history. It runs via `pnpm db:migrate` (production Vercel builds run it after `next build`) and, outside Vercel, once at startup from `src/instrumentation.ts`. It waits at most 5 s for a lock (`SET LOCAL lock_timeout`), then rolls back: `db:migrate` tries 4 times and then fails, while startup retries, starts the server anyway and keeps retrying every minute. Code must therefore not query new tables during `next build`. `SKIP_ENV_VALIDATION` also skips startup initialization (suitable for builds, not runtime).
 
 ## Authentication and authorization
 

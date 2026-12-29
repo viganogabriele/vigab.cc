@@ -242,8 +242,9 @@ export function accessChanges(
   }
   if (draft.fallbackUrl.trim() !== saved.fallbackUrl)
     changes.fallback_url = draft.fallbackUrl.trim() || null
-  if (draft.maxClicks !== saved.maxClicks)
-    changes.max_clicks = draft.maxClicks ? Number(draft.maxClicks) : null
+  const maxClicks = draft.maxClicks.trim()
+  if (maxClicks !== saved.maxClicks.trim())
+    changes.max_clicks = maxClicks ? Number(maxClicks) : null
   if (draft.password) changes.password = draft.password
   else if (draft.removePassword) changes.password = null
   for (const [name, field] of [
@@ -284,7 +285,9 @@ export function undoChanges(
   const lostPassword =
     link.has_password && (draft.password !== "" || draft.removePassword)
   const lostCount =
-    link.max_clicks !== null && link.limited_clicks > 0 && !draft.maxClicks
+    link.max_clicks !== null &&
+    link.limited_clicks > 0 &&
+    !draft.maxClicks.trim()
   if (lostPassword || lostCount) return null
   const changes = accessChanges(saved, {
     ...draft,

@@ -8,30 +8,34 @@ const units: [RegExp, number][] = [
   [/^(w|wks?|weeks?|settiman[ae])$/, 10_080],
 ]
 const months = [
-  ["jan", "gen"],
-  ["feb"],
-  ["mar"],
-  ["apr"],
-  ["may", "mag"],
-  ["jun", "giu"],
-  ["jul", "lug"],
-  ["aug", "ago"],
-  ["sep", "set"],
-  ["oct", "ott"],
-  ["nov"],
-  ["dec", "dic"],
+  ["jan", "january", "gen", "gennaio"],
+  ["feb", "february", "febbraio"],
+  ["mar", "march", "marzo"],
+  ["apr", "april", "aprile"],
+  ["may", "mag", "maggio"],
+  ["jun", "june", "giu", "giugno"],
+  ["jul", "july", "lug", "luglio"],
+  ["aug", "august", "ago", "agosto"],
+  ["sep", "sept", "september", "set", "settembre"],
+  ["oct", "october", "ott", "ottobre"],
+  ["nov", "november", "novembre"],
+  ["dec", "december", "dic", "dicembre"],
 ]
 const weekdays = [
-  ["sun", "dom"],
-  ["mon", "lun"],
-  ["tue", "mar"],
-  ["wed", "mer"],
-  ["thu", "gio"],
-  ["fri", "ven"],
-  ["sat", "sab"],
+  ["sun", "sunday", "dom", "domenica"],
+  ["mon", "monday", "lun", "lunedì", "lunedi"],
+  ["tue", "tues", "tuesday", "mar", "martedì", "martedi"],
+  ["wed", "weds", "wednesday", "mer", "mercoledì", "mercoledi"],
+  ["thu", "thur", "thurs", "thursday", "gio", "giovedì", "giovedi"],
+  ["fri", "friday", "ven", "venerdì", "venerdi"],
+  ["sat", "saturday", "sab", "sabato"],
 ]
 const find = (names: string[][], word: string) =>
-  names.findIndex((list) => list.some((name) => word.startsWith(name)))
+  names.findIndex((list) =>
+    list.some(
+      (name) => name === word || (word.length >= 3 && name.startsWith(word))
+    )
+  )
 
 /** "18:30", "18.30", "6pm" and, next to a date, a lone hour. */
 export function parseTime(text: string): [number, number] | null {
@@ -103,8 +107,13 @@ export function parseWhen(
   }
 
   const splitTime = (rest: string) => {
-    const typed = rest.replace(/^(,|at|alle|ore|t)?\s*/, "").trim()
-    return typed ? parseTime(typed) : fallback
+    const trimmed = rest.replace(/,\s*$/, "").trim()
+    if (!trimmed) return fallback
+    const typed = trimmed
+      .replace(/^(?:,\s*)?(?:(?:at|alle|ore)\b|t(?=\d))\s*/, "")
+      .replace(/^,\s*/, "")
+      .trim()
+    return typed ? parseTime(typed) : null
   }
 
   const word = text.match(/^([a-zà-ù]+)(.*)$/)
@@ -115,7 +124,7 @@ export function parseWhen(
     if (name === "now") return rest ? null : now
     if (name === "today" || name === "oggi") return on(now, time)
     if (name === "tonight" || name === "stasera")
-      return on(now, rest.trim() ? time : [23, 59])
+      return on(now, rest.replace(/,\s*$/, "").trim() ? time : [23, 59])
     if (name === "tomorrow" || name === "domani")
       return on(addDays(now, 1), time)
     const day = name.length >= 3 ? find(weekdays, name) : -1

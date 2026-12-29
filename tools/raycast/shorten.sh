@@ -15,6 +15,7 @@ export VIGAB_URL="https://links.example.com"
 export VIGAB_TOKEN="vgb_…"
 VIGAB="$HOME/vigab.mjs"
 
-short=$(pbpaste | node "$VIGAB" - ${1:+"$1"}) || exit 1
+set -o pipefail
+short=$(pbpaste | node "$VIGAB" -- - ${1:+"$1"}) || exit 1
 printf '%s' "$short" | pbcopy
 echo "Copied $short"
