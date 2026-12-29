@@ -1,49 +1,81 @@
+import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { getBioHref, resolveBioLook } from "@/components/bio/bio-presentation"
-import { BIO_ASSET_TYPES } from "./bio-assets"
-import { externalProfileUrl } from "./bio-seo"
-import { bioService } from "./bio-service"
-import { selectForVisitor, selectVisibleBlocks } from "./bio-visibility"
-import { splitCode } from "./codes"
-import type { BioBlock, BioPage, RootBioPage } from "./schemas"
-import { isStoredShortCode } from "./validations"
+import { BIO_ASSET_TYPES } from "@/lib/bio-assets"
+import { externalProfileUrl } from "@/lib/bio-seo"
+import { bioService } from "@/lib/bio-service"
+import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
+import { splitCode } from "@/lib/codes"
+import type { BioBlock, BioPage, RootBioPage } from "@/lib/schemas"
+import { isStoredShortCode } from "@/lib/validations"
 
 const AVATAR_SIZES = [64, 128, 256, 512] as const
 export type AvatarSize = (typeof AVATAR_SIZES)[number]
 
+const LOCAL_ASSET_TYPES = {
+  ...BIO_ASSET_TYPES,
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+} as const
+
+type LocalAssetExtension = keyof typeof LOCAL_ASSET_TYPES
+
+const LOCAL_BIO_ASSET_RE =
+  /^\/bio-assets\/((?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(png|jpe?g|gif|webp|avif|svg))$/i
+const UPLOADED_BIO_ASSET_RE = /^u-[\w-]{21}\.(webp|png|jpg)$/
+
 export interface LoadedBioAsset {
   name: string
-  extension: keyof typeof BIO_ASSET_TYPES
-  contentType: (typeof BIO_ASSET_TYPES)[keyof typeof BIO_ASSET_TYPES]
+  extension: LocalAssetExtension
+  contentType: (typeof LOCAL_ASSET_TYPES)[LocalAssetExtension]
   data: Uint8Array
+  /** Stable content version for ETags and cache keys. */
+  version: string
+}
+
+export function isUploadedBioAssetUrl(url: string | null): boolean {
+  const match = url?.match(LOCAL_BIO_ASSET_RE)
+  return Boolean(match && UPLOADED_BIO_ASSET_RE.test(match[1]))
 }
 
 /**
- * Load a local bio image from Postgres (`u-...`) or `public/bio-assets/`.
+ * Load a local bio image from Postgres (`u-...`) or `public/bio-assets/`
+ * (including nested subdirectories accepted by `isAllowedImageUrl`).
  * Throws on transient read errors; returns `null` when missing or not local.
  */
 export async function readBioAsset(
   url: string | null
 ): Promise<LoadedBioAsset | null> {
-  const match = url?.match(/^\/bio-assets\/([\w-]+\.(png|jpg|webp))$/)
+  const match = url?.match(LOCAL_BIO_ASSET_RE)
   if (!match) return null
   const name = match[1]
-  const extension = match[2] as keyof typeof BIO_ASSET_TYPES
-  const data = name.startsWith("u-")
-    ? await bioService.getAsset(name)
-    : await readFile(path.join(process.cwd(), "public/bio-assets", name)).catch(
-        (error) => {
-          if (error.code === "ENOENT") return null
-          throw error
-        }
-      )
+  const extension = match[2].toLowerCase() as LocalAssetExtension
+  let data: Uint8Array | null
+  if (UPLOADED_BIO_ASSET_RE.test(name)) {
+    data = await bioService.getAsset(name)
+  } else {
+    const baseDir = path.resolve(process.cwd(), "public/bio-assets")
+    const filePath = path.resolve(baseDir, name)
+    if (!filePath.startsWith(`${baseDir}${path.sep}`)) return null
+    data = await readFile(filePath).catch((error) => {
+      if (error.code === "ENOENT") return null
+      throw error
+    })
+  }
   if (!data) return null
+  const version = createHash("sha256")
+    .update(data)
+    .digest("base64url")
+    .slice(0, 16)
   return {
     name,
     extension,
-    contentType: BIO_ASSET_TYPES[extension],
+    contentType: LOCAL_ASSET_TYPES[extension],
     data,
+    version,
   }
 }
 
@@ -240,8 +272,11 @@ export function buildWebFinger(
   }
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: XML 1.0 forbids these characters even as entities
+const XML_INVALID_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
+
 const escapeXml = (value: string) =>
-  value.replace(
+  value.replace(XML_INVALID_RE, "").replace(
     /[&<>"']/g,
     (char) =>
       ({

@@ -15,14 +15,18 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams
   const size = parseAvatarSize(params.get("s") ?? params.get("size"))
-  const etag = `"${asset.name}${size ? `-${size}` : ""}"`
+  const etag = `"${asset.version}${size ? `-${size}` : ""}"`
 
-  const headers = {
+  const headers: Record<string, string> = {
     "Content-Type": size ? "image/png" : asset.contentType,
     "Cache-Control": "public, max-age=300, s-maxage=300",
     ETag: etag,
     "Access-Control-Allow-Origin": "*",
     "X-Content-Type-Options": "nosniff",
+    ...(!size &&
+      asset.contentType === "image/svg+xml" && {
+        "Content-Security-Policy": "default-src 'none'",
+      }),
   }
 
   const ifNoneMatch = request.headers.get("if-none-match")

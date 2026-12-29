@@ -1,3 +1,5 @@
+import { mkdir, rm, writeFile } from "node:fs/promises"
+import path from "node:path"
 import type { Pool } from "pg"
 import sharp from "sharp"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -31,14 +33,14 @@ vi.mock("@/lib/db", async (importOriginal) => ({
 }))
 
 import { GET as getWebFinger } from "@/app/.well-known/webfinger/route"
+import { GET as getAvatar } from "@/app/(bio)/avatar/route"
+import { GET as getCard } from "@/app/(bio)/card.svg/route"
+import { GET as getProfile } from "@/app/(bio)/profile.json/route"
 import { revalidateBio } from "@/lib/bio-cache"
 import { parseAvatarSize } from "@/lib/bio-profile"
 import { bioService } from "@/lib/bio-service"
 import { resetDatabase } from "@/lib/test-postgres"
 import { UrlService } from "@/lib/url-service"
-import { GET as getAvatar } from "./avatar/route"
-import { GET as getCard } from "./card.svg/route"
-import { GET as getProfile } from "./profile.json/route"
 
 const bytes = async (response: Response) =>
   Buffer.from(await response.arrayBuffer())
@@ -150,6 +152,50 @@ describe("/avatar", () => {
     expect(
       (await getAvatar(new Request("https://vigab.cc/avatar"))).status
     ).toBe(404)
+  })
+
+  it("supports nested bundled avatars and updates ETag when bytes change", async () => {
+    const dir = path.join(
+      process.cwd(),
+      "public/bio-assets/__test_nested_avatar"
+    )
+    const file = path.join(dir, "me.png")
+    await mkdir(dir, { recursive: true })
+    try {
+      await writeFile(file, await makePng({ r: 10, g: 20, b: 30 }))
+      await publishRoot({
+        display_name: "Ada",
+        avatar_url: "/bio-assets/__test_nested_avatar/me.png",
+      })
+
+      const first = await getAvatar(new Request("https://vigab.cc/avatar"))
+      expect(first.status).toBe(200)
+      const firstEtag = first.headers.get("etag") ?? ""
+      expect(firstEtag).toBeTruthy()
+
+      const cardBefore = await (
+        await getCard(new Request("https://vigab.cc/card.svg"))
+      ).text()
+      expect(cardBefore).toContain("data:image/png;base64,")
+
+      // Replace file bytes under the same bundled path.
+      await writeFile(file, await makePng({ r: 240, g: 200, b: 10 }))
+
+      const second = await getAvatar(
+        new Request("https://vigab.cc/avatar", {
+          headers: { "if-none-match": firstEtag },
+        })
+      )
+      expect(second.status).toBe(200)
+      expect(second.headers.get("etag")).not.toBe(firstEtag)
+
+      const cardAfter = await (
+        await getCard(new Request("https://vigab.cc/card.svg"))
+      ).text()
+      expect(cardAfter).not.toBe(cardBefore)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 
@@ -350,19 +396,23 @@ describe("/card.svg", () => {
   it("renders a safe, self-contained SVG card with inline avatar and plain colors", async () => {
     const readAsset = vi.spyOn(bioService, "getAsset")
     await publishRoot({
-      display_name: "Ada <Lovelace>",
+      display_name: "Ada \u0001<Lovelace>",
       style: { base_color: "#112233" },
     })
 
     const res = await getCard(new Request("https://vigab.cc/card.svg"))
     expect(res.status).toBe(200)
     expect(res.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8")
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=300, s-maxage=300"
+    )
     expect(res.headers.get("content-security-policy")).toBe(
       "default-src 'none'; img-src data:"
     )
     const svg = await res.text()
     expect(svg).toContain("<svg ")
     expect(svg).toContain("Ada &lt;Lovelace&gt;")
+    expect(svg).not.toContain("\u0001")
     expect(svg).toContain("data:image/png;base64,")
     expect(svg).toContain("vigab.cc")
     expect(svg).not.toContain("color-mix(")
@@ -380,16 +430,18 @@ describe("/card.svg", () => {
     expect(lightEn).toContain("English bio line")
     expect(lightEn).toContain("Maker")
 
-    // Transient asset failure renders without avatar and is not cached.
+    // Transient asset failure renders without avatar, skips Data Cache, and sends no-store.
     entries.clear()
     readAsset.mockRejectedValueOnce(new Error("db hiccup"))
-    const fallback = await (
-      await getCard(new Request("https://vigab.cc/card.svg"))
-    ).text()
+    const fallbackRes = await getCard(new Request("https://vigab.cc/card.svg"))
+    expect(fallbackRes.headers.get("cache-control")).toBe("no-store")
+    const fallback = await fallbackRes.text()
     expect(fallback).not.toContain("data:image/png;base64,")
-    const recovered = await (
-      await getCard(new Request("https://vigab.cc/card.svg"))
-    ).text()
+    const recoveredRes = await getCard(new Request("https://vigab.cc/card.svg"))
+    expect(recoveredRes.headers.get("cache-control")).toBe(
+      "public, max-age=300, s-maxage=300"
+    )
+    const recovered = await recoveredRes.text()
     expect(recovered).toContain("data:image/png;base64,")
     readAsset.mockRestore()
   })
