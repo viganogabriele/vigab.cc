@@ -248,7 +248,11 @@ export function createMcpServer(api: ApiCall, domain: string) {
     "Remove an alias; its short URL stops working.",
     DESTRUCTIVE,
     { shortCode: code, aliasCode: shortCodeValidator },
-    (i) => api("DELETE", `${link(i.shortCode)}/aliases/${i.aliasCode}`)
+    (i) =>
+      api(
+        "DELETE",
+        `${link(i.shortCode)}/aliases/${encodeURIComponent(i.aliasCode)}`
+      )
   )
   tool(
     "promote_alias",
@@ -256,7 +260,11 @@ export function createMcpServer(api: ApiCall, domain: string) {
     WRITE,
     { shortCode: code, aliasCode: shortCodeValidator },
     (i) =>
-      api("POST", `${link(i.shortCode)}/aliases/${i.aliasCode}/promote`, {})
+      api(
+        "POST",
+        `${link(i.shortCode)}/aliases/${encodeURIComponent(i.aliasCode)}/promote`,
+        {}
+      )
   )
   tool(
     "get_link_analytics",
@@ -404,7 +412,14 @@ export function createMcpServer(api: ApiCall, domain: string) {
     "rename_bio_page",
     "Change the address of a bio page. The old address stops working.",
     DESTRUCTIVE,
-    { slug: z.string().max(25), newSlug: bioSlugSchema },
+    {
+      slug: z
+        .string()
+        .min(1)
+        .max(25)
+        .refine((s) => s !== "." && s !== "..", "Invalid page slug"),
+      newSlug: bioSlugSchema,
+    },
     ({ slug, newSlug }) =>
       api("PATCH", `/bio/pages/${encodeURIComponent(slug)}`, { slug: newSlug })
   )
@@ -412,7 +427,13 @@ export function createMcpServer(api: ApiCall, domain: string) {
     "delete_bio_page",
     "Delete a bio page and all its blocks. The main page cannot be deleted.",
     DESTRUCTIVE,
-    { slug: z.string().max(25) },
+    {
+      slug: z
+        .string()
+        .min(1)
+        .max(25)
+        .refine((s) => s !== "." && s !== "..", "Invalid page slug"),
+    },
     ({ slug }) => api("DELETE", `/bio/pages/${encodeURIComponent(slug)}`)
   )
   tool(

@@ -3,6 +3,7 @@ import { after } from "next/server"
 import type { Pool } from "pg"
 import { env } from "@/env"
 import { getPool } from "./db"
+import { ownHosts } from "./domains"
 import { safeFetch } from "./safe-fetch"
 import type { WebhookRecord } from "./schemas"
 import type { CreateWebhookInput, WebhookEvent } from "./validations"
@@ -156,8 +157,16 @@ export class WebhookService {
   /** Deliver what is due. Runs that overlap never take the same event. */
   async flush({ budgetMs = 15_000 } = {}): Promise<number> {
     const deadline = Date.now() + budgetMs
+    const SEND_TIMEOUT_MS = 8_000
     let sent = 0
-    while (Date.now() < deadline) {
+    let claimed = false
+    // Only claim a new batch while a full send timeout fits in the remaining
+    // budget, since each claimed batch increments `attempts` immediately.
+    while (
+      deadline - Date.now() >= SEND_TIMEOUT_MS ||
+      (!claimed && budgetMs < SEND_TIMEOUT_MS && Date.now() < deadline)
+    ) {
+      claimed = true
       // The next attempt is planned before sending, so an instance that dies
       // in between loses nothing.
       const { rows } = await this.pool.query(
@@ -179,7 +188,8 @@ export class WebhookService {
           const { ok } = await this.send(
             { id: row.webhook_id, url: row.url, secret: row.secret },
             row.event,
-            row.payload
+            row.payload,
+            SEND_TIMEOUT_MS
           )
           if (ok) sent++
           if (!ok && row.attempts <= RETRY_MINUTES.length) return
@@ -210,7 +220,8 @@ export class WebhookService {
   private async send(
     hook: { id: number; url: string; secret: string },
     event: string,
-    payload: EventPayload
+    payload: EventPayload,
+    timeoutMs = 8_000
   ): Promise<{ ok: boolean; status: number | null; error: string | null }> {
     let status: number | null = null
     let error: string | null = null
@@ -219,16 +230,17 @@ export class WebhookService {
       const response = await this.fetcher(request.url, {
         method: "POST",
         body: request.body,
+        blockedHosts: ownHosts(),
         headers: {
           ...request.headers,
           "Content-Length": String(Buffer.byteLength(request.body)),
           "User-Agent": `vigab-webhooks (+https://${env.DOMAIN})`,
         },
-        timeoutMs: 8_000,
+        timeoutMs,
         maxRedirects: 0,
       })
       status = response.status
-      if (status >= 300) error = `Answered ${status}`
+      if (status < 200 || status >= 300) error = `Answered ${status}`
     } catch (failure) {
       const { message } = failure as Error
       error = message === "This address is not allowed" ? message : "No answer"

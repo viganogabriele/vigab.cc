@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { env } from "@/env"
 import { getPool } from "./db"
+import { ownHosts } from "./domains"
 import { BROKEN_AFTER } from "./link-access"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
 
@@ -8,6 +9,8 @@ export interface LinkCheck {
   status: number | null
   /** Null when the destination answered, or when it cannot be checked. */
   error: string | null
+  /** True when the caller's budget ran out before a decisive answer. */
+  inconclusive?: true
 }
 
 const CONCURRENCY = 30
@@ -44,18 +47,23 @@ function networkError(error: unknown): string {
 /** Check that a destination still answers. Never throws. */
 export async function checkLink(
   url: string,
-  fetcher: typeof safeFetch = safeFetch
+  fetcher: typeof safeFetch = safeFetch,
+  maxTimeoutMs = Number.POSITIVE_INFINITY
 ): Promise<LinkCheck> {
+  const started = Date.now()
   const attempt = async (
     method: "HEAD" | "GET",
     timeoutMs = TIMEOUT_MS
   ): Promise<LinkCheck> => {
+    const budget = maxTimeoutMs - (Date.now() - started)
+    if (budget <= 0) return { status: null, error: null, inconclusive: true }
+    const capped = budget < timeoutMs
     try {
       const { status } = await fetcher(url, {
         method,
-        timeoutMs,
+        timeoutMs: Math.min(timeoutMs, budget),
         // Our own links would count a visit, or use up a one-time link.
-        blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+        blockedHosts: ownHosts(),
         headers: {
           Accept: "text/html,*/*",
           "User-Agent": `Mozilla/5.0 (compatible; LinkCheck/1.0; +https://${env.DOMAIN})`,
@@ -64,13 +72,19 @@ export async function checkLink(
       return { status, error: statusError(status) }
     } catch (error) {
       if (error instanceof BlockedUrlError) return { status: null, error: null }
-      return { status: null, error: networkError(error) }
+      const err = networkError(error)
+      if (capped && err === TIMED_OUT)
+        return { status: null, error: null, inconclusive: true }
+      return { status: null, error: err }
     }
   }
   const head = await attempt("HEAD")
+  if (head.inconclusive) return head
+  const needsGet = Boolean(head.error) || head.status === 405
+  if (!needsGet) return head
   // Many servers do not implement HEAD properly, or never answer it.
   if (head.error === TIMED_OUT) return attempt("GET", RETRY_TIMEOUT_MS)
-  return head.error || head.status === 405 ? attempt("GET") : head
+  return attempt("GET")
 }
 
 /** A destination that stopped or started answering. */
@@ -91,11 +105,13 @@ export async function checkLinks({
   pool = getPool(),
   budgetMs = 40_000,
   check = checkLink,
+  fetcher = safeFetch,
   onChange,
 }: {
   pool?: Pool
   budgetMs?: number
   check?: (url: string) => Promise<LinkCheck>
+  fetcher?: typeof safeFetch
   onChange?: (change: LinkHealthChange) => Promise<void>
 } = {}) {
   const deadline = Date.now() + budgetMs
@@ -122,10 +138,20 @@ export async function checkLinks({
     // A worker that finds only full hosts can stop: the workers busy with
     // those hosts take the rest of their links.
     for (let link = take(); link; link = take()) {
+      const leftMs = deadline - Date.now()
+      if (
+        leftMs <= 0 ||
+        (check === checkLink && leftMs < TIMEOUT_MS + RETRY_TIMEOUT_MS)
+      )
+        return
       const { id, original_url, host } = link
       active.set(host, count(host) + 1)
-      const { status, error } = await check(original_url)
+      const { status, error, inconclusive } =
+        check === checkLink
+          ? await checkLink(original_url, fetcher, leftMs)
+          : await check(original_url)
       active.set(host, count(host) - 1)
+      if (inconclusive) return
       // Skipped if the destination was changed in the meantime, or if another
       // run stored a result: one day must not count as two failures.
       const { rows: saved } = await pool.query<{

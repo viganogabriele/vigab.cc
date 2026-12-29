@@ -31,22 +31,31 @@ function stripUndefined(
   return out
 }
 
+const NO_STORE = { "Cache-Control": "private, no-store" }
+
+function redirectNoStore(location: string) {
+  return new Response(null, {
+    status: 302,
+    headers: { ...NO_STORE, Location: new URL(location).href },
+  })
+}
+
 export async function GET(request: NextRequest) {
   const config = getOIDCConfig()
   if (!config || !isOIDCConfigured()) {
-    return new Response("Not Found", { status: 404 })
+    return new Response("Not Found", { status: 404, headers: NO_STORE })
   }
 
   const session = await getSession()
   if (session.isLoggedIn) {
-    return Response.redirect(config.postLoginRoute)
+    return redirectNoStore(config.postLoginRoute)
   }
 
   const codeVerifier = session.codeVerifier
   const expectedState = session.state
 
   if (!codeVerifier || !expectedState) {
-    return Response.redirect(`${config.postLoginRoute}?error=invalid_state`)
+    return redirectNoStore(`${config.postLoginRoute}?error=invalid_state`)
   }
 
   try {
@@ -127,7 +136,7 @@ export async function GET(request: NextRequest) {
     }
 
     await session.save()
-    return Response.redirect(config.postLoginRoute)
+    return redirectNoStore(config.postLoginRoute)
   } catch (error) {
     console.error(
       "OIDC callback failed:",
@@ -136,6 +145,6 @@ export async function GET(request: NextRequest) {
     session.codeVerifier = undefined
     session.state = undefined
     await session.save()
-    return Response.redirect(`${config.postLoginRoute}?error=auth_failed`)
+    return redirectNoStore(`${config.postLoginRoute}?error=auth_failed`)
   }
 }

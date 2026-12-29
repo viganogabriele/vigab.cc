@@ -1,3 +1,4 @@
+import { ownHosts } from "./domains"
 import { safeFetch } from "./safe-fetch"
 import { isSafeHref, isSafeHttpUrl } from "./validations"
 
@@ -35,19 +36,53 @@ function decode(text: string) {
 
 // Tags are matched with `[^<>]*`: without the `<`, every tag that is never
 // closed scans the rest of the document, which can take minutes on a bad one.
+// Strip HTML comments and actual markup tags (`</?tagName...>`) while
+// preserving literal comparison characters such as `1 < 2 and 3 > 1`.
+const HTML_TAG_RE = /<\/?[a-z][a-z\d:-]*(?:\s[^<>]*)?\/?>/gi
+
+function stripComments(value: string): string {
+  let out = ""
+  let pos = 0
+  for (;;) {
+    const start = value.indexOf("<!--", pos)
+    if (start < 0) return out + value.slice(pos)
+    out += value.slice(pos, start)
+    const end = value.indexOf("-->", start + 4)
+    if (end < 0) return out
+    pos = end + 3
+  }
+}
+
+function unwrapCdata(value: string): string {
+  let out = ""
+  let pos = 0
+  for (;;) {
+    const start = value.indexOf("<![CDATA[", pos)
+    if (start < 0) return out + decode(value.slice(pos))
+    out += decode(value.slice(pos, start))
+    const end = value.indexOf("]]>", start + 9)
+    if (end < 0) return out + value.slice(start + 9)
+    out += value.slice(start + 9, end)
+    pos = end + 3
+  }
+}
 
 /** Text of the first `<name>` element. Titles can hold HTML, even escaped. */
 function text(xml: string, name: string) {
-  const start = xml.match(new RegExp(`<${name}(?:\\s[^<>]*)?>`, "i"))
-  if (start?.index === undefined) return ""
-  const from = start.index + start[0].length
-  const end = xml.indexOf(`</${name}`, from)
-  if (end < 0) return ""
-  const raw = xml.slice(from, end).trim()
-  const cdata = raw.match(/^<!\[CDATA\[([\s\S]*)\]\]>$/)
-  return decode((cdata ? cdata[1] : decode(raw)).replace(/<[^<>]*>/g, ""))
-    .replace(/\s+/g, " ")
-    .trim()
+  const openRe = new RegExp(`<${name}(?:\\s[^<>]*)?>`, "gi")
+  for (const start of xml.matchAll(openRe)) {
+    // Skip self-closing tags such as `<title/>`.
+    if (start[0].endsWith("/>") || start.index === undefined) continue
+    const from = start.index + start[0].length
+    const closeRe = new RegExp(`</${name}\\s*>`, "gi")
+    closeRe.lastIndex = from
+    const end = closeRe.exec(xml)
+    if (!end) return ""
+    const raw = xml.slice(from, end.index).trim()
+    const content = stripComments(unwrapCdata(raw))
+    return decode(content.replace(HTML_TAG_RE, "")).replace(/\s+/g, " ").trim()
+  }
+  return ""
 }
 
 export function attribute(tag: string, name: string) {
@@ -61,7 +96,7 @@ export function attribute(tag: string, name: string) {
 function link(xml: string) {
   const tags = xml.match(/<link\s[^<>]*>/gi) ?? []
   const own = tags.find((tag) =>
-    ["", "alternate"].includes(attribute(tag, "rel"))
+    ["", "alternate"].includes(attribute(tag, "rel").toLowerCase())
   )
   return (own && attribute(own, "href")) || text(xml, "link")
 }
@@ -69,14 +104,19 @@ function link(xml: string) {
 /** The entries of an RSS or Atom document, newest first. */
 export function feedItems(xml: string, baseUrl: string, limit = 1): FeedItem[] {
   const name = /<entry[\s>]/i.test(xml) ? "entry" : "item"
+  const openRe = new RegExp(`<${name}(?:\\s[^<>]*)?>`, "gi")
+  const closeRe = new RegExp(`</${name}\\s*>`, "gi")
   const items: FeedItem[] = []
-  let at = 0
   for (let count = 0; count < MAX_ITEMS; count++) {
-    const start = xml.indexOf(`<${name}`, at)
-    const end = start < 0 ? -1 : xml.indexOf(`</${name}>`, start)
-    if (end < 0) break
-    at = end
-    const item = xml.slice(start, end)
+    const start = openRe.exec(xml)
+    if (!start) break
+    if (start[0].endsWith("/>")) continue
+    const from = start.index + start[0].length
+    closeRe.lastIndex = from
+    const end = closeRe.exec(xml)
+    if (!end) break
+    openRe.lastIndex = end.index + end[0].length
+    const item = xml.slice(from, end.index)
     const href = link(item)
     if (!href || !URL.canParse(href, baseUrl)) continue
     const url = new URL(href, baseUrl).href
@@ -107,6 +147,7 @@ async function read(url: string, fetch: Fetch) {
       accept: "application/atom+xml, application/rss+xml, text/html;q=0.5",
       "user-agent": "Mozilla/5.0 (compatible; feed reader)",
     },
+    blockedHosts: ownHosts(),
     timeoutMs: 8000,
     maxBytes: MAX_BYTES,
   })
@@ -127,8 +168,8 @@ async function read(url: string, fetch: Fetch) {
 /** Address of the feed that an HTML page declares, e.g. a YouTube channel. */
 export function feedLinkOf(html: string, baseUrl: string): string | null {
   for (const [tag] of html.matchAll(/<link\s[^<>]*>/gi)) {
-    if (!/^application\/(rss|atom)\+xml$/i.test(attribute(tag, "type")))
-      continue
+    const type = attribute(tag, "type").split(";")[0].trim()
+    if (!/^application\/(rss|atom)\+xml$/i.test(type)) continue
     const href = attribute(tag, "href")
     if (href && URL.canParse(href, baseUrl)) return new URL(href, baseUrl).href
   }

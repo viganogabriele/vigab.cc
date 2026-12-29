@@ -1,6 +1,6 @@
-import { env } from "@/env"
 import { bioAssetType, MAX_IMAGE_PIXELS } from "./bio-assets"
 import { parseEmbed } from "./bio-embeds"
+import { ownHosts } from "./domains"
 import { attribute } from "./feed"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
 
@@ -36,14 +36,13 @@ export async function fetchCover(
   url: string,
   fetcher: typeof safeFetch = safeFetch
 ): Promise<Buffer> {
-  const host = new URL(`https://${env.DOMAIN}`).hostname.replace(/\.$/, "")
-  const bare = host.replace(/^www\./, "")
+  const blockedHosts = ownHosts()
   const get = async (address: string, maxBytes: number, accept: string) => {
     const response = await fetcher(address, {
       timeoutMs: 8000,
       maxBytes,
       // Our own links would count a visit, or use up a one-time link.
-      blockedHosts: [bare, `www.${bare}`, `${bare}.`, `www.${bare}.`],
+      blockedHosts,
       headers: {
         accept,
         "user-agent": "Mozilla/5.0 (compatible; link preview)",
@@ -52,14 +51,25 @@ export async function fetchCover(
     return response.status === 200 ? response : null
   }
 
-  const candidates = async (): Promise<string[]> => {
+  const convert = async (body: Buffer) => {
+    const { default: sharp } = await import("sharp")
+    return sharp(body, { limitInputPixels: MAX_IMAGE_PIXELS })
+      .rotate()
+      .resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 80 })
+      .toBuffer()
+  }
+
+  const candidates = async (): Promise<
+    Array<{ url: string; body?: Buffer }>
+  > => {
     const embed = parseEmbed(url)
     const video = embed?.src.match(/\/embed\/([\w-]{11})\?/)?.[1]
     if (embed?.provider === "YouTube" && video)
       // The large one does not exist for every video.
-      return ["maxresdefault", "hqdefault"].map(
-        (size) => `https://i.ytimg.com/vi/${video}/${size}.jpg`
-      )
+      return ["maxresdefault", "hqdefault"].map((size) => ({
+        url: `https://i.ytimg.com/vi/${video}/${size}.jpg`,
+      }))
     if (embed?.provider === "Spotify") {
       const answer = await get(
         `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`,
@@ -67,30 +77,37 @@ export async function fetchCover(
         "application/json"
       )
       const cover = answer && JSON.parse(String(answer.body)).thumbnail_url
-      return typeof cover === "string" ? [cover] : []
+      return typeof cover === "string" ? [{ url: cover }] : []
     }
     const page = await get(url, MAX_PAGE_BYTES, "text/html,*/*")
     if (!page) return []
-    // The link can be the picture itself.
-    if (bioAssetType(page.body)) return [page.url]
+    // The link can be the picture itself; reuse the body if it fit completely.
+    if (bioAssetType(page.body)) {
+      return [
+        page.body.length < MAX_PAGE_BYTES
+          ? { url: page.url, body: page.body }
+          : { url: page.url },
+      ]
+    }
     const image = sharedImage(String(page.body), page.url)
-    return image ? [image] : []
+    return image ? [{ url: image }] : []
   }
 
   try {
     for (const candidate of await candidates()) {
+      if (candidate.body) return await convert(candidate.body)
       const image = await get(
-        candidate,
-        MAX_IMAGE_BYTES,
+        candidate.url,
+        MAX_IMAGE_BYTES + 1,
         "image/webp,image/png,image/jpeg"
       )
-      if (!image || !bioAssetType(image.body)) continue
-      const { default: sharp } = await import("sharp")
-      return await sharp(image.body, { limitInputPixels: MAX_IMAGE_PIXELS })
-        .rotate()
-        .resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 80 })
-        .toBuffer()
+      if (
+        !image ||
+        image.body.length > MAX_IMAGE_BYTES ||
+        !bioAssetType(image.body)
+      )
+        continue
+      return await convert(image.body)
     }
   } catch (error) {
     throw new CoverError(

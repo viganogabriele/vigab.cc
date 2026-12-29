@@ -75,6 +75,21 @@ export interface SafeResponse {
   body: Buffer
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+function normalizeHost(raw: string): string {
+  const host = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+  if (isIP(host)) return host
+  const stripped = host.replace(/:\d+$/, "").replace(/\.+$/, "")
+  if (!stripped) return ""
+  return (
+    URL.parse(`https://${stripped}`)?.hostname.replace(/\.+$/, "") ?? stripped
+  )
+}
+
 /**
  * Fetch a URL written by a user without letting it reach the private network.
  * The addresses are checked inside the lookup of the connection itself, so a
@@ -86,6 +101,9 @@ export async function safeFetch(
   options: SafeFetchOptions = {}
 ): Promise<SafeResponse> {
   const signal = AbortSignal.timeout(options.timeoutMs ?? 10_000)
+  const blocked = options.blockedHosts?.length
+    ? new Set(options.blockedHosts.map(normalizeHost).filter(Boolean))
+    : undefined
   let current = new URL(url)
   let { headers } = options
   for (
@@ -93,10 +111,15 @@ export async function safeFetch(
     ;
     left--
   ) {
-    const response = await requestOnce(current, { ...options, headers }, signal)
+    const response = await requestOnce(
+      current,
+      { ...options, headers },
+      signal,
+      blocked,
+      left > 0
+    )
     const { location } = response.headers
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location)
-      return response
+    if (!REDIRECT_STATUSES.has(response.status) || !location) return response
     if (left <= 0) throw new Error("Too many redirects")
     const next = new URL(location, current)
     if (next.origin !== current.origin) headers = withoutCredentials(headers)
@@ -115,22 +138,17 @@ function withoutCredentials(headers: Record<string, string> = {}) {
 
 function requestOnce(
   url: URL,
-  {
-    method = "GET",
-    headers,
-    body,
-    maxBytes = 0,
-    blockedHosts,
-    allow,
-  }: SafeFetchOptions,
-  signal: AbortSignal
+  { method = "GET", headers, body, maxBytes = 0, allow }: SafeFetchOptions,
+  signal: AbortSignal,
+  blocked: ReadonlySet<string> | undefined,
+  followRedirects: boolean
 ): Promise<SafeResponse> {
   const allowed = allow ?? isPublicAddress
-  const host = url.hostname.replace(/^\[|\]$/g, "")
+  const host = normalizeHost(url.hostname)
   // `port` is empty for the default port of the protocol.
   if (
     !["http:", "https:"].includes(url.protocol) ||
-    blockedHosts?.includes(host) ||
+    blocked?.has(host) ||
     (!allow && !["", "80", "443"].includes(url.port)) ||
     (isIP(host) && !allowed(host))
   )
@@ -148,40 +166,61 @@ function requestOnce(
 
   return new Promise((resolve, reject) => {
     const { request } = url.protocol === "https:" ? https : http
+    let settled = false
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
     const req = request(
       url,
       // No shared agent: a pooled socket would skip the lookup.
       { method, headers, lookup, signal, agent: false },
       (res) => {
-        res.on("error", reject)
+        res.on("error", fail)
+        const status = res.statusCode ?? 0
         const chunks: Buffer[] = []
         let size = 0
-        const finish = () => {
+        const finish = (destroy = false) => {
+          if (settled) return
+          settled = true
           resolve({
-            status: res.statusCode ?? 0,
+            status,
             url: url.href,
             headers: res.headers,
-            body: Buffer.concat(chunks).subarray(0, maxBytes),
+            body: chunks.length
+              ? Buffer.concat(chunks).subarray(0, maxBytes)
+              : Buffer.alloc(0),
           })
-          res.destroy()
+          if (destroy) {
+            res.destroy()
+            req.destroy()
+          }
         }
-        if (!maxBytes) return finish()
+        if (
+          !maxBytes ||
+          (followRedirects &&
+            REDIRECT_STATUSES.has(status) &&
+            res.headers.location)
+        )
+          return finish(true)
         res.on("data", (chunk: Buffer) => {
+          if (settled) return
           chunks.push(chunk)
           size += chunk.length
-          if (size >= maxBytes) finish()
+          if (size >= maxBytes) finish(true)
         })
-        res.on("end", finish)
+        res.on("end", () => finish(false))
       }
     )
-    req.on("error", reject)
+    req.on("error", fail)
     // Node reports a `101` answer only here, and the timeout no longer applies.
     req.on("upgrade", (_, socket) => {
       socket.destroy()
-      reject(new Error("Unexpected protocol upgrade"))
+      fail(new Error("Unexpected protocol upgrade"))
     })
     // Whatever else ends the request; does nothing once it has settled.
-    req.on("close", () => reject(new Error("Connection closed")))
+    req.on("close", () => fail(new Error("Connection closed")))
     req.end(body)
   })
 }
