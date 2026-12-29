@@ -168,7 +168,7 @@ export function parseLinksCsv(csv: string): ImportRow[] {
       const cell = cells[index] ?? ""
       // Exports have no passwords, so an apostrophe or spaces there are part of one.
       const value = field === "password" ? cell : unescapeFormula(cell).trim()
-      if (!field || !value || input[field] !== undefined) continue
+      if (!field || !value.trim() || input[field] !== undefined) continue
       if (field === "aliases" || field === "tags")
         input[field] = value
           // Other services separate tags with commas; names with a comma are

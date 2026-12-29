@@ -24,6 +24,26 @@ describe("parsers and utility regressions", () => {
 
     expect(parseWhen("march 5", { now })).toBeNull()
     expect(parseWhen("month 10", { now })).toBeNull()
+    expect(parseWhen("marzo", { now })).toBeNull()
+    expect(parseWhen("sunny", { now })).toBeNull()
+    expect(parseWhen("tonight at", { now })).toBeNull()
+
+    const sett = parseWhen("10 sett. 2027", { now })
+    expect(sett?.getFullYear()).toBe(2027)
+    expect(sett?.getMonth()).toBe(8)
+    expect(sett?.getDate()).toBe(10)
+
+    const genn = parseWhen("5 genn 2027", { now })
+    expect(genn?.getMonth()).toBe(0)
+    expect(genn?.getDate()).toBe(5)
+
+    const giov = parseWhen("giov 18:00", { now })
+    expect(giov?.getDay()).toBe(4)
+    expect(giov?.getHours()).toBe(18)
+
+    const wedn = parseWhen("wedn 9:00", { now })
+    expect(wedn?.getDay()).toBe(3)
+    expect(wedn?.getHours()).toBe(9)
   })
 
   it("handles CSV formula newline escaping, bare CR rows, password whitespace, widget entries and maxClicks trim", () => {
@@ -37,6 +57,23 @@ describe("parsers and utility regressions", () => {
     )
     expect("input" in imported[0] && imported[0].input.password).toBe(
       "  secret12  "
+    )
+
+    const blankPassword = parseLinksCsv(
+      "url,password\nhttps://example.com,        \nhttps://example.com/2,   "
+    )
+    expect("input" in blankPassword[0] && blankPassword[0].input.password).toBe(
+      undefined
+    )
+    expect("input" in blankPassword[1] && blankPassword[1].input.password).toBe(
+      undefined
+    )
+
+    const blankProtected = parseLinksCsv(
+      "url,password,has_password\nhttps://example.com,        ,true"
+    )
+    expect("error" in blankProtected[0] && blankProtected[0].error).toContain(
+      "This link had a password"
     )
 
     expect(entries("hello\na=b")).toEqual([

@@ -31,7 +31,11 @@ const weekdays = [
   ["sat", "saturday", "sab", "sabato"],
 ]
 const find = (names: string[][], word: string) =>
-  names.findIndex((list) => list.includes(word))
+  names.findIndex((list) =>
+    list.some(
+      (name) => name === word || (word.length >= 3 && name.startsWith(word))
+    )
+  )
 
 /** "18:30", "18.30", "6pm" and, next to a date, a lone hour. */
 export function parseTime(text: string): [number, number] | null {
@@ -103,12 +107,13 @@ export function parseWhen(
   }
 
   const splitTime = (rest: string) => {
-    const typed = rest
-      .trim()
+    const trimmed = rest.trim()
+    if (!trimmed) return fallback
+    const typed = trimmed
       .replace(/^(?:,\s*)?(?:(?:at|alle|ore)\b|t(?=\d))\s*/, "")
       .replace(/^,\s*/, "")
       .trim()
-    return typed ? parseTime(typed) : fallback
+    return typed ? parseTime(typed) : null
   }
 
   const word = text.match(/^([a-zà-ù]+)(.*)$/)

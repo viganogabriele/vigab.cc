@@ -77,7 +77,9 @@ function expiry(text) {
   const [, amount, unit] = /^([1-9]\d*)([mhdw])$/.exec(text) ?? []
   if (!amount) fail('Write --expires like "12h", "7d" or "2w".')
   const minutes = { m: 1, h: 60, d: 1440, w: 10080 }[unit]
-  return new Date(Date.now() + Number(amount) * minutes * 60_000).toISOString()
+  const date = new Date(Date.now() + Number(amount) * minutes * 60_000)
+  if (Number.isNaN(date.getTime())) fail("Write a shorter --expires duration.")
+  return date.toISOString()
 }
 
 function clicksLimit(text) {
@@ -155,8 +157,12 @@ async function shorten() {
     ...(rest[0] && { shortCode: rest[0] }),
     ...(values.tag && { tags: values.tag }),
     ...(values.project && { project: values.project }),
-    ...(values.expires && { expires_at: expiry(values.expires) }),
-    ...(values.clicks && { max_clicks: clicksLimit(values.clicks) }),
+    ...(values.expires !== undefined && {
+      expires_at: expiry(values.expires),
+    }),
+    ...(values.clicks !== undefined && {
+      max_clicks: clicksLimit(values.clicks),
+    }),
   })
   show(link, shortUrl(link.short_code))
 }
