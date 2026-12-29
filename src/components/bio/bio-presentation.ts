@@ -1,11 +1,8 @@
 import type { CSSProperties } from "react"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
+import { splitCode } from "@/lib/codes"
 import type { BioBlock, BioPage } from "@/lib/schemas"
-import {
-  type BioStyle,
-  isLookupableShortCode,
-  isSafeHref,
-} from "@/lib/validations"
+import { type BioStyle, isSafeHref, isStoredShortCode } from "@/lib/validations"
 
 type ThemeName = BioPage["theme_preset"]
 export const BIO_LOOK_KEYS = [
@@ -1098,7 +1095,9 @@ export function getBioHref(
 ) {
   if (block.url_id != null) {
     const code = block.short_code
-    return code && isLookupableShortCode(code) ? `/${code}?src=bio` : null
+    if (!code || !isStoredShortCode(code)) return null
+    const { host, path } = splitCode(code)
+    return host ? `https://${host}/${path}?src=bio` : `/${path}?src=bio`
   }
 
   return block.direct_url && isSafeHref(block.direct_url)

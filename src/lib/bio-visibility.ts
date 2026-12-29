@@ -1,6 +1,6 @@
 import { sameLanguage } from "./bio-language"
 import { windowState } from "./link-access"
-import { isLookupableShortCode, isSafeHref } from "./validations"
+import { isSafeHref, isStoredShortCode } from "./validations"
 
 type DateLike = string | Date | null
 
@@ -27,8 +27,7 @@ export function selectVisibleBlocks<
           "online") &&
       (b.direct_url == null || isSafeHref(b.direct_url)) &&
       (b.href == null || isSafeHref(b.href)) &&
-      (b.url_id == null ||
-        (!!b.short_code && isLookupableShortCode(b.short_code)))
+      (b.url_id == null || (!!b.short_code && isStoredShortCode(b.short_code)))
   )
 }
 

@@ -47,7 +47,7 @@ import {
 import { StateDot } from "@/components/availability-field"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
-import { cn } from "@/lib/utils"
+import { cn, displayCode } from "@/lib/utils"
 import { blockNames } from "./block-panel"
 import { BlockGlyph } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
@@ -93,9 +93,11 @@ const typeIcons = {
 }
 
 /** Where a block leads, short enough for one line. */
-function destination(b: Block) {
+function destination(b: Block, link?: { short_code: string }) {
   if (b.opaque) return "Private short link"
-  if (b.short_code) return `/${b.short_code}`
+  const code = b.short_code ?? link?.short_code
+  if (code) return displayCode(code)
+  if (b.url_id) return "Short link"
   return b.direct_url
     ?.replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/i, "")
     .replace(/\/$/, "")
@@ -128,10 +130,10 @@ function Row({
   const details = [
     b.block_type === "experience" &&
       [b.subtitle, b.period].filter(Boolean).join(", "),
-    destination(b) ??
+    destination(b, link) ??
       (b.block_type !== "experience" && blockNames[b.block_type]),
     b.id &&
-      (b.block_type !== "experience" || destination(b)) &&
+      (b.block_type !== "experience" || destination(b, link)) &&
       counts?.[b.id] !== undefined &&
       `${counts[b.id]} clicks in 30 days`,
   ].filter(Boolean)

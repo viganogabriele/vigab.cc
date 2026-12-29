@@ -46,7 +46,7 @@ import {
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { saveFile } from "@/lib/qr-files"
-import { cn } from "@/lib/utils"
+import { cn, makeAliasUrl } from "@/lib/utils"
 import type { BioScreen } from "../bio-presentation"
 import { AddDialog, type Placement } from "./add-dialog"
 import { RequestError, request } from "./api"
@@ -239,7 +239,7 @@ function Editor({
         JSON.stringify(
           exportDocument(draft, ({ url_id, short_code }) => {
             const code = short_code ?? links.get(url_id ?? 0)?.short_code
-            return code ? `https://${domain}/${code}` : null
+            return code ? makeAliasUrl(domain, code) : null
           }),
           null,
           2
@@ -448,27 +448,42 @@ function Editor({
     saving.mutate({ ...draft, page: { ...page, is_published } })
   }
 
+  const shortcuts = useRef({ save, writeBio })
+  shortcuts.current = { save, writeBio }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // The editor stays mounted while the short links are shown.
       if (!root.current?.offsetParent) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const key = event.key.toLowerCase()
-      const inSearch =
-        event.target instanceof HTMLInputElement &&
-        (event.target.type === "search" ||
-          !!event.target.closest("[role=dialog]"))
+      const target = event.target instanceof Element ? event.target : null
+      const inModal = !!target?.closest(
+        "[data-slot=dialog-content], [data-slot=alert-dialog-content], [role=alertdialog]"
+      )
       if (key === "s") {
         event.preventDefault()
-        save()
-      } else if ((key === "z" || key === "y") && !inSearch && writeBio) {
+        if (!inModal) shortcuts.current.save()
+        return
+      }
+      if (inModal) return
+      const inInput =
+        (target instanceof HTMLInputElement &&
+          (target.type === "search" || !!target.closest("[role=dialog]"))) ||
+        (target instanceof HTMLTextAreaElement &&
+          !!target.closest("[role=dialog]"))
+      if (
+        (key === "z" || key === "y") &&
+        !inInput &&
+        shortcuts.current.writeBio
+      ) {
         event.preventDefault()
         dispatch({ type: key === "y" || event.shiftKey ? "redo" : "undo" })
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  })
+  }, [])
 
   useEffect(() => {
     if (!dirty) return

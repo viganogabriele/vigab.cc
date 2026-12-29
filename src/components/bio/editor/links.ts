@@ -4,6 +4,7 @@ import { useUrls } from "@/hooks/urls"
 import { describeAvailability } from "@/lib/availability"
 import { linkState } from "@/lib/link-access"
 import { URLRecord, type UrlRecord } from "@/lib/schemas"
+import { displayCode } from "@/lib/utils"
 import { request } from "./api"
 import type { Block } from "./model"
 
@@ -89,7 +90,7 @@ export function blockStatus(
         link?.expires_at &&
         window.from &&
         link.expires_at <= window.from
-          ? `/${link.short_code} ends before this card appears.`
+          ? `${displayCode(link.short_code)} ends before this card appears.`
           : undefined,
     }
   if (link) {
@@ -98,7 +99,7 @@ export function blockStatus(
       return {
         state,
         label: "Link has no clicks left",
-        problem: `/${link.short_code} has no clicks left, so it does not open.`,
+        problem: `${displayCode(link.short_code)} has no clicks left, so it does not open.`,
       }
     if (state !== "online") {
       const hidden = isOnlyLink(b) && !link.fallback_url
@@ -106,10 +107,10 @@ export function blockStatus(
         state,
         label: state === "scheduled" ? "Link not online yet" : "Link offline",
         problem: hidden
-          ? `Visitors do not see this card: /${link.short_code} is offline.`
+          ? `Visitors do not see this card: ${displayCode(link.short_code)} is offline.`
           : link.fallback_url
-            ? `/${link.short_code} is offline and opens its fallback.`
-            : `/${link.short_code} is offline, so it does not open.`,
+            ? `${displayCode(link.short_code)} is offline and opens its fallback.`
+            : `${displayCode(link.short_code)} is offline, so it does not open.`,
       }
     }
   }

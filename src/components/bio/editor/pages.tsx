@@ -223,8 +223,8 @@ function PageForm({
       else await request(path, "DELETE")
     },
     onSuccess: async () => {
-      // Deleting a page can remove links from the "In Bio" filter.
-      if (step === "delete")
+      // Deleting, renaming or copying a page changes which links appear in the "In Bio" filter.
+      if (step === "delete" || step === "rename" || start === "copy")
         void client.invalidateQueries({ queryKey: ["urls"] })
       void client.invalidateQueries({ queryKey: ["projects"] })
       void client.invalidateQueries({ queryKey: foldersKey })

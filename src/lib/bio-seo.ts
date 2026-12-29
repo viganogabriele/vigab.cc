@@ -92,6 +92,7 @@ export function personJsonLd(
   const site = `https://${domain}`
   // Short links only redirect to a profile, so they do not identify it.
   const profiles = blocks.flatMap((block) => {
+    if (block.url_id != null) return []
     const href = block.block_type === "social" && getBioHref(block)
     return href && /^https?:/i.test(href) && !isOwnSite(href, domain)
       ? [href]

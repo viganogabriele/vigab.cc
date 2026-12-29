@@ -17,8 +17,20 @@ const SIDE_PADDING = 80
 const PHOTO = 300
 const RADIUS = { circle: PHOTO / 2, squircle: 76, square: 0 }
 
-const font = (file: string) =>
-  readFile(path.join(process.cwd(), "src/assets", file))
+const fontCache = new Map<string, Promise<Buffer>>()
+const font = (file: string) => {
+  let cached = fontCache.get(file)
+  if (!cached) {
+    cached = readFile(path.join(process.cwd(), "src/assets", file)).catch(
+      (error) => {
+        fontCache.delete(file)
+        throw error
+      }
+    )
+    fontCache.set(file, cached)
+  }
+  return cached
+}
 
 /**
  * The photo as a data URI, or `null` when there is none to draw. Throws when it

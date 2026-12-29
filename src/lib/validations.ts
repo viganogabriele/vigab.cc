@@ -67,6 +67,7 @@ const RESERVED_FOLDERS: ReadonlySet<string> = new Set([
   "bio-assets",
   "bio-clicks",
   "bio-events",
+  "bio-views",
   "files",
   "report",
 ])
@@ -88,6 +89,15 @@ export const newShortCodeValidator = shortCodeValidator.refine((code) => {
  */
 export function isLookupableShortCode(code: string): boolean {
   return CODE_RE.test(code)
+}
+
+/**
+ * Check a stored `urls.short_code` (which may carry an `EXTRA_DOMAINS` host
+ * prefix such as `go.example.com:promo` as well as path segments).
+ */
+export function isStoredShortCode(code: string): boolean {
+  const { host, path } = splitCode(code)
+  return (host === null || HOST_RE.test(host)) && CODE_RE.test(path)
 }
 
 /**
@@ -901,7 +911,18 @@ export const bioPagePatchSchema = bioPageSchema
 export type BioPagePatch = z.infer<typeof bioPagePatchSchema>
 
 /** Address of a page other than the main one: /p/<slug>, also at /<slug>. */
-export const bioSlugSchema = newShortCodeValidator
+export const bioSlugSchema = z
+  .string()
+  .min(2, "Short code must be at least 2 characters")
+  .max(25, "Short code must be at most 25 characters")
+  .regex(
+    /^[a-zA-Z0-9_-]+$/,
+    "Short code can only contain letters, numbers, hyphens and underscores"
+  )
+  .refine(
+    (code) => !RESERVED_SHORT_CODES.has(code),
+    "This short code is reserved"
+  )
 export const bioPageQuerySchema = z.object({
   page: z
     .string()

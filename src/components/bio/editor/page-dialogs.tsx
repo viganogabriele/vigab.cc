@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
+import { toast } from "sonner"
 import { ConfirmButton } from "@/components/confirm-button"
 import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,11 @@ import { BioPageSettings, StoredBioDocument } from "@/lib/bio-contract"
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
-import { type BioSettingsPatch, MIN_PASSWORD_LENGTH } from "@/lib/validations"
+import {
+  type BioSettingsPatch,
+  isSafeHttpUrl,
+  MIN_PASSWORD_LENGTH,
+} from "@/lib/validations"
 import { request } from "./api"
 import { Choice, Field, More } from "./fields"
 import { type Doc, normalizeDestination, toDocument } from "./model"
@@ -103,9 +108,20 @@ function SettingsFields({
   }
   return (
     <form
+      noValidate
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
+        if (password && password.length < MIN_PASSWORD_LENGTH) {
+          toast.error(
+            `The password needs at least ${MIN_PASSWORD_LENGTH} characters.`
+          )
+          return
+        }
+        if (destination && !isSafeHttpUrl(destination)) {
+          toast.error("Enter a valid web address for launch mode.")
+          return
+        }
         void run(async () => {
           client.setQueryData(
             settingsKey(slug),

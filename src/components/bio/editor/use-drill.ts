@@ -25,6 +25,11 @@ export function drillTo(
   return [...path.slice(0, -1), key]
 }
 
+export const initialBaseDepth = (
+  historyDepth: number,
+  restoredLength: number
+) => Math.max(0, historyDepth - restoredLength)
+
 /**
  * The panels open on top of the list: a card, or the profile and then one of
  * its icons. Every level is a step of the browser history, so its Back button,
@@ -41,6 +46,11 @@ export function useDrill(
     before.slice(0, depthOf(window.history.state))
   )
   const current = useRef(path)
+  // Remember the history depth below the restored path so switching bio pages
+  // with an open panel (and reloading afterward) keeps Back in sync.
+  const baseDepth = useRef(
+    initialBaseDepth(depthOf(window.history.state), path.length)
+  )
   const listAt = useRef<{ list: number; page: number } | null>(null)
 
   const apply = useCallback((next: string[]) => {
@@ -50,8 +60,9 @@ export function useDrill(
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
-      const depth = depthOf(event.state)
-      if (depth < current.current.length) apply(current.current.slice(0, depth))
+      const relative = Math.max(0, depthOf(event.state) - baseDepth.current)
+      if (relative < current.current.length)
+        apply(current.current.slice(0, relative))
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
@@ -62,7 +73,8 @@ export function useDrill(
     const { length } = current.current
     if (!length) return
     apply(current.current.slice(0, -1))
-    if (depthOf(window.history.state) === length) window.history.back()
+    if (depthOf(window.history.state) === baseDepth.current + length)
+      window.history.back()
   }, [apply])
 
   const open = useCallback(
@@ -77,7 +89,10 @@ export function useDrill(
         }
       apply(next)
       if (next.length > from.length)
-        window.history.pushState({ bioDepth: next.length }, "")
+        window.history.pushState(
+          { bioDepth: baseDepth.current + next.length },
+          ""
+        )
     },
     [apply, back, hub, scroller]
   )

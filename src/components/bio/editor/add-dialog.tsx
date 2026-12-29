@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
   Briefcase,
@@ -45,6 +46,7 @@ import { Input } from "@/components/ui/input"
 import { useUrls } from "@/hooks/urls"
 import { useAction } from "@/hooks/use-action"
 import { parseEmbed } from "@/lib/bio-embeds"
+import { displayCode } from "@/lib/utils"
 import { isSafeHref } from "@/lib/validations"
 import { MAX_FILE_MB, uploadFile } from "./api"
 import { BlockGlyph, Choice, Field } from "./fields"
@@ -128,6 +130,7 @@ export function AddDialog({
 }
 
 function AddContent({ placement, readUrls, add }: Props) {
+  const client = useQueryClient()
   const [text, setText] = useState("")
   const [service, setService] = useState<Service | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -138,6 +141,7 @@ function AddContent({ placement, readUrls, add }: Props) {
     file &&
     run(async () => {
       const { url } = await uploadFile(file)
+      void client.invalidateQueries({ queryKey: ["files"] })
       add(
         newBlock({
           direct_url: new URL(url, `https://${domain}`).href,
@@ -563,7 +567,7 @@ function ShortLinks({
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium">
-                /{url.short_code}
+                {displayCode(url.short_code)}
                 {url.bio.length > 0 && (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
                     Already in your bio
