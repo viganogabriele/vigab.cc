@@ -72,6 +72,20 @@ async function sendWeeklyReport(now = new Date()) {
   const monday = new Date(now)
   monday.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7))
   const week = monday.toISOString().slice(0, 10)
+  const onceKey = `weekly:${week}`
+  // Skip the overview queries when every listening webhook already received
+  // this week's summary (6 days out of 7).
+  const { rows: pending } = await getPool().query(
+    `SELECT 1 FROM webhooks w
+     WHERE 'report.weekly' = ANY(w.events)
+       AND NOT EXISTS (
+         SELECT 1 FROM webhook_deliveries d
+         WHERE d.webhook_id = w.id AND d.once_key = $1
+       )
+     LIMIT 1`,
+    [onceKey]
+  )
+  if (!pending.length) return
   const { totals, links, health } = await insightsService.getOverview({
     days: 7,
     at: new Date(monday.getTime() - 86_400_000),
@@ -96,7 +110,7 @@ async function sendWeeklyReport(now = new Date()) {
       url: `https://${env.DOMAIN}/admin`,
       data: { totals, links: links.slice(0, 5), health },
     },
-    `weekly:${week}`
+    onceKey
   )
 }
 

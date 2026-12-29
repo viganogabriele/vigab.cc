@@ -65,7 +65,8 @@ const TARGET_COLUMNS = `u.original_url, u.active_from, u.expires_at,
 /** Settings a link would lose, or force on another one, in a merge. */
 const CUSTOMIZED = `(num_nonnulls(active_from, expires_at, max_clicks, password_hash,
     og_title, og_description, og_image, notice, backup_url, notes) > 0
-  OR targets <> '[]' OR variants <> '[]' OR track_conversions)`
+  OR targets <> '[]' OR variants <> '[]' OR track_conversions
+  OR EXISTS (SELECT 1 FROM qr_codes q WHERE q.url_id = urls.id))`
 
 /** Joins `bio_blocks b` to its page `bp`. */
 const BIO_BLOCKS = "bio_blocks b JOIN bio_pages bp ON bp.id = b.page_id"
@@ -658,12 +659,25 @@ export class UrlService {
   async renameProject(
     from: string,
     to: string | null,
-    merge = true
-  ): Promise<boolean | "taken"> {
+    merge = true,
+    allowBio = true
+  ): Promise<boolean | "taken" | "forbidden"> {
     const client = await this.pool.connect()
     try {
       await beginAsActor(client)
       await lockFolders(client)
+      if (!allowBio) {
+        const { rows: bio } = await client.query(
+          `SELECT 1 FROM bio_pages WHERE project = $1 OR ($2::text IS NOT NULL AND project = $2)
+           UNION ALL SELECT 1 FROM bio_folders WHERE name = $1 OR ($2::text IS NOT NULL AND name = $2)
+           LIMIT 1`,
+          [from, to]
+        )
+        if (bio.length) {
+          await client.query("ROLLBACK")
+          return "forbidden"
+        }
+      }
       if (!merge && to !== from) {
         const { rows } = await client.query(
           `SELECT 1 FROM urls WHERE project = $1
@@ -718,11 +732,23 @@ export class UrlService {
     const same = (value: string) =>
       `regexp_replace(regexp_replace(${value}, '^https?://(www\\.)?', '', 'i'), '/+$', '')`
     const { rows } = await this.pool.query(
-      `SELECT id FROM urls WHERE ${same("original_url")} = ${same("$1::text")}
-       ORDER BY archived_at IS NOT NULL, click_count DESC, id LIMIT $2`,
+      `WITH matched AS (
+         SELECT u.*,
+           ROW_NUMBER() OVER (ORDER BY u.archived_at IS NOT NULL, u.click_count DESC, u.id) AS ord
+         FROM urls u
+         WHERE ${same("u.original_url")} = ${same("$1::text")}
+         ORDER BY u.archived_at IS NOT NULL, u.click_count DESC, u.id
+         LIMIT $2
+       )
+       SELECT m.*,
+         ARRAY(SELECT tag_name FROM url_tags WHERE url_id = m.id ORDER BY tag_name) AS tags,
+         ARRAY(SELECT alias_code FROM url_aliases WHERE url_id = m.id ORDER BY created_at, id) AS aliases,
+         ${bioUses("m.id")}
+       FROM matched m
+       ORDER BY m.ord`,
       [url, limit]
     )
-    return Promise.all(rows.map(({ id }) => this.loadRecordById(this.pool, id)))
+    return rows.map((row) => this.parseRow(row))
   }
 
   /**
@@ -732,12 +758,14 @@ export class UrlService {
   async bulkEdit(input: BulkEditInput): Promise<{
     changed: number
     affectedCodes: string[]
+    deletedCodes: string[]
   }> {
     const client = await this.pool.connect()
     try {
       await beginAsActor(client)
       const { rows: links } = await client.query<{
         id: number
+        short_code: string
         original_url: string
         targets: LinkTarget[]
         variants: LinkVariant[]
@@ -747,6 +775,10 @@ export class UrlService {
         "SELECT * FROM urls WHERE short_code = ANY($1::text[]) ORDER BY id FOR UPDATE",
         [input.codes]
       )
+      if (!links.length) {
+        await client.query("ROLLBACK")
+        return { changed: 0, affectedCodes: [], deletedCodes: [] }
+      }
       const ids = links.map(({ id }) => id)
       const { rows: codes } = await client.query<{ code: string }>(
         `SELECT short_code AS code FROM urls WHERE id = ANY($1::int[])
@@ -764,6 +796,7 @@ export class UrlService {
         return {
           changed: ids.length,
           affectedCodes: codes.map(({ code }) => code),
+          deletedCodes: links.map(({ short_code }) => short_code),
         }
       }
       if (input.removeTags?.length)
@@ -848,14 +881,17 @@ export class UrlService {
           changed.add(link.id)
         }
       }
-      await client.query(
-        "UPDATE urls SET updated_at = CURRENT_TIMESTAMP WHERE id = ANY($1::int[])",
-        [[...changed]]
-      )
+      if (changed.size > 0) {
+        await client.query(
+          "UPDATE urls SET updated_at = CURRENT_TIMESTAMP WHERE id = ANY($1::int[])",
+          [[...changed]]
+        )
+      }
       await client.query("COMMIT")
       return {
         changed: changed.size,
         affectedCodes: codes.map(({ code }) => code),
+        deletedCodes: [],
       }
     } catch (error) {
       await client.query("ROLLBACK")
@@ -957,38 +993,43 @@ export class UrlService {
     assertKnownDomain(aliasCode)
     await this.assertNotBioPage(client, aliasCode)
     const affectedCodes = [aliasCode]
-    // Lock both rows inside the transaction to prevent races
-    const [currentRes, oldUrlRes] = await Promise.all([
-      client.query(
-        "SELECT original_url, last_clicked_at FROM urls WHERE id = $1 FOR UPDATE",
-        [urlId]
-      ),
-      client.query(
-        `SELECT id, original_url, click_count, last_clicked_at,
-           ${CUSTOMIZED} AS customized
-         FROM urls WHERE short_code = $1 FOR UPDATE`,
-        [aliasCode]
-      ),
-    ])
+    // Lock both rows in deterministic id order in a single statement to prevent
+    // ABBA deadlocks on concurrent reciprocal merges.
+    const { rows: locked } = await client.query<{
+      id: number
+      short_code: string
+      original_url: string
+      click_count: number
+      last_clicked_at: Date | null
+      customized: boolean
+    }>(
+      `SELECT id, short_code, original_url, click_count, last_clicked_at,
+         ${CUSTOMIZED} AS customized
+       FROM urls WHERE id = $1 OR short_code = $2
+       ORDER BY id FOR UPDATE`,
+      [urlId, aliasCode]
+    )
+    const currentRow = locked.find((row) => row.id === urlId)
+    const oldUrlRow = locked.find((row) => row.short_code === aliasCode)
 
-    if (oldUrlRes.rows[0]?.id === urlId)
+    if (oldUrlRow?.id === urlId)
       throw new LinkEditError("Alias cannot match the primary code.")
-    if (oldUrlRes.rows.length > 0) {
+    if (oldUrlRow) {
       // aliasCode exists as a primary short_code — verify destinations match
-      if (currentRes.rows[0]?.original_url !== oldUrlRes.rows[0].original_url) {
+      if (currentRow?.original_url !== oldUrlRow.original_url) {
         throw new LinkEditError(
           `"${aliasCode}" is already used as a short code pointing to a different URL.`
         )
       }
 
       // Merging would silently open a link that is protected or offline, or
-      // lose its own destinations and card.
-      if (oldUrlRes.rows[0].customized)
+      // lose its own destinations, QR codes and card.
+      if (oldUrlRow.customized)
         throw new LinkEditError(
-          `"${aliasCode}" has its own expiry, password, notes, preview, destination rules or other settings. Remove them before merging it.`
+          `"${aliasCode}" has its own expiry, password, notes, preview, QR codes, destination rules or other settings. Remove them before merging it.`
         )
 
-      const oldUrlId: number = oldUrlRes.rows[0].id
+      const oldUrlId: number = oldUrlRow.id
       if (!allowBioLinkMerge) {
         const linked = await client.query(
           "SELECT 1 FROM bio_blocks WHERE url_id = $1 LIMIT 1",
@@ -996,8 +1037,8 @@ export class UrlService {
         )
         if (linked.rows.length) throw new BioLinkMergeForbiddenError()
       }
-      const oldClickCount: number = oldUrlRes.rows[0].click_count
-      const oldLastClickedAt: Date | null = oldUrlRes.rows[0].last_clicked_at
+      const oldClickCount: number = oldUrlRow.click_count
+      const oldLastClickedAt: Date | null = oldUrlRow.last_clicked_at
 
       // Guard against duplicate alias entry
       const inAliases = await client.query(
@@ -1038,7 +1079,7 @@ export class UrlService {
 
       // Merge click count and keep the more recent last_clicked_at
       const currentLastClickedAt: Date | null =
-        currentRes.rows[0]?.last_clicked_at ?? null
+        currentRow?.last_clicked_at ?? null
       const mergedLastClickedAt =
         currentLastClickedAt && oldLastClickedAt
           ? new Date(
@@ -1150,6 +1191,15 @@ export class UrlService {
          clicks_count = click_dimension_analytics.clicks_count + EXCLUDED.clicks_count`,
       [fromUrlId, toUrlId, primaryAliasId]
     )
+    await client.query(
+      `INSERT INTO link_conversions
+         (url_id, variant, event, bucket_date, total)
+       SELECT $2, variant, event, bucket_date, total
+       FROM link_conversions WHERE url_id = $1
+       ON CONFLICT (url_id, bucket_date, event, variant) DO UPDATE SET
+         total = link_conversions.total + EXCLUDED.total`,
+      [fromUrlId, toUrlId]
+    )
   }
 
   /**
@@ -1224,11 +1274,13 @@ export class UrlService {
     )
     const newAliasId: number = newAliasRes.rows[0].id
 
+    // Follow the lock order observed in `recordClick` to reduce contention
+    // with concurrent clicks.
     const tables = [
-      "click_analytics_buckets",
-      "click_country_analytics",
-      "click_dimension_analytics",
       "daily_unique_click_dedup",
+      "click_analytics_buckets",
+      "click_dimension_analytics",
+      "click_country_analytics",
     ]
     // Reroute analytics: old primary scope (0) → new alias id
     for (const table of tables) {
@@ -1285,6 +1337,14 @@ export class UrlService {
     try {
       await beginAsActor(client)
       if (allowBioLinkMerge) await this.lockBioPages(client, addAliases)
+      if (addAliases.length) {
+        // Lock the target and any links being merged in deterministic id order
+        // before locking `urlId` alone, preventing ABBA deadlocks on reciprocal edits.
+        await client.query(
+          "SELECT 1 FROM urls WHERE id = $1 OR short_code = ANY($2::text[]) ORDER BY id FOR UPDATE",
+          [urlId, addAliases]
+        )
+      }
       const current = await client.query(
         "SELECT * FROM urls WHERE id = $1 FOR UPDATE",
         [urlId]

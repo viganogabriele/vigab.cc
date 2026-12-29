@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: Props) {
   ) {
     const { searchParams } = new URL(request.url)
     const marks = VIEW_MARKS.map((name) => searchParams.get(name))
-    const view = bioViewFrom(h, id.data, marks)
+    const view = { ...bioViewFrom(h, id.data, marks), requirePublished: true }
     after(() => analyticsService.recordBioViewSafely(view))
   }
   return new Response(null, { status: 204 })

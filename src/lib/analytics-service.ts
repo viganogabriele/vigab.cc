@@ -359,6 +359,8 @@ export class AnalyticsService {
     /** Already reduced to a site or a short name, see `visitSource()`. */
     source?: string
     country?: string
+    /** Ignore unpublished pages when triggered from the public view beacon. */
+    requirePublished?: boolean
     at?: Date
   }): Promise<void> {
     try {
@@ -369,30 +371,38 @@ export class AnalyticsService {
         ip: input.ip,
         userAgent: input.userAgent,
       })
+      const publishGuard = input.requirePublished
+        ? "AND (is_published OR (publish_at IS NOT NULL AND publish_at <= now() AND draft IS NOT NULL))"
+        : ""
       await this.pool.query(
-        `WITH fresh AS (
+        `WITH page AS (
+           SELECT id FROM bio_pages WHERE id = $1 ${publishGuard}
+         ), fresh AS (
            INSERT INTO bio_page_view_dedup
-           SELECT $1::int, $2::date, $3
+           SELECT p.id, $2::date, $3 FROM page p
            WHERE COALESCE((
              SELECT unique_estimated_count FROM bio_page_views
-             WHERE page_id = $1 AND bucket_date = $2
+             WHERE page_id = p.id AND bucket_date = $2
            ), 0) < ${MAX_DAILY_VISITORS}
            ON CONFLICT DO NOTHING RETURNING 1
          ), dimensions AS (
            INSERT INTO bio_view_dimensions
-           SELECT $1::int, $2::date, 'device', $4::text, 1
-           UNION ALL SELECT $1::int, $2::date, 'country', $5::text, 1
-           UNION ALL SELECT $1::int, $2::date, 'source',
-             CASE WHEN $6::text = '${NO_REFERRER}' OR COUNT(*) < ${MAX_REFERRERS}
-                    OR COALESCE(bool_or(value = $6::text), FALSE)
+           SELECT p.id, $2::date, 'device', $4::text, 1 FROM page p
+           UNION ALL SELECT p.id, $2::date, 'country', $5::text, 1 FROM page p
+           UNION ALL SELECT p.id, $2::date, 'source',
+             CASE WHEN $6::text = '${NO_REFERRER}' OR seen.total < ${MAX_REFERRERS}
+                    OR seen.known
                   THEN $6::text ELSE 'Other' END, 1
-           FROM bio_view_dimensions
-           WHERE page_id = $1 AND bucket_date = $2 AND dimension = 'source'
+           FROM page p CROSS JOIN LATERAL (
+             SELECT COUNT(*) AS total, COALESCE(bool_or(value = $6::text), FALSE) AS known
+             FROM bio_view_dimensions
+             WHERE page_id = p.id AND bucket_date = $2 AND dimension = 'source'
+           ) seen
            ON CONFLICT (page_id, bucket_date, dimension, value)
            DO UPDATE SET views_count = bio_view_dimensions.views_count + 1
          )
          INSERT INTO bio_page_views
-         SELECT $1, $2, 1, COUNT(*) FROM fresh
+         SELECT p.id, $2, 1, (SELECT COUNT(*) FROM fresh) FROM page p
          ON CONFLICT (page_id, bucket_date) DO UPDATE SET
            views_count = bio_page_views.views_count + 1,
            unique_estimated_count = bio_page_views.unique_estimated_count
@@ -557,6 +567,7 @@ export class AnalyticsService {
     const cutoff = utcDateString(
       new Date(now.getTime() - retentionDays * 86_400_000)
     )
+    const cutoffUtc = `${cutoff}T00:00:00Z`
     const res = await this.pool.query(
       "DELETE FROM daily_unique_click_dedup WHERE bucket_date < $1",
       [cutoff]
@@ -567,7 +578,11 @@ export class AnalyticsService {
     )
     await this.pool.query(
       "DELETE FROM url_password_attempts WHERE window_start < $1",
-      [cutoff]
+      [cutoffUtc]
+    )
+    await this.pool.query(
+      "DELETE FROM bio_password_attempts WHERE window_start < $1",
+      [cutoffUtc]
     )
     return (res.rowCount ?? 0) + (views.rowCount ?? 0)
   }

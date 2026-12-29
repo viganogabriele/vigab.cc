@@ -1,6 +1,6 @@
 import { tsr } from "@ts-rest/serverless/next"
 import { env } from "@/env"
-import { authorizeApi } from "./api-auth"
+import { authorizeApi, FORBIDDEN_RESPONSE } from "./api-auth"
 import {
   canManageTokens,
   canReadBio,
@@ -11,6 +11,7 @@ import {
   hasPermission,
 } from "./auth"
 import { revalidateBio } from "./bio-cache"
+import { extraDomains } from "./domains"
 import { historyService } from "./history-service"
 import { insightsService } from "./insights-service"
 import { libraryService, MAX_FILE_BYTES } from "./library-service"
@@ -34,10 +35,15 @@ const done = { status: 204 as const, body: undefined }
 
 /** Copy a PDF from the web, for a link that must outlive its source. */
 async function fetchPdf(url: string) {
+  const blockedHosts = [
+    env.DOMAIN,
+    `www.${env.DOMAIN}`,
+    ...extraDomains().flatMap((d) => [d, `www.${d}`]),
+  ]
   const response = await safeFetch(url, {
     maxBytes: MAX_FILE_BYTES + 1,
     timeoutMs: 15_000,
-    blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+    blockedHosts,
     headers: { Accept: "application/pdf,*/*" },
   }).catch(() => null)
   if (!response || response.status !== 200)
@@ -54,14 +60,16 @@ export const platformHandlers = tsr.router(platformContract, {
   },
 
   renameProject: async ({ body }) => {
-    // A project holds links and pages, and this changes both.
+    // A project holds links and pages; bio pages/folders require bio:write too.
     const auth = await authorizeApi(canWriteUrls)
     if (!auth.ok) return auth.response
     const renamed = await urlService.renameProject(
       body.from,
       body.to,
-      body.merge
+      body.merge,
+      canWriteBio(auth.caller.roles)
     )
+    if (renamed === "forbidden") return FORBIDDEN_RESPONSE
     if (renamed === "taken")
       return { status: 409, body: { error: "This name is already in use." } }
     if (!renamed) return notFound("Project")
@@ -78,10 +86,11 @@ export const platformHandlers = tsr.router(platformContract, {
     const auth = await authorizeApi(canWriteUrls)
     if (!auth.ok) return auth.response
     try {
-      const { changed, affectedCodes } = await urlService.bulkEdit(body)
+      const { changed, affectedCodes, deletedCodes } =
+        await urlService.bulkEdit(body)
       revalidateUrlCodes(affectedCodes)
       revalidateBio()
-      if (body.remove) notifyDeleted(body.codes)
+      if (body.remove && deletedCodes.length > 0) notifyDeleted(deletedCodes)
       return { status: 200, body: { changed } }
     } catch (error) {
       return linkFailure(error)

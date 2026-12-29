@@ -25,9 +25,16 @@ interface CachedTarget {
 async function readTarget(code: string): Promise<CachedTarget | null> {
   const readAt = Date.now()
   const target = await urlService.resolveClickTarget(code)
-  // Bio pages open at `/<slug>` too. Remember that no link has this code, so
-  // their visits need no database. Other unknown codes are never stored.
-  if (!target && !(await bioService.hasPage(code))) return null
+  // Bio pages open at `/<slug>` too (single segment, no domain prefix).
+  // Remember that no link has this code, so their visits need no database.
+  // Other unknown codes are never stored.
+  if (
+    !target &&
+    (code.includes("/") ||
+      code.includes(":") ||
+      !(await bioService.hasPage(code)))
+  )
+    return null
   return { target, readAt }
 }
 

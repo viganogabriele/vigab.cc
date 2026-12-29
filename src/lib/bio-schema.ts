@@ -141,6 +141,12 @@ CREATE TABLE IF NOT EXISTS bio_block_clicks (
   clicks_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (block_id, bucket_date, is_direct)
 );
+DO $do$ BEGIN
+  IF to_regclass('idx_bio_block_clicks_direct_date') IS NULL THEN
+    CREATE INDEX idx_bio_block_clicks_direct_date
+      ON bio_block_clicks (bucket_date) WHERE is_direct;
+  END IF;
+END $do$;
 
 -- Compatibility changes for databases created before these options existed
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS style JSONB NOT NULL DEFAULT '{}'::jsonb;
