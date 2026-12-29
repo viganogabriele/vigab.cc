@@ -25,7 +25,7 @@ const weekdays = [
   ["sun", "sunday", "dom", "domenica"],
   ["mon", "monday", "lun", "lunedì", "lunedi"],
   ["tue", "tues", "tuesday", "mar", "martedì", "martedi"],
-  ["wed", "wednesday", "mer", "mercoledì", "mercoledi"],
+  ["wed", "weds", "wednesday", "mer", "mercoledì", "mercoledi"],
   ["thu", "thur", "thurs", "thursday", "gio", "giovedì", "giovedi"],
   ["fri", "friday", "ven", "venerdì", "venerdi"],
   ["sat", "saturday", "sab", "sabato"],
@@ -107,7 +107,7 @@ export function parseWhen(
   }
 
   const splitTime = (rest: string) => {
-    const trimmed = rest.trim()
+    const trimmed = rest.replace(/,\s*$/, "").trim()
     if (!trimmed) return fallback
     const typed = trimmed
       .replace(/^(?:,\s*)?(?:(?:at|alle|ore)\b|t(?=\d))\s*/, "")
@@ -124,7 +124,7 @@ export function parseWhen(
     if (name === "now") return rest ? null : now
     if (name === "today" || name === "oggi") return on(now, time)
     if (name === "tonight" || name === "stasera")
-      return on(now, rest.trim() ? time : [23, 59])
+      return on(now, rest.replace(/,\s*$/, "").trim() ? time : [23, 59])
     if (name === "tomorrow" || name === "domani")
       return on(addDays(now, 1), time)
     const day = name.length >= 3 ? find(weekdays, name) : -1

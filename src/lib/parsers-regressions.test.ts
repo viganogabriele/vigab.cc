@@ -44,6 +44,26 @@ describe("parsers and utility regressions", () => {
     const wedn = parseWhen("wedn 9:00", { now })
     expect(wedn?.getDay()).toBe(3)
     expect(wedn?.getHours()).toBe(9)
+
+    const weds = parseWhen("weds 18:00", { now })
+    expect(weds?.getDay()).toBe(3)
+    expect(weds?.getHours()).toBe(18)
+
+    const trailingNumeric = parseWhen("26/12,", { now })
+    expect(trailingNumeric?.getMonth()).toBe(11)
+    expect(trailingNumeric?.getDate()).toBe(26)
+
+    const trailingWritten = parseWhen("26 dec 2026,", { now })
+    expect(trailingWritten?.getFullYear()).toBe(2026)
+    expect(trailingWritten?.getMonth()).toBe(11)
+    expect(trailingWritten?.getDate()).toBe(26)
+
+    const trailingWord = parseWhen("tomorrow,", { now })
+    expect(trailingWord?.getDate()).toBe(11)
+
+    const trailingTonight = parseWhen("tonight,", { now })
+    expect(trailingTonight?.getHours()).toBe(23)
+    expect(trailingTonight?.getMinutes()).toBe(59)
   })
 
   it("handles CSV formula newline escaping, bare CR rows, password whitespace, widget entries and maxClicks trim", () => {
