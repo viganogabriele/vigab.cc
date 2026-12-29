@@ -32,7 +32,7 @@ export class HistoryService {
       `SELECT c.*, u.id IS NOT NULL AS exists FROM link_changes c
        LEFT JOIN urls u ON u.id = c.url_id
        WHERE ($1::text IS NULL
-         OR c.short_code = $1
+         OR (c.short_code = $1 AND u.id IS NULL)
          OR c.url_id IN (
            SELECT id FROM urls WHERE short_code = $1
            UNION ALL SELECT url_id FROM url_aliases WHERE alias_code = $1))

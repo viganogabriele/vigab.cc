@@ -225,5 +225,4 @@ export const PLATFORM_SCHEMA_SQL = `
     attempts     INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (page_id, visitor, window_start)
   );
-  CREATE INDEX IF NOT EXISTS idx_bio_pw_attempts_window ON bio_password_attempts(window_start);
 `

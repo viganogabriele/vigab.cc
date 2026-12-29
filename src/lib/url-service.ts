@@ -66,8 +66,7 @@ const TARGET_COLUMNS = `u.original_url, u.active_from, u.expires_at,
 const CUSTOMIZED = `(num_nonnulls(active_from, expires_at, max_clicks, password_hash,
     og_title, og_description, og_image, notice, backup_url, notes) > 0
   OR targets <> '[]' OR variants <> '[]' OR track_conversions
-  OR EXISTS (SELECT 1 FROM qr_codes q WHERE q.url_id = urls.id)
-  OR EXISTS (SELECT 1 FROM link_conversions lc WHERE lc.url_id = urls.id))`
+  OR EXISTS (SELECT 1 FROM qr_codes q WHERE q.url_id = urls.id))`
 
 /** Joins `bio_blocks b` to its page `bp`. */
 const BIO_BLOCKS = "bio_blocks b JOIN bio_pages bp ON bp.id = b.page_id"
@@ -1024,10 +1023,10 @@ export class UrlService {
       }
 
       // Merging would silently open a link that is protected or offline, or
-      // lose its own destinations, QR codes, conversions and card.
+      // lose its own destinations, QR codes and card.
       if (oldUrlRow.customized)
         throw new LinkEditError(
-          `"${aliasCode}" has its own expiry, password, notes, preview, destination rules or other settings. Remove them before merging it.`
+          `"${aliasCode}" has its own expiry, password, notes, preview, QR codes, destination rules or other settings. Remove them before merging it.`
         )
 
       const oldUrlId: number = oldUrlRow.id
@@ -1192,6 +1191,15 @@ export class UrlService {
          clicks_count = click_dimension_analytics.clicks_count + EXCLUDED.clicks_count`,
       [fromUrlId, toUrlId, primaryAliasId]
     )
+    await client.query(
+      `INSERT INTO link_conversions
+         (url_id, variant, event, bucket_date, total)
+       SELECT $2, variant, event, bucket_date, total
+       FROM link_conversions WHERE url_id = $1
+       ON CONFLICT (url_id, bucket_date, event, variant) DO UPDATE SET
+         total = link_conversions.total + EXCLUDED.total`,
+      [fromUrlId, toUrlId]
+    )
   }
 
   /**
@@ -1266,12 +1274,13 @@ export class UrlService {
     )
     const newAliasId: number = newAliasRes.rows[0].id
 
-    // Match `analyticsService.recordClick`'s table lock order to avoid ABBA deadlocks.
+    // Follow the lock order observed in `recordClick` to reduce contention
+    // with concurrent clicks.
     const tables = [
       "daily_unique_click_dedup",
-      "click_country_analytics",
-      "click_dimension_analytics",
       "click_analytics_buckets",
+      "click_dimension_analytics",
+      "click_country_analytics",
     ]
     // Reroute analytics: old primary scope (0) → new alias id
     for (const table of tables) {
@@ -1328,6 +1337,14 @@ export class UrlService {
     try {
       await beginAsActor(client)
       if (allowBioLinkMerge) await this.lockBioPages(client, addAliases)
+      if (addAliases.length) {
+        // Lock the target and any links being merged in deterministic id order
+        // before locking `urlId` alone, preventing ABBA deadlocks on reciprocal edits.
+        await client.query(
+          "SELECT 1 FROM urls WHERE id = $1 OR short_code = ANY($2::text[]) ORDER BY id FOR UPDATE",
+          [urlId, addAliases]
+        )
+      }
       const current = await client.query(
         "SELECT * FROM urls WHERE id = $1 FOR UPDATE",
         [urlId]

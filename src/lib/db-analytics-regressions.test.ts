@@ -66,5 +66,43 @@ describe("database, analytics and concurrency regressions", () => {
 
     const deletedHistory = await history.list({ shortCode: "alpha" })
     expect(deletedHistory.some((c) => c.kind === "deleted")).toBe(true)
+
+    // Renaming a live link and reusing its old code must not leak the old
+    // link's history onto the new link.
+    const first = await urls.createShortUrl("https://example.com/1", "promo")
+    await urls.updateUrl("promo", "https://example.com/1b")
+    await urls.editUrl(first.id, {
+      shortCode: "old-promo",
+      removeCodes: ["promo"],
+    })
+    await urls.createShortUrl("https://example.com/2", "promo")
+    const reusedHistory = await history.list({ shortCode: "promo" })
+    expect(reusedHistory).toEqual([])
+
+    // Merging a link with conversions sums them onto the target; merging a
+    // link with printed QR codes is refused with a clear message.
+    const keep = await urls.createShortUrl("https://example.com/same", "keep")
+    const absorbed = await urls.createShortUrl(
+      "https://example.com/same",
+      "abs"
+    )
+    await pool.query(
+      `INSERT INTO link_conversions (url_id, variant, event, bucket_date, total)
+       VALUES ($1, '', 'signup', '2026-06-07', 2), ($2, '', 'signup', '2026-06-07', 3)`,
+      [keep.id, absorbed.id]
+    )
+    await urls.addAlias(keep.id, "abs")
+    const conv = await pool.query<{ total: number }>(
+      "SELECT total FROM link_conversions WHERE url_id = $1 AND event = 'signup'",
+      [keep.id]
+    )
+    expect(conv.rows).toEqual([{ total: 5 }])
+
+    const withQr = await urls.createShortUrl("https://example.com/same", "qrl")
+    await pool.query(
+      "INSERT INTO qr_codes (url_id, key, label) VALUES ($1, 'poster', 'Poster')",
+      [withQr.id]
+    )
+    await expect(urls.addAlias(keep.id, "qrl")).rejects.toThrow(/QR codes/i)
   })
 })

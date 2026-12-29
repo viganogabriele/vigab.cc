@@ -129,7 +129,6 @@ CREATE TABLE IF NOT EXISTS bio_page_view_dedup (
   daily_visitor_hash CHAR(64) NOT NULL,
   PRIMARY KEY (page_id, bucket_date, daily_visitor_hash)
 );
-CREATE INDEX IF NOT EXISTS idx_bio_view_dedup_date ON bio_page_view_dedup (bucket_date);
 
 -- Daily clicks per block, sent by the public page. block_id has no foreign key
 -- so the page total survives a deleted block. is_direct marks clicks that did
@@ -142,8 +141,14 @@ CREATE TABLE IF NOT EXISTS bio_block_clicks (
   clicks_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (block_id, bucket_date, is_direct)
 );
-CREATE INDEX IF NOT EXISTS idx_bio_block_clicks_direct_date
-  ON bio_block_clicks (bucket_date) WHERE is_direct;
+DO $do$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_bio_block_clicks_direct_date'
+  ) THEN
+    CREATE INDEX idx_bio_block_clicks_direct_date
+      ON bio_block_clicks (bucket_date) WHERE is_direct;
+  END IF;
+END $do$;
 
 -- Compatibility changes for databases created before these options existed
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS style JSONB NOT NULL DEFAULT '{}'::jsonb;
