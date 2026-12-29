@@ -115,11 +115,13 @@ describe("database, analytics and concurrency regressions", () => {
     const pool = await resetDatabase()
     const client = await pool.connect()
     try {
+      await client.query("DROP SCHEMA public CASCADE")
       await client.query("CREATE SCHEMA IF NOT EXISTS app")
       await client.query("SET search_path TO app")
       await client.query(DATABASE_BOOTSTRAP_SQL)
       await client.query(DATABASE_BOOTSTRAP_SQL)
     } finally {
+      await client.query("CREATE SCHEMA IF NOT EXISTS public")
       await client.query("RESET search_path")
       client.release()
     }
