@@ -16,6 +16,7 @@ describe("reserved short codes", () => {
     "admin",
     "api",
     "auth",
+    "avatar",
     "opengraph-image",
     "p",
     "privacy",

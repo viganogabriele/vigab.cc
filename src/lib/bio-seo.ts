@@ -75,6 +75,22 @@ function ogLocale(lang: string) {
 type Person = Pick<BioPage, "display_name" | "bio" | "avatar_url" | "vcard">
 
 /**
+ * External profile URL owned by the page author: direct `http(s)` social link
+ * pointing outside this site. Used for JSON-LD `sameAs`, `rel="me"`, and
+ * `/profile.json`.
+ */
+export function externalProfileUrl(
+  block: Pick<BioBlock, "block_type" | "url_id" | "direct_url" | "short_code">,
+  domain?: string
+): string | null {
+  if (block.block_type !== "social" || block.url_id != null) return null
+  const href = getBioHref(block)
+  if (!href || !/^https?:/i.test(href)) return null
+  if (domain && isOwnSite(href, domain)) return null
+  return href
+}
+
+/**
  * Tells search engines whose page this is and which profiles are theirs. The
  * person is always who the main page names: the name of another page is its
  * title, like "Projects".
@@ -92,11 +108,8 @@ export function personJsonLd(
   const site = `https://${domain}`
   // Short links only redirect to a profile, so they do not identify it.
   const profiles = blocks.flatMap((block) => {
-    if (block.url_id != null) return []
-    const href = block.block_type === "social" && getBioHref(block)
-    return href && /^https?:/i.test(href) && !isOwnSite(href, domain)
-      ? [href]
-      : []
+    const href = externalProfileUrl(block, domain)
+    return href ? [href] : []
   })
   const person = page.slug ? main : page
   return {
