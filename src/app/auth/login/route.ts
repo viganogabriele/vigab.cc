@@ -6,15 +6,24 @@ import {
   isOIDCConfigured,
 } from "@/lib/auth"
 
+const NO_STORE = { "Cache-Control": "private, no-store" }
+
+function redirectNoStore(location: string) {
+  return new Response(null, {
+    status: 302,
+    headers: { ...NO_STORE, Location: location },
+  })
+}
+
 export async function GET() {
   const config = getOIDCConfig()
   if (!config || !isOIDCConfigured()) {
-    return new Response("Not Found", { status: 404 })
+    return new Response("Not Found", { status: 404, headers: NO_STORE })
   }
 
   const session = await getSession()
   if (session.isLoggedIn) {
-    return Response.redirect(config.postLoginRoute)
+    return redirectNoStore(config.postLoginRoute)
   }
 
   const codeVerifier = client.randomPKCECodeVerifier()
@@ -34,5 +43,5 @@ export async function GET() {
   session.state = state
   await session.save()
 
-  return Response.redirect(redirectTo.href)
+  return redirectNoStore(redirectTo.href)
 }

@@ -3,6 +3,7 @@ import { after } from "next/server"
 import type { Pool } from "pg"
 import { env } from "@/env"
 import { getPool } from "./db"
+import { ownHosts } from "./domains"
 import { safeFetch } from "./safe-fetch"
 import type { WebhookRecord } from "./schemas"
 import type { CreateWebhookInput, WebhookEvent } from "./validations"
@@ -174,12 +175,17 @@ export class WebhookService {
         [RETRY_MINUTES]
       )
       if (!rows.length) break
+      const remainingMs = Math.min(
+        8_000,
+        Math.max(1_000, deadline - Date.now())
+      )
       await Promise.all(
         rows.map(async (row) => {
           const { ok } = await this.send(
             { id: row.webhook_id, url: row.url, secret: row.secret },
             row.event,
-            row.payload
+            row.payload,
+            remainingMs
           )
           if (ok) sent++
           if (!ok && row.attempts <= RETRY_MINUTES.length) return
@@ -210,7 +216,8 @@ export class WebhookService {
   private async send(
     hook: { id: number; url: string; secret: string },
     event: string,
-    payload: EventPayload
+    payload: EventPayload,
+    timeoutMs = 8_000
   ): Promise<{ ok: boolean; status: number | null; error: string | null }> {
     let status: number | null = null
     let error: string | null = null
@@ -219,16 +226,17 @@ export class WebhookService {
       const response = await this.fetcher(request.url, {
         method: "POST",
         body: request.body,
+        blockedHosts: ownHosts(),
         headers: {
           ...request.headers,
           "Content-Length": String(Buffer.byteLength(request.body)),
           "User-Agent": `vigab-webhooks (+https://${env.DOMAIN})`,
         },
-        timeoutMs: 8_000,
+        timeoutMs,
         maxRedirects: 0,
       })
       status = response.status
-      if (status >= 300) error = `Answered ${status}`
+      if (status < 200 || status >= 300) error = `Answered ${status}`
     } catch (failure) {
       const { message } = failure as Error
       error = message === "This address is not allowed" ? message : "No answer"

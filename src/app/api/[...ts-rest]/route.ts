@@ -246,9 +246,10 @@ const handler = createNextHandler(
       const auth = await authorizeApi(canReadUrls)
       if (!auth.ok) return auth.response
       const rows = await analyticsService.getExportRows(query.shortCode)
+      const safeCode = query.shortCode?.replace(/[^a-zA-Z0-9._-]/g, "_")
       responseHeaders.set(
         "Content-Disposition",
-        `attachment; filename="analytics${query.shortCode ? `-${query.shortCode}` : ""}.csv"`
+        `attachment; filename="analytics${safeCode ? `-${safeCode}` : ""}.csv"`
       )
       return {
         status: 200,
@@ -391,6 +392,42 @@ function isOwnOrigin({ headers }: NextRequest): boolean {
 const MAX_BODY_ENTRIES = 75_000
 const MAX_ARRAY_ENTRIES = 4096
 
+/** Cap raw JSON payload bytes by route to prevent OOM DoS before JSON.parse. */
+function maxBodyBytesFor(pathname: string): number {
+  if (pathname === "/api/files") return 5 * 1024 * 1024
+  if (
+    pathname === "/api/bio/assets" ||
+    pathname === "/api/import/links" ||
+    pathname.startsWith("/api/bio/")
+  )
+    return 2 * 1024 * 1024
+  return 512 * 1024
+}
+
+async function readBoundedText(
+  request: NextRequest,
+  maxBytes: number
+): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length") ?? 0)
+  if (declared > maxBytes) return null
+  const reader = request.body?.getReader()
+  if (!reader) return ""
+  const decoder = new TextDecoder()
+  let text = ""
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel()
+      return null
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
 function withinCollectionLimits(body: unknown, maxArray: number): boolean {
   const pending: unknown[] = [body]
   let remaining = MAX_BODY_ENTRIES
@@ -413,7 +450,7 @@ function withinCollectionLimits(body: unknown, maxArray: number): boolean {
  * its type is dropped; other methods get a 400.
  */
 async function handleWrite(request: NextRequest): Promise<Response> {
-  if (!request.headers.get("content-type")?.includes("json"))
+  if (!request.headers.get("content-type")?.toLowerCase().includes("json"))
     return handler(request)
   const { method } = request
   if (method === "DELETE") {
@@ -421,25 +458,41 @@ async function handleWrite(request: NextRequest): Promise<Response> {
     headers.delete("content-type")
     return handler(new NextRequest(request.url, { method, headers }))
   }
+  const maxBytes = maxBodyBytesFor(request.nextUrl.pathname)
+  const raw = await readBoundedText(request, maxBytes)
+  if (raw === null) {
+    return Response.json(
+      { error: "Request body is too large." },
+      { status: 413 }
+    )
+  }
+  let parsed: unknown
   try {
-    // Undoing the removal of a folder sends back all the pages it had.
-    const maxArray =
-      request.nextUrl.pathname === "/api/bio/folders/restore"
-        ? MAX_BODY_ENTRIES
-        : MAX_ARRAY_ENTRIES
-    if (!withinCollectionLimits(await request.clone().json(), maxArray)) {
-      return Response.json(
-        { error: "Too many items in the request." },
-        { status: 413 }
-      )
-    }
+    parsed = JSON.parse(raw)
   } catch {
     return Response.json(
       { error: "The request body is not valid JSON." },
       { status: 400 }
     )
   }
-  return handler(request)
+  // Undoing the removal of a folder sends back all the pages it had.
+  const maxArray =
+    request.nextUrl.pathname === "/api/bio/folders/restore"
+      ? MAX_BODY_ENTRIES
+      : MAX_ARRAY_ENTRIES
+  if (!withinCollectionLimits(parsed, maxArray)) {
+    return Response.json(
+      { error: "Too many items in the request." },
+      { status: 413 }
+    )
+  }
+  return handler(
+    new NextRequest(request.url, {
+      method,
+      headers: request.headers,
+      body: raw,
+    })
+  )
 }
 
 /**

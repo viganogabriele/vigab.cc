@@ -5,10 +5,12 @@ import {
   isOIDCConfigured,
 } from "@/lib/auth"
 
+const NO_STORE = { "Cache-Control": "private, no-store" }
+
 export async function GET() {
   const config = getOIDCConfig()
   if (!config || !isOIDCConfigured()) {
-    return new Response("Not Found", { status: 404 })
+    return new Response("Not Found", { status: 404, headers: NO_STORE })
   }
 
   const session = await getSession()
@@ -20,5 +22,11 @@ export async function GET() {
   session.state = defaultSession.state
   await session.save()
 
-  return Response.redirect(`${config.postLogoutRedirectUri}/admin`)
+  return new Response(null, {
+    status: 302,
+    headers: {
+      ...NO_STORE,
+      Location: `${config.postLogoutRedirectUri}/admin`,
+    },
+  })
 }

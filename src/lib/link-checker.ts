@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { env } from "@/env"
 import { getPool } from "./db"
+import { ownHosts } from "./domains"
 import { BROKEN_AFTER } from "./link-access"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
 
@@ -44,8 +45,12 @@ function networkError(error: unknown): string {
 /** Check that a destination still answers. Never throws. */
 export async function checkLink(
   url: string,
-  fetcher: typeof safeFetch = safeFetch
+  fetcher: typeof safeFetch = safeFetch,
+  maxTimeoutMs = TIMEOUT_MS + RETRY_TIMEOUT_MS
 ): Promise<LinkCheck> {
+  const started = Date.now()
+  const remaining = (cap: number) =>
+    Math.min(cap, Math.max(500, maxTimeoutMs - (Date.now() - started)))
   const attempt = async (
     method: "HEAD" | "GET",
     timeoutMs = TIMEOUT_MS
@@ -53,9 +58,9 @@ export async function checkLink(
     try {
       const { status } = await fetcher(url, {
         method,
-        timeoutMs,
+        timeoutMs: remaining(timeoutMs),
         // Our own links would count a visit, or use up a one-time link.
-        blockedHosts: [env.DOMAIN, `www.${env.DOMAIN}`],
+        blockedHosts: ownHosts(),
         headers: {
           Accept: "text/html,*/*",
           "User-Agent": `Mozilla/5.0 (compatible; LinkCheck/1.0; +https://${env.DOMAIN})`,
@@ -68,6 +73,7 @@ export async function checkLink(
     }
   }
   const head = await attempt("HEAD")
+  if (Date.now() - started >= maxTimeoutMs) return head
   // Many servers do not implement HEAD properly, or never answer it.
   if (head.error === TIMED_OUT) return attempt("GET", RETRY_TIMEOUT_MS)
   return head.error || head.status === 405 ? attempt("GET") : head
@@ -122,9 +128,18 @@ export async function checkLinks({
     // A worker that finds only full hosts can stop: the workers busy with
     // those hosts take the rest of their links.
     for (let link = take(); link; link = take()) {
+      const leftMs = deadline - Date.now()
+      if (leftMs <= 0) return
       const { id, original_url, host } = link
       active.set(host, count(host) + 1)
-      const { status, error } = await check(original_url)
+      const { status, error } =
+        check === checkLink
+          ? await checkLink(
+              original_url,
+              safeFetch,
+              Math.min(TIMEOUT_MS + RETRY_TIMEOUT_MS, leftMs)
+            )
+          : await check(original_url)
       active.set(host, count(host) - 1)
       // Skipped if the destination was changed in the meantime, or if another
       // run stored a result: one day must not count as two failures.
