@@ -105,6 +105,7 @@ export class InsightsService {
       ? await this.allTime(project, at)
       : { days: period, undated: 0 }
     const today = utcDateString(at)
+    const nextDay = utcDateString(new Date(at.getTime() + DAY))
     const start = utcDateString(new Date(at.getTime() - (days - 1) * DAY))
     const before = utcDateString(new Date(at.getTime() - (2 * days - 1) * DAY))
     const ofProject = "($1::text IS NULL OR u.project = $1)"
@@ -119,92 +120,104 @@ export class InsightsService {
         AND b.bucket_date = (f.bucket_start AT TIME ZONE 'UTC')::date
         AND b.dimension = 'device' AND b.value = 'Bot'
       WHERE f.alias_id = ${LINK_SCOPE} AND f.bucket_type = 'day'
-        AND f.bucket_start >= $3::date::timestamp AT TIME ZONE 'UTC' AND ${ofProject})`
-    const params = [project, start, before, bots]
+        AND f.bucket_start >= $3::date::timestamp AT TIME ZONE 'UTC'
+        AND f.bucket_start < $5::date::timestamp AT TIME ZONE 'UTC'
+        AND ${ofProject})`
+    const params = [project, start, before, bots, nextDay]
 
-    const [
-      totals,
-      daily,
-      top,
-      scans,
-      countries,
-      dimensions,
-      health,
-      bio,
-      sales,
-    ] = await Promise.all([
-      this.pool.query(
-        `${facts} SELECT COALESCE(SUM(clicks) FILTER (WHERE now), 0)::int AS clicks,
-             COALESCE(SUM(clicks) FILTER (WHERE NOT now), 0)::int AS previous,
-             COALESCE(SUM(uniques) FILTER (WHERE now), 0)::int AS uniques,
-             COALESCE(SUM(bots) FILTER (WHERE now), 0)::int AS bots FROM facts`,
-        params
-      ),
-      this.pool.query(
-        `${facts} SELECT day::text AS date, SUM(clicks)::int AS clicks
+    const [daily, top, scans, countries, dimensions, health, bio, sales] =
+      await Promise.all([
+        this.pool.query<{
+          date: string
+          now: boolean
+          clicks: number
+          uniques: number
+          bots: number
+        }>(
+          `${facts} SELECT day::text AS date, bool_or(now) AS now,
+             SUM(clicks)::int AS clicks,
+             SUM(uniques)::int AS uniques,
+             SUM(bots)::int AS bots
            FROM facts GROUP BY day ORDER BY day`,
-        params
-      ),
-      this.pool.query(
-        `${facts} SELECT u.short_code, u.original_url, u.project,
+          params
+        ),
+        this.pool.query(
+          `${facts} SELECT u.short_code, u.original_url, u.project,
              COALESCE(SUM(clicks) FILTER (WHERE now), 0)::int AS clicks,
              COALESCE(SUM(clicks) FILTER (WHERE NOT now), 0)::int AS previous
            FROM facts JOIN urls u ON u.id = url_id
            GROUP BY u.id HAVING SUM(clicks) FILTER (WHERE now) > 0
            ORDER BY clicks DESC, u.short_code LIMIT 15`,
-        params
-      ),
-      this.pool.query(
-        `SELECT COALESCE(SUM(f.clicks_count), 0)::int AS scans
+          params
+        ),
+        this.pool.query(
+          `SELECT COALESCE(SUM(f.clicks_count), 0)::int AS scans
            FROM click_analytics_buckets f JOIN urls u ON u.id = f.url_id
            WHERE f.alias_id = ${QR_SCOPE} AND f.bucket_type = 'day'
-             AND f.bucket_start >= $2::date::timestamp AT TIME ZONE 'UTC' AND ${ofProject}`,
-        [project, start]
-      ),
-      this.pool.query(
-        `SELECT country_code AS value, SUM(f.clicks_count)::int AS clicks
+             AND f.bucket_start >= $2::date::timestamp AT TIME ZONE 'UTC'
+             AND f.bucket_start < $3::date::timestamp AT TIME ZONE 'UTC'
+             AND ${ofProject}`,
+          [project, start, nextDay]
+        ),
+        this.pool.query(
+          `SELECT country_code AS value, SUM(f.clicks_count)::int AS clicks
            FROM click_country_analytics f JOIN urls u ON u.id = f.url_id
-           WHERE f.alias_id = ${LINK_SCOPE} AND f.bucket_date >= $2 AND ${ofProject}
+           WHERE f.alias_id = ${LINK_SCOPE}
+             AND f.bucket_date >= $2 AND f.bucket_date <= $3 AND ${ofProject}
            GROUP BY country_code ORDER BY clicks DESC, value LIMIT 12`,
-        [project, start]
-      ),
-      this.pool.query(
-        `SELECT dimension, value, SUM(f.clicks_count)::int AS clicks
+          [project, start, today]
+        ),
+        this.pool.query(
+          `SELECT dimension, value, SUM(f.clicks_count)::int AS clicks
            FROM click_dimension_analytics f JOIN urls u ON u.id = f.url_id
-           WHERE f.alias_id = ${LINK_SCOPE} AND f.bucket_date >= $2 AND ${ofProject}
+           WHERE f.alias_id = ${LINK_SCOPE}
+             AND f.bucket_date >= $2 AND f.bucket_date <= $3 AND ${ofProject}
              AND dimension IN ('referrer', 'device')
            GROUP BY dimension, value ORDER BY clicks DESC, value`,
-        [project, start]
-      ),
-      this.pool.query(
-        `SELECT
+          [project, start, today]
+        ),
+        this.pool.query(
+          `SELECT
              COUNT(*)::int AS links,
              COUNT(*) FILTER (WHERE check_failures >= ${BROKEN_AFTER})::int AS broken,
              COUNT(*) FILTER (WHERE expires_at > now()
                AND expires_at < now() + interval '7 days')::int AS expiring,
-             COUNT(*) FILTER (WHERE created_at >= $2::date)::int AS created
+             COUNT(*) FILTER (WHERE created_at >= $2::date::timestamp AT TIME ZONE 'UTC'
+               AND created_at < $3::date::timestamp AT TIME ZONE 'UTC')::int AS created
            FROM urls u WHERE archived_at IS NULL AND ${ofProject}`,
-        [project, start]
-      ),
-      this.pool.query(
-        `SELECT COALESCE(SUM(views_count) FILTER (WHERE bucket_date >= $2), 0)::int AS views,
+          [project, start, nextDay]
+        ),
+        this.pool.query(
+          `SELECT COALESCE(SUM(views_count) FILTER (WHERE bucket_date >= $2), 0)::int AS views,
              COALESCE(SUM(views_count) FILTER (WHERE bucket_date < $2), 0)::int AS previous
            FROM bio_page_views v JOIN bio_pages u ON u.id = v.page_id
-           WHERE bucket_date >= $3 AND ${ofProject}`,
-        [project, start, before]
-      ),
-      this.pool.query(
-        `SELECT event AS value, SUM(total)::int AS clicks
+           WHERE bucket_date >= $3 AND bucket_date <= $4 AND ${ofProject}`,
+          [project, start, before, today]
+        ),
+        this.pool.query(
+          `SELECT event AS value, SUM(total)::int AS clicks
            FROM link_conversions c JOIN urls u ON u.id = c.url_id
-           WHERE bucket_date >= $2 AND ${ofProject}
+           WHERE bucket_date >= $2 AND bucket_date <= $3 AND ${ofProject}
            GROUP BY event ORDER BY clicks DESC, event LIMIT 20`,
-        [project, start]
-      ),
-    ])
+          [project, start, today]
+        ),
+      ])
 
-    const byDay = new Map<string, number>(
-      daily.rows.map(({ date, clicks }) => [date, clicks])
-    )
+    let totalClicks = 0
+    let totalPrevious = 0
+    let totalUniques = 0
+    let totalBots = 0
+    const byDay = new Map<string, number>()
+    for (const row of daily.rows) {
+      byDay.set(row.date, row.clicks)
+      if (row.now) {
+        totalClicks += row.clicks
+        totalUniques += row.uniques
+        totalBots += row.bots
+      } else {
+        totalPrevious += row.clicks
+      }
+    }
     const dayAt = (from: string, index: number) =>
       utcDateString(new Date(Date.parse(from) + index * DAY))
     const of = (name: string) =>
@@ -221,7 +234,10 @@ export class InsightsService {
       from: start,
       to: today,
       totals: {
-        ...totals.rows[0],
+        clicks: totalClicks,
+        previous: totalPrevious,
+        uniques: totalUniques,
+        bots: totalBots,
         scans: scans.rows[0].scans,
         views: bio.rows[0].views,
         previous_views: bio.rows[0].previous,
@@ -257,8 +273,10 @@ export class InsightsService {
   }): Promise<StatisticsExport> {
     const overview = await this.getOverview({ days, project, at })
     const start = overview.from
+    const today = overview.to
+    const nextDay = utcDateString(new Date(Date.parse(today) + DAY))
     const ofProject = "($1::text IS NULL OR u.project = $1)"
-    const params = [project, start]
+    const params = [project, start, today, nextDay]
     const [links, facts, pages, views, blocks] = await Promise.all([
       this.pool.query(
         `SELECT u.id, u.short_code, u.original_url, u.project,
@@ -276,7 +294,8 @@ export class InsightsService {
              (f.bucket_start AT TIME ZONE 'UTC')::date::text AS day
            FROM click_analytics_buckets f JOIN urls u ON u.id = f.url_id
            WHERE f.bucket_type = 'day' AND ${ofProject}
-             AND f.bucket_start >= $2::date::timestamp AT TIME ZONE 'UTC')
+             AND f.bucket_start >= $2::date::timestamp AT TIME ZONE 'UTC'
+             AND f.bucket_start < $4::date::timestamp AT TIME ZONE 'UTC')
          SELECT url_id AS id, 'daily' AS kind, day AS value, clicks_count AS total
            FROM buckets WHERE alias_id = ${LINK_SCOPE}
          UNION ALL
@@ -299,18 +318,19 @@ export class InsightsService {
          UNION ALL
          SELECT f.url_id, 'country', f.country_code, SUM(f.clicks_count)::int
            FROM click_country_analytics f JOIN urls u ON u.id = f.url_id
-           WHERE f.alias_id = ${LINK_SCOPE} AND f.bucket_date >= $2 AND ${ofProject}
+           WHERE f.alias_id = ${LINK_SCOPE}
+             AND f.bucket_date >= $2 AND f.bucket_date <= $3 AND ${ofProject}
            GROUP BY f.url_id, f.country_code
          UNION ALL
          SELECT f.url_id, f.dimension, f.value, SUM(f.clicks_count)::int
            FROM click_dimension_analytics f JOIN urls u ON u.id = f.url_id
            WHERE f.alias_id = ${LINK_SCOPE}
-             AND f.bucket_date >= $2 AND ${ofProject}
+             AND f.bucket_date >= $2 AND f.bucket_date <= $3 AND ${ofProject}
            GROUP BY f.url_id, f.dimension, f.value
          UNION ALL
          SELECT c.url_id, 'conversion', c.event, SUM(c.total)::int
            FROM link_conversions c JOIN urls u ON u.id = c.url_id
-           WHERE c.bucket_date >= $2 AND ${ofProject}
+           WHERE c.bucket_date >= $2 AND c.bucket_date <= $3 AND ${ofProject}
            GROUP BY c.url_id, c.event
          ORDER BY kind, total DESC, value`,
         params
@@ -322,25 +342,25 @@ export class InsightsService {
       ),
       this.pool.query<CountRow>(
         `SELECT page_id AS id, 'daily' AS kind, bucket_date::text AS value, views_count AS total
-           FROM bio_page_views WHERE $2 AND bucket_date >= $1
+           FROM bio_page_views WHERE $2 AND bucket_date >= $1 AND bucket_date <= $3
          UNION ALL
          SELECT page_id, 'uniques', bucket_date::text, unique_estimated_count
-           FROM bio_page_views WHERE $2 AND bucket_date >= $1
+           FROM bio_page_views WHERE $2 AND bucket_date >= $1 AND bucket_date <= $3
          UNION ALL
          SELECT page_id, dimension, value, SUM(views_count)::int
-           FROM bio_view_dimensions WHERE $2 AND bucket_date >= $1
+           FROM bio_view_dimensions WHERE $2 AND bucket_date >= $1 AND bucket_date <= $3
            GROUP BY page_id, dimension, value
          ORDER BY kind, total DESC, value`,
-        [start, bio]
+        [start, bio, today]
       ),
       this.pool.query(
         `SELECT c.page_id, COALESCE(b.block_type, 'removed') AS type,
            COALESCE(b.title, '') AS title, SUM(c.clicks_count)::int AS clicks
          FROM bio_block_clicks c LEFT JOIN bio_blocks b ON b.id = c.block_id
-         WHERE $2 AND c.bucket_date >= $1
+         WHERE $2 AND c.bucket_date >= $1 AND c.bucket_date <= $3
          GROUP BY c.page_id, c.block_id, b.block_type, b.title
          ORDER BY clicks DESC, c.block_id`,
-        [start, bio]
+        [start, bio, today]
       ),
     ])
     const ofLink = group(facts.rows)

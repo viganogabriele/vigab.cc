@@ -521,8 +521,13 @@ export class BioService {
     const { draft, publish_at, password_hash } = rows[0]
     const document = publish_at && StoredBioDocument.safeParse(draft)
     let next: PublicBio["next"] = null
+    let live: RootBioPage | null
     if (document?.success) {
-      const current = await readPage(this.pool, slug, false)
+      const [current, livePage] = await Promise.all([
+        readPage(this.pool, slug, false),
+        readPage(this.pool, slug, true),
+      ])
+      live = livePage
       if (current)
         next = {
           at: publish_at as Date,
@@ -533,9 +538,11 @@ export class BioService {
             document.data
           )),
         }
+    } else {
+      live = await readPage(this.pool, slug, true)
     }
     return {
-      live: await readPage(this.pool, slug, true),
+      live,
       next,
       visibility,
       lock: lockOf(password_hash),
@@ -1095,10 +1102,12 @@ export class BioService {
       .catch(() => {
         throw new BioError(400, "The image cannot be read")
       })
-    if (Math.max(width, height) > MAX_IMAGE_SIDE)
+    if (!width || !height || Math.max(width, height) > MAX_IMAGE_SIDE)
       throw new BioError(
         400,
-        `The image is larger than ${MAX_IMAGE_SIDE} pixels per side`
+        !width || !height
+          ? "The image cannot be read"
+          : `The image is larger than ${MAX_IMAGE_SIDE} pixels per side`
       )
     await purgeUnusedAssets(this.pool)
     const name = `u-${nanoid()}.${type}`

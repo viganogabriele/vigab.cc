@@ -31,7 +31,9 @@ export class HistoryService {
     const { rows } = await this.pool.query(
       `SELECT c.*, u.id IS NOT NULL AS exists FROM link_changes c
        LEFT JOIN urls u ON u.id = c.url_id
-       WHERE ($1::text IS NULL OR c.url_id IN (
+       WHERE ($1::text IS NULL
+         OR c.short_code = $1
+         OR c.url_id IN (
            SELECT id FROM urls WHERE short_code = $1
            UNION ALL SELECT url_id FROM url_aliases WHERE alias_code = $1))
          AND ($2::int IS NULL OR c.id < $2)
@@ -90,16 +92,25 @@ export class HistoryService {
         const names = Object.keys(change.before).filter((n) => UNDOABLE.has(n))
         if (!names.length)
           throw new LinkEditError("This change cannot be undone.")
-        const { rowCount } = await client.query(
+        const { rows: updated } = await client.query<{
+          active_from: Date | null
+          expires_at: Date | null
+        }>(
           `UPDATE urls u SET ${names.map((name) => `${name} = r.${name}`).join(", ")},
              ${names.includes("original_url") ? "checked_at = NULL, check_status = NULL, check_error = NULL, check_failures = 0," : ""}
              updated_at = CURRENT_TIMESTAMP
-           FROM jsonb_populate_record(NULL::urls, $2) r WHERE u.id = $1`,
+           FROM jsonb_populate_record(NULL::urls, $2) r WHERE u.id = $1
+           RETURNING u.active_from, u.expires_at`,
           [change.url_id, JSON.stringify(change.before)]
         )
-        if (!rowCount)
+        if (!updated.length)
           throw new LinkEditError(
             "This link was deleted. Bring it back first, then undo the change."
+          )
+        const { active_from, expires_at } = updated[0]
+        if (active_from && expires_at && expires_at <= active_from)
+          throw new LinkEditError(
+            "These settings do not fit the link as it is now."
           )
       }
       const { rows } = await client.query(

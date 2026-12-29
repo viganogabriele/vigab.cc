@@ -88,6 +88,7 @@ export const DATABASE_BOOTSTRAP_SQL = `
     attempts INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (url_id, visitor, window_start)
   );
+  CREATE INDEX IF NOT EXISTS idx_url_pw_attempts_window ON url_password_attempts(window_start);
 
   CREATE INDEX IF NOT EXISTS idx_created_at ON urls(created_at);
   CREATE INDEX IF NOT EXISTS idx_updated_at ON urls(updated_at);

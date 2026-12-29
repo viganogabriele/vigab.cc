@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest"
+import { AnalyticsService, PRIMARY_SCOPE } from "./analytics-service"
+import { HistoryService } from "./history-service"
+import { InsightsService } from "./insights-service"
+import { resetDatabase } from "./test-postgres"
+import { UrlService } from "./url-service"
+
+describe("database, analytics and concurrency regressions", () => {
+  it("applies upper date bounds in InsightsService, purges bio_password_attempts, finds deleted history and guards renameProject/bulkEdit", async () => {
+    const pool = await resetDatabase()
+    const urls = new UrlService({ pool })
+    const analytics = new AnalyticsService({ pool, secret: "test" })
+    const insights = new InsightsService({ pool })
+    const history = new HistoryService({ pool })
+
+    const link = await urls.createShortUrl("https://example.com/a", "alpha")
+    const sun = new Date("2026-06-07T12:00:00Z")
+    const mon = new Date("2026-06-08T04:00:00Z")
+    const ua =
+      "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    await analytics.recordClick({
+      urlId: link.id,
+      aliasId: PRIMARY_SCOPE,
+      ip: "1.1.1.1",
+      userAgent: ua,
+      country: "IT",
+      at: sun,
+    })
+    await analytics.recordClick({
+      urlId: link.id,
+      aliasId: PRIMARY_SCOPE,
+      ip: "2.2.2.2",
+      userAgent: ua,
+      country: "DE",
+      at: mon,
+    })
+    const weekly = await insights.getOverview({ days: 7, at: sun })
+    expect(weekly.totals.clicks).toBe(1)
+    expect(weekly.countries).toEqual([{ value: "IT", clicks: 1 }])
+
+    await pool.query(
+      `INSERT INTO bio_pages (is_root, display_name, project) VALUES (TRUE, 'Owner', 'Shared')`
+    )
+    const {
+      rows: [{ id: pageId }],
+    } = await pool.query<{ id: number }>("SELECT id FROM bio_pages LIMIT 1")
+    await pool.query(
+      `INSERT INTO bio_password_attempts (page_id, visitor, window_start, attempts)
+       VALUES ($1, 'v1', '2026-06-01T00:00:00Z', 0)`,
+      [pageId]
+    )
+    await analytics.purgeExpiredDedup({ at: new Date("2026-06-10T00:00:00Z") })
+    const remaining = await pool.query("SELECT * FROM bio_password_attempts")
+    expect(remaining.rows).toHaveLength(0)
+
+    expect(await urls.renameProject("Shared", "Other", true, false)).toBe(
+      "forbidden"
+    )
+
+    const bulk = await urls.bulkEdit({
+      codes: ["alpha", "does-not-exist"],
+      remove: true,
+    })
+    expect(bulk.changed).toBe(1)
+    expect(bulk.deletedCodes).toEqual(["alpha"])
+
+    const deletedHistory = await history.list({ shortCode: "alpha" })
+    expect(deletedHistory.some((c) => c.kind === "deleted")).toBe(true)
+  })
+})
