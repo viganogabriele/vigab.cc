@@ -48,7 +48,7 @@ function networkError(error: unknown): string {
 export async function checkLink(
   url: string,
   fetcher: typeof safeFetch = safeFetch,
-  maxTimeoutMs = TIMEOUT_MS + RETRY_TIMEOUT_MS
+  maxTimeoutMs = Number.POSITIVE_INFINITY
 ): Promise<LinkCheck> {
   const started = Date.now()
   const attempt = async (
@@ -105,11 +105,13 @@ export async function checkLinks({
   pool = getPool(),
   budgetMs = 40_000,
   check = checkLink,
+  fetcher = safeFetch,
   onChange,
 }: {
   pool?: Pool
   budgetMs?: number
   check?: (url: string) => Promise<LinkCheck>
+  fetcher?: typeof safeFetch
   onChange?: (change: LinkHealthChange) => Promise<void>
 } = {}) {
   const deadline = Date.now() + budgetMs
@@ -146,11 +148,7 @@ export async function checkLinks({
       active.set(host, count(host) + 1)
       const { status, error, inconclusive } =
         check === checkLink
-          ? await checkLink(
-              original_url,
-              safeFetch,
-              Math.min(TIMEOUT_MS + RETRY_TIMEOUT_MS, leftMs)
-            )
+          ? await checkLink(original_url, fetcher, leftMs)
           : await check(original_url)
       active.set(host, count(host) - 1)
       if (inconclusive) return

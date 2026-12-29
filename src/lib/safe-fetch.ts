@@ -83,7 +83,11 @@ function normalizeHost(raw: string): string {
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
   if (isIP(host)) return host
-  return host.replace(/:\d+$/, "").replace(/\.+$/, "")
+  const stripped = host.replace(/:\d+$/, "").replace(/\.+$/, "")
+  if (!stripped) return ""
+  return (
+    URL.parse(`https://${stripped}`)?.hostname.replace(/\.+$/, "") ?? stripped
+  )
 }
 
 /**

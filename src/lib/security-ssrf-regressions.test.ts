@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { env } from "@/env"
 import { ownHosts } from "./domains"
 import { feedItems, feedLinkOf } from "./feed"
-import { checkLink } from "./link-checker"
+import { checkLink, checkLinks } from "./link-checker"
 import { BlockedUrlError, safeFetch } from "./safe-fetch"
 
 const authMocks = vi.hoisted(() => ({
@@ -77,6 +77,13 @@ describe("security, SSRF, body limits, auth and feed regressions", () => {
     await expect(
       safeFetch("https://Example.COM./path", {
         blockedHosts: ["example.com"],
+        timeoutMs: 1000,
+      })
+    ).rejects.toBeInstanceOf(BlockedUrlError)
+
+    await expect(
+      safeFetch("https://xn--r8jz45g.xn--zckzah/path", {
+        blockedHosts: ["例え.テスト"],
         timeoutMs: 1000,
       })
     ).rejects.toBeInstanceOf(BlockedUrlError)
@@ -168,6 +175,73 @@ describe("security, SSRF, body limits, auth and feed regressions", () => {
         status: null,
         error: null,
         inconclusive: true,
+      })
+
+      // Real-clock jitter: HEAD rejects slightly after 8,000 ms; GET still gets
+      // its full 4,000 ms retry timeout and reports "Timed out" (not inconclusive).
+      const hanging = checkLink(
+        "https://hanging.example.org/",
+        (_, opts = {}) =>
+          new Promise((_, reject) => {
+            const delay =
+              opts.method === "HEAD"
+                ? (opts.timeoutMs ?? 8000) + 15
+                : (opts.timeoutMs ?? 4000) + 15
+            setTimeout(
+              () => reject(new DOMException("Aborted", "AbortError")),
+              delay
+            )
+          })
+      )
+      await vi.runAllTimersAsync()
+      expect(await hanging).toEqual({ status: null, error: "Timed out" })
+
+      // 30 hanging links + 40 healthy links under default checkLink do not stall checkLinks.
+      const rows = [
+        ...Array.from({ length: 30 }, (_, i) => ({
+          id: i + 1,
+          original_url: `https://hang-${i}.example.org/`,
+        })),
+        ...Array.from({ length: 40 }, (_, i) => ({
+          id: i + 31,
+          original_url: `https://ok-${i}.example.org/`,
+        })),
+      ]
+      const fakePool = {
+        query: vi.fn(async (sql: string) => {
+          if (sql.includes("FROM urls")) return { rows }
+          return { rows: [{ was: 0, now: 0, codes: ["x"] }] }
+        }),
+      }
+      const batchPromise = checkLinks({
+        pool: fakePool as never,
+        budgetMs: 35_000,
+        fetcher: (url, opts = {}) =>
+          new Promise((resolve, reject) => {
+            if (url.includes("hang-")) {
+              setTimeout(
+                () => reject(new DOMException("Aborted", "AbortError")),
+                (opts.timeoutMs ?? 8000) + 15
+              )
+            } else {
+              setTimeout(
+                () =>
+                  resolve({
+                    status: 200,
+                    url,
+                    headers: {},
+                    body: Buffer.of(),
+                  }),
+                20
+              )
+            }
+          }),
+      })
+      await vi.runAllTimersAsync()
+      expect(await batchPromise).toEqual({
+        checked: 70,
+        failed: 30,
+        remaining: 0,
       })
     } finally {
       vi.useRealTimers()
