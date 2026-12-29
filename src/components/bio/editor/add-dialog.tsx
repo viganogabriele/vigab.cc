@@ -46,6 +46,7 @@ import { Input } from "@/components/ui/input"
 import { useUrls } from "@/hooks/urls"
 import { useAction } from "@/hooks/use-action"
 import { parseEmbed } from "@/lib/bio-embeds"
+import { displayCode } from "@/lib/utils"
 import { isSafeHref } from "@/lib/validations"
 import { MAX_FILE_MB, uploadFile } from "./api"
 import { BlockGlyph, Choice, Field } from "./fields"
@@ -566,7 +567,7 @@ function ShortLinks({
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium">
-                /{url.short_code}
+                {displayCode(url.short_code)}
                 {url.bio.length > 0 && (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
                     Already in your bio

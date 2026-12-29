@@ -47,7 +47,7 @@ import {
 import { StateDot } from "@/components/availability-field"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
-import { cn } from "@/lib/utils"
+import { cn, displayCode } from "@/lib/utils"
 import { blockNames } from "./block-panel"
 import { BlockGlyph } from "./fields"
 import { type BioLinks, blockAvailability, blockStatus } from "./links"
@@ -96,7 +96,7 @@ const typeIcons = {
 function destination(b: Block, link?: { short_code: string }) {
   if (b.opaque) return "Private short link"
   const code = b.short_code ?? link?.short_code
-  if (code) return `/${code}`
+  if (code) return displayCode(code)
   if (b.url_id) return "Short link"
   return b.direct_url
     ?.replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/i, "")

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useUrls } from "@/hooks/urls"
 import { URLRecord, type UrlRecord } from "@/lib/schemas"
-import { displayUrl } from "@/lib/utils"
+import { displayCode, displayUrl } from "@/lib/utils"
 import { request } from "./api"
 import { Field } from "./fields"
 import { type Block, normalizeDestination } from "./model"
@@ -63,7 +63,9 @@ function Picker({
               className="w-full min-w-0 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
               onClick={() => select(url)}
             >
-              <span className="block font-medium">/{url.short_code}</span>
+              <span className="block font-medium">
+                {displayCode(url.short_code)}
+              </span>
               <span className="block truncate text-xs text-muted-foreground">
                 {url.original_url}
               </span>
@@ -98,13 +100,13 @@ function ShortLinkDetails({
           Opens {displayUrl(link.original_url)}
         </span>
         {link.aliases.length > 0 &&
-          `, also ${link.aliases.map((alias) => `/${alias}`).join(", ")}`}
+          `, also ${link.aliases.map((alias) => displayCode(alias)).join(", ")}`}
       </p>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <LinkStatus
           url={link}
           canWrite={writeUrls}
-          note={`Saved at once, everywhere /${link.short_code} is used. To hide only this card, use Visibility.`}
+          note={`Saved at once, everywhere ${displayCode(link.short_code)} is used. To hide only this card, use Visibility.`}
         />
         <Button
           type="button"
@@ -155,7 +157,7 @@ export function Destination({
       })
       void client.invalidateQueries({ queryKey: ["urls"] })
       void client.invalidateQueries({ queryKey: ["tags"] })
-      toast.success(`Now going through /${url.short_code}`)
+      toast.success(`Now going through ${displayCode(url.short_code)}`)
     },
     onError: (error) => toast.error(error.message),
   })
@@ -170,7 +172,7 @@ export function Destination({
             {block.opaque
               ? "Private short link"
               : (block.short_code ?? link?.short_code)
-                ? `/${block.short_code ?? link?.short_code}`
+                ? displayCode((block.short_code ?? link?.short_code) as string)
                 : "Short link"}
           </span>
           <Button

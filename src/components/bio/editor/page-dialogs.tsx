@@ -17,7 +17,11 @@ import { BioPageSettings, StoredBioDocument } from "@/lib/bio-contract"
 import { bioPath } from "@/lib/bio-seo"
 import { copyToClipboard } from "@/lib/clipboard"
 import { toLocalInput } from "@/lib/link-access-draft"
-import { type BioSettingsPatch, MIN_PASSWORD_LENGTH } from "@/lib/validations"
+import {
+  type BioSettingsPatch,
+  isSafeHttpUrl,
+  MIN_PASSWORD_LENGTH,
+} from "@/lib/validations"
 import { request } from "./api"
 import { Choice, Field, More } from "./fields"
 import { type Doc, normalizeDestination, toDocument } from "./model"
@@ -114,7 +118,7 @@ function SettingsFields({
           )
           return
         }
-        if (url.trim() && !destination) {
+        if (destination && !isSafeHttpUrl(destination)) {
           toast.error("Enter a valid web address for launch mode.")
           return
         }

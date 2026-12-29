@@ -343,8 +343,6 @@ export function Preview({
   )
   const cornerId = !moving && cornerOf ? idOf(cornerOf.key) : null
   // Cards can still be on their way to a new place, so this follows them.
-  const layoutSig = `${cornerId ?? ""}|${pulled?.width ?? ""}|${pulled?.height ?? ""}|${scale}|${shownOn}|${arranging.blocks.map((b) => `${b.key}:${b.bento_size}`).join(",")}`
-  // biome-ignore lint/correctness/useExhaustiveDependencies: layoutSig tracks all geometry-affecting inputs
   useLayoutEffect(() => {
     const frame = frameRef.current
     const corner = cornerRef.current
@@ -369,7 +367,7 @@ export function Preview({
     }
     put()
     return () => cancelAnimationFrame(request)
-  }, [layoutSig])
+  })
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">

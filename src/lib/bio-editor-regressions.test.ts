@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest"
 import { getBioHref } from "@/components/bio/bio-presentation"
 import { blockProblem, newBlock, pageBody } from "@/components/bio/editor/model"
 import { exportDocument } from "@/components/bio/editor/templates"
+import { initialBaseDepth } from "@/components/bio/editor/use-drill"
 import { cardQrAddress } from "@/components/bio/page-qr"
+import { personJsonLd } from "./bio-seo"
 import { selectVisibleBlocks } from "./bio-visibility"
+import { makeAliasUrl } from "./utils"
 import { bioSlugSchema, newShortCodeValidator } from "./validations"
 
 describe("bio pages and editor regressions", () => {
@@ -54,5 +57,44 @@ describe("bio pages and editor regressions", () => {
     expect(cardQrAddress(block, { domain: "vigab.cc", slug: null })).toBe(
       "https://go.example.com/promo?src=qr"
     )
+    expect(makeAliasUrl("vigab.cc", "go.example.com:promo")).toBe(
+      "https://go.example.com/promo"
+    )
+  })
+
+  it("excludes extra-domain short links from profile JSON-LD sameAs", () => {
+    const ld = personJsonLd(
+      {
+        display_name: "Alice",
+        bio: "",
+        avatar_url: null,
+        vcard: null,
+        lang: "en",
+        slug: null,
+      },
+      [
+        {
+          block_type: "social",
+          url_id: 7,
+          short_code: "go.example.com:gh",
+          direct_url: null,
+        },
+        {
+          block_type: "social",
+          url_id: null,
+          short_code: null,
+          direct_url: "https://github.com/octocat",
+        },
+      ],
+      "vigab.cc"
+    )
+    expect(ld.mainEntity?.sameAs).toEqual(["https://github.com/octocat"])
+  })
+
+  it("computes drill base depth relative to restored path length", () => {
+    expect(initialBaseDepth(2, 1)).toBe(1)
+    expect(initialBaseDepth(1, 0)).toBe(1)
+    expect(initialBaseDepth(0, 1)).toBe(0)
+    expect(initialBaseDepth(1, 1)).toBe(0)
   })
 })
