@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { AnalyticsService, PRIMARY_SCOPE } from "./analytics-service"
+import { DATABASE_BOOTSTRAP_SQL } from "./db-schema"
 import { HistoryService } from "./history-service"
 import { InsightsService } from "./insights-service"
 import { resetDatabase } from "./test-postgres"
@@ -67,6 +68,10 @@ describe("database, analytics and concurrency regressions", () => {
     const deletedHistory = await history.list({ shortCode: "alpha" })
     expect(deletedHistory.some((c) => c.kind === "deleted")).toBe(true)
 
+    // Reusing the code of a deleted link must not show the deleted link's history.
+    await urls.createShortUrl("https://example.com/a-new", "alpha")
+    expect(await history.list({ shortCode: "alpha" })).toEqual([])
+
     // Renaming a live link and reusing its old code must not leak the old
     // link's history onto the new link.
     const first = await urls.createShortUrl("https://example.com/1", "promo")
@@ -104,5 +109,19 @@ describe("database, analytics and concurrency regressions", () => {
       [withQr.id]
     )
     await expect(urls.addAlias(keep.id, "qrl")).rejects.toThrow(/QR codes/i)
+  })
+
+  it("runs DATABASE_BOOTSTRAP_SQL idempotently on a non-public search_path", async () => {
+    const pool = await resetDatabase()
+    const client = await pool.connect()
+    try {
+      await client.query("CREATE SCHEMA IF NOT EXISTS app")
+      await client.query("SET search_path TO app")
+      await client.query(DATABASE_BOOTSTRAP_SQL)
+      await client.query(DATABASE_BOOTSTRAP_SQL)
+    } finally {
+      await client.query("RESET search_path")
+      client.release()
+    }
   })
 })

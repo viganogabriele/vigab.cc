@@ -29,13 +29,15 @@ export class HistoryService {
     before?: number
   }): Promise<LinkChange[]> {
     const { rows } = await this.pool.query(
-      `SELECT c.*, u.id IS NOT NULL AS exists FROM link_changes c
+      `WITH target AS (
+         SELECT id FROM urls WHERE short_code = $1
+         UNION ALL SELECT url_id FROM url_aliases WHERE alias_code = $1
+       )
+       SELECT c.*, u.id IS NOT NULL AS exists FROM link_changes c
        LEFT JOIN urls u ON u.id = c.url_id
        WHERE ($1::text IS NULL
-         OR (c.short_code = $1 AND u.id IS NULL)
-         OR c.url_id IN (
-           SELECT id FROM urls WHERE short_code = $1
-           UNION ALL SELECT url_id FROM url_aliases WHERE alias_code = $1))
+         OR c.url_id IN (SELECT id FROM target)
+         OR (NOT EXISTS (SELECT 1 FROM target) AND c.short_code = $1 AND u.id IS NULL))
          AND ($2::int IS NULL OR c.id < $2)
        ORDER BY c.id DESC LIMIT ${PAGE_SIZE}`,
       [shortCode ?? null, before ?? null]

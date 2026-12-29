@@ -74,26 +74,21 @@ export const ANALYTICS_SCHEMA_SQL = `
     UNIQUE (url_id, alias_id, bucket_date, daily_visitor_hash)
   );
   CREATE INDEX IF NOT EXISTS idx_dedup_bucket_date ON daily_unique_click_dedup(bucket_date);
-  -- Guard new indexes with pg_indexes checks so deploys do not acquire
-  -- redundant SHARE locks on hot click tables once the indexes exist.
+  -- Guard new indexes with to_regclass checks (following search_path) so
+  -- deploys do not acquire redundant SHARE locks on hot click tables once the
+  -- indexes exist.
   DO $do$ BEGIN
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_click_buckets_overview'
-    ) THEN
+    IF to_regclass('idx_click_buckets_overview') IS NULL THEN
       CREATE INDEX idx_click_buckets_overview
         ON click_analytics_buckets(bucket_start)
         WHERE alias_id IN (-1, -2, -3) AND bucket_type = 'day';
     END IF;
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_country_analytics_link_date'
-    ) THEN
+    IF to_regclass('idx_country_analytics_link_date') IS NULL THEN
       CREATE INDEX idx_country_analytics_link_date
         ON click_country_analytics(bucket_date)
         WHERE alias_id = -1;
     END IF;
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_click_dim_link_date'
-    ) THEN
+    IF to_regclass('idx_click_dim_link_date') IS NULL THEN
       CREATE INDEX idx_click_dim_link_date
         ON click_dimension_analytics(bucket_date)
         WHERE alias_id = -1;

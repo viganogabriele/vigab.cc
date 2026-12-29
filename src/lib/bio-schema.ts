@@ -142,9 +142,7 @@ CREATE TABLE IF NOT EXISTS bio_block_clicks (
   PRIMARY KEY (block_id, bucket_date, is_direct)
 );
 DO $do$ BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_bio_block_clicks_direct_date'
-  ) THEN
+  IF to_regclass('idx_bio_block_clicks_direct_date') IS NULL THEN
     CREATE INDEX idx_bio_block_clicks_direct_date
       ON bio_block_clicks (bucket_date) WHERE is_direct;
   END IF;
