@@ -74,10 +74,16 @@ const show = (data, text) =>
 
 /** "90m", "12h", "7d", "2w" as a date. */
 function expiry(text) {
-  const [, amount, unit] = /^(\d+)([mhdw])$/.exec(text) ?? []
+  const [, amount, unit] = /^([1-9]\d*)([mhdw])$/.exec(text) ?? []
   if (!amount) fail('Write --expires like "12h", "7d" or "2w".')
   const minutes = { m: 1, h: 60, d: 1440, w: 10080 }[unit]
-  return new Date(Date.now() + amount * minutes * 60_000).toISOString()
+  return new Date(Date.now() + Number(amount) * minutes * 60_000).toISOString()
+}
+
+function clicksLimit(text) {
+  if (!/^[1-9]\d*$/.test(text))
+    fail("--clicks must be a positive whole number.")
+  return Number(text)
 }
 
 async function stdin() {
@@ -105,9 +111,13 @@ const commands = {
   },
   async stats() {
     const code = need(rest[0], "the code")
+    if (values.json) {
+      const data = await api("GET", `/urls/${at(code)}/analytics`)
+      show(data, "")
+      return
+    }
     const link = await api("GET", `/urls/${at(code)}`)
-    const data = await api("GET", `/urls/${at(code)}/analytics`)
-    show(data, `${shortUrl(link.short_code)}  ${link.click_count} clicks`)
+    show(link, `${shortUrl(link.short_code)}  ${link.click_count} clicks`)
   },
   async edit() {
     const url = need(rest[1], "the new address")
@@ -138,6 +148,7 @@ const commands = {
 
 async function shorten() {
   const typed = command === "-" ? await stdin() : command
+  if (!typed) fail("Missing: the URL")
   const url = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`
   const link = await api("POST", "/urls", {
     url,
@@ -145,7 +156,7 @@ async function shorten() {
     ...(values.tag && { tags: values.tag }),
     ...(values.project && { project: values.project }),
     ...(values.expires && { expires_at: expiry(values.expires) }),
-    ...(values.clicks && { max_clicks: Number(values.clicks) }),
+    ...(values.clicks && { max_clicks: clicksLimit(values.clicks) }),
   })
   show(link, shortUrl(link.short_code))
 }

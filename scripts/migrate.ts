@@ -1,8 +1,8 @@
-import { ensureDatabaseInitialized, getPool } from "../src/lib/db"
+import { getPool, initializeDatabaseWithRetry } from "../src/lib/db"
 
 async function migrate() {
   try {
-    await ensureDatabaseInitialized()
+    await initializeDatabaseWithRetry()
   } finally {
     await getPool().end()
   }

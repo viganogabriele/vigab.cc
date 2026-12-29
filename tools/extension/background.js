@@ -14,15 +14,17 @@ async function shorten(url) {
 chrome.action.onClicked.addListener((tab) => shorten(tab.url))
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "link",
-    title: "Shorten this link",
-    contexts: ["link"],
-  })
-  chrome.contextMenus.create({
-    id: "image",
-    title: "Shorten the address of this image",
-    contexts: ["image"],
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "link",
+      title: "Shorten this link",
+      contexts: ["link"],
+    })
+    chrome.contextMenus.create({
+      id: "image",
+      title: "Shorten the address of this image",
+      contexts: ["image"],
+    })
   })
 })
 
