@@ -753,3 +753,49 @@ describe("cards to play with", () => {
     expect(html).toContain('<ul aria-hidden="true">')
   })
 })
+
+it('marks direct external social links with rel="me" on the root page only', () => {
+  const socialBlocks = [
+    block(0, {
+      block_type: "social",
+      title: "Mastodon",
+      direct_url: "https://mastodon.social/@ada",
+      icon_key: "mastodon",
+    }),
+    block(1, {
+      block_type: "social",
+      title: "Short social",
+      url_id: 2,
+      short_code: "gh",
+      icon_key: "github",
+    }),
+    block(2, {
+      block_type: "social",
+      title: "Own site",
+      direct_url: "https://vigab.cc/about",
+    }),
+    block(3, {
+      block_type: "social",
+      title: "Email",
+      direct_url: "mailto:ada@vigab.cc",
+      icon_key: "mail",
+    }),
+  ]
+
+  const rootHtml = renderToStaticMarkup(
+    <BioPageView page={page} domain="vigab.cc" blocks={socialBlocks} />
+  )
+  expect(rootHtml).toContain('href="https://mastodon.social/@ada" rel="me"')
+  expect(rootHtml).not.toContain('href="/gh?src=bio" rel="me"')
+  expect(rootHtml).not.toContain('href="https://vigab.cc/about" rel="me"')
+  expect(rootHtml).not.toContain('href="mailto:ada@vigab.cc" rel="me"')
+
+  const subHtml = renderToStaticMarkup(
+    <BioPageView
+      page={{ ...page, slug: "projects" }}
+      domain="vigab.cc"
+      blocks={socialBlocks}
+    />
+  )
+  expect(subHtml).not.toContain('rel="me"')
+})

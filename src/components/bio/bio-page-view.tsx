@@ -5,6 +5,7 @@ import { type BioEmbed, parseEmbed } from "@/lib/bio-embeds"
 import type { BioIconKey } from "@/lib/bio-icon-keys"
 import { BIO_ICONS } from "@/lib/bio-icons"
 import type { BioLiveData } from "@/lib/bio-live"
+import { externalProfileUrl } from "@/lib/bio-seo"
 import type { QrStyle } from "@/lib/qr-config"
 import { repositoryPath } from "@/lib/repository"
 import type { BioBlock, BioPage } from "@/lib/schemas"
@@ -165,11 +166,16 @@ function SocialLinks({
   blocks,
   iconsOnly,
   share,
+  verifyIdentity,
+  domain,
 }: {
   blocks: readonly Block[]
   iconsOnly: boolean
   /** The QR code icon, when the page has it here. */
   share: ReactNode
+  /** Root bio page: mark direct external profiles with `rel="me"`. */
+  verifyIdentity: boolean
+  domain?: string
 }) {
   const links = blocks.flatMap((block) => {
     const href = getBioHref(block)
@@ -179,6 +185,8 @@ function SocialLinks({
     // Without an icon there would be nothing left to see.
     const hideLabel =
       iconsOnly && !!block.icon_key && Object.hasOwn(BIO_ICONS, block.icon_key)
+    const rel =
+      verifyIdentity && externalProfileUrl(block, domain) ? "me" : undefined
 
     return (
       <li key={block.id}>
@@ -187,6 +195,7 @@ function SocialLinks({
           data-block-id={block.id}
           data-icon-only={hideLabel}
           href={href}
+          rel={rel}
           style={brandColor(block.icon_key)}
           title={hideLabel ? label : undefined}
         >
@@ -1092,6 +1101,8 @@ export function BioPageView({
           <SocialLinks
             blocks={socials}
             iconsOnly={page.style.socials === "icons"}
+            verifyIdentity={!page.slug}
+            domain={domain}
             share={
               shareIcon && (
                 <ShareTrigger

@@ -54,6 +54,7 @@ export const RESERVED_SHORT_CODES: ReadonlySet<string> = new Set([
   "admin",
   "api",
   "auth",
+  "avatar",
   "opengraph-image",
   "p",
   "privacy",
