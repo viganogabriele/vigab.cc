@@ -8408,3 +8408,23 @@ button.socialLink {
     transform: translateX(-100%);
   }
 }
+
+/* A photo without background stands on the page: no frame, ring or shape. */
+.page[data-photo="cutout"] {
+  .layout[data-layout] :is(.avatar, .hero, .frame) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .layout[data-layout] :is(.avatar, .hero img, .frame img) {
+    object-fit: contain;
+    object-position: bottom;
+  }
+
+  .layout[data-layout] .frame::before,
+  .layout[data-layout] .frame::after {
+    display: none;
+  }
+}

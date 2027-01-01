@@ -311,6 +311,7 @@ export function ImageField({
   value,
   maxSize,
   round,
+  transparent,
   onChange,
 }: {
   label: string
@@ -318,6 +319,7 @@ export function ImageField({
   /** Longest side in pixels after shrinking. */
   maxSize: number
   round?: boolean
+  transparent?: boolean
   onChange: (value: string | null) => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -329,7 +331,7 @@ export function ImageField({
     if (!file || busy) return
     setBusy(true)
     setError("")
-    uploadImage(file, maxSize)
+    uploadImage(file, maxSize, "image/webp", transparent)
       .then(onChange, (e) =>
         setError(e instanceof Error ? e.message : "Upload failed.")
       )

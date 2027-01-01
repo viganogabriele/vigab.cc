@@ -21,6 +21,7 @@ import {
   cardVariants,
   getAccentTextColor,
   getBioHref,
+  pagePhoto,
   resolveBioLook,
   showsOn,
   splitBioSections,
@@ -63,6 +64,7 @@ type Profile = Pick<
   | "bio"
   | "badge_text"
   | "avatar_url"
+  | "avatar_cutout_url"
   | "avatar_alt"
   | "lang"
   | "layout_mode"
@@ -905,10 +907,8 @@ export function BioPageView({
   // The page already came in the language of the device.
   const otherLang = page.style.language === "auto" ? null : page.other_lang
   const look = resolveBioLook(page, side)
-  const photo =
-    page.avatar_url && isAllowedImageUrl(page.avatar_url)
-      ? page.avatar_url
-      : null
+  const { url, cutout } = pagePhoto(page)
+  const photo = url && isAllowedImageUrl(url) ? url : null
   // Without a photo, the big name carries the page instead.
   const header =
     look.attributes["data-header"] === "hero" && !photo
@@ -987,6 +987,7 @@ export function BioPageView({
       {...look.attributes}
       data-header={header}
       data-background={background}
+      data-photo={cutout ? "cutout" : undefined}
       data-still={still}
     >
       {(pageCards === "clear" ||

@@ -39,6 +39,7 @@ const page: BioPageViewProps["page"] = {
   layout_mode: "list",
   theme_preset: "warm-editorial",
   avatar_url: null,
+  avatar_cutout_url: null,
   avatar_alt: "",
   vcard: null,
   accent_color: null,

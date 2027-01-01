@@ -282,7 +282,14 @@ export type TemplateName = keyof typeof TEMPLATES
 /** A template with the name and photo of the page that is open. */
 export function fromTemplate(
   name: TemplateName,
-  { display_name, avatar_url, avatar_alt, lang, vcard }: BioPagePutInput
+  {
+    display_name,
+    avatar_url,
+    avatar_cutout_url,
+    avatar_alt,
+    lang,
+    vcard,
+  }: BioPagePutInput
 ): BioDocument {
   const { page, blocks }: Template = TEMPLATES[name]
   const empty: Doc = {
@@ -294,6 +301,7 @@ export function fromTemplate(
       page: pageBody({
         display_name,
         avatar_url,
+        avatar_cutout_url,
         avatar_alt,
         lang,
         ...page,

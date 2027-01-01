@@ -502,7 +502,7 @@ export class BioService {
 
   async upsertBioPage(input: BioPageInput, slug?: Slug) {
     try {
-      await keepAssets(this.pool, [input.avatar_url])
+      await keepAssets(this.pool, [input.avatar_url, input.avatar_cutout_url])
       return await upsertPage(this.pool, input, slug)
     } catch (error) {
       throw toBioError(error)
@@ -955,7 +955,7 @@ export class BioService {
   async patchBioPage(input: BioPagePatch, slug?: Slug) {
     return this.transaction(async (client) => {
       const patch = bioPagePatchSchema.parse(input)
-      await keepAssets(client, [patch.avatar_url])
+      await keepAssets(client, [patch.avatar_url, patch.avatar_cutout_url])
       const { rows: before } = await client.query(
         `SELECT id FROM bio_pages WHERE ${BY_SLUG} $1 FOR UPDATE`,
         [slug ?? null]
