@@ -11,6 +11,17 @@ const nextConfig: NextConfig = {
   // Vercel handles packaging/tracing natively; keep standalone for Docker/self-hosted builds.
   output: process.env.VERCEL ? undefined : "standalone",
   poweredByHeader: false,
+  // The build does not trace what sharp loads at run time, so on Vercel every
+  // function that used it answered 500. The patterns without `/**/*` keep the
+  // links pnpm makes, through which sharp finds its binary and libvips.
+  outputFileTracingIncludes: {
+    "/**": [
+      "./node_modules/.pnpm/@img+sharp-linux*/node_modules/@img/sharp-linux*/**/*",
+      "./node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
+      "./node_modules/.pnpm/@img+sharp-linux*/node_modules/@img/sharp-libvips-*",
+      "./node_modules/.pnpm/sharp@*/node_modules/@img/*",
+    ],
+  },
   headers: async () => [...SECURITY_HEADERS, ADMIN_HEADERS],
   images: {
     remotePatterns: BIO_IMAGE_HOSTS.map((hostname) => ({
