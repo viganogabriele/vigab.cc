@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { getBioHref, resolveBioLook } from "@/components/bio/bio-presentation"
-import { BIO_ASSET_TYPES } from "@/lib/bio-assets"
+import { BIO_ASSET_TYPES, MAX_IMAGE_SIDE } from "@/lib/bio-assets"
 import { externalProfileUrl } from "@/lib/bio-seo"
 import { bioService } from "@/lib/bio-service"
 import { selectForVisitor, selectVisibleBlocks } from "@/lib/bio-visibility"
@@ -10,7 +10,7 @@ import { splitCode } from "@/lib/codes"
 import type { BioBlock, BioPage, RootBioPage } from "@/lib/schemas"
 import { isStoredShortCode } from "@/lib/validations"
 
-const AVATAR_SIZES = [64, 128, 256, 512] as const
+const AVATAR_SIZES = [64, 128, 256, 512, 1024, 2048, MAX_IMAGE_SIDE] as const
 export type AvatarSize = (typeof AVATAR_SIZES)[number]
 
 const LOCAL_ASSET_TYPES = {
@@ -80,14 +80,15 @@ export async function readBioAsset(
 }
 
 /**
- * Snap a requested `?s=` / `?size=` pixel count to one of four discrete sizes
- * so callers get Gravatar-like resizing without unbounded cache variants.
+ * Snap a requested `?s=` / `?size=` pixel count to one of a few discrete sizes
+ * so callers get Gravatar-like resizing without unbounded cache variants. Who
+ * resizes stops at the size of the file, so the largest ones mean all of it.
  */
 export function parseAvatarSize(raw: string | null): AvatarSize | null {
   if (!raw || !/^\d{1,4}$/.test(raw)) return null
   const asked = Number(raw)
   if (asked <= 0) return null
-  return AVATAR_SIZES.find((size) => size >= asked) ?? 512
+  return AVATAR_SIZES.find((size) => size >= asked) ?? MAX_IMAGE_SIDE
 }
 
 function absoluteBlockUrl(
@@ -114,6 +115,8 @@ export interface BioProfileDocument {
   languages?: string[]
   avatar?: string
   avatar_alt?: string
+  /** The photo without background, when its address is public. */
+  avatar_png?: string
   vcard?: string
   card: string
   job_title?: string
@@ -138,6 +141,7 @@ export function buildBioProfile(
   data: {
     page: BioPage & { other_lang?: string | null }
     blocks: RootBioPage["blocks"]
+    cutout_public?: boolean
   },
   domain: string,
   now = new Date()
@@ -187,6 +191,8 @@ export function buildBioProfile(
       avatar: `${site}/avatar`,
       ...(page.avatar_alt && { avatar_alt: page.avatar_alt }),
     }),
+    ...(data.cutout_public &&
+      page.avatar_cutout_url && { avatar_png: `${site}/avatar-png` }),
     ...(page.vcard && { vcard: `${site}/contact.vcf` }),
     card: `${site}/card.svg`,
     ...(page.vcard?.title && { job_title: page.vcard.title }),

@@ -488,7 +488,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "update_bio_settings",
-    "Hide a bio page from search engines, protect it with a password, send its visitors elsewhere until a date (takeover), or put it in a project. Only the given fields change; null removes one.",
+    "Hide a bio page from search engines, protect it with a password, send its visitors elsewhere until a date (takeover), put it in a project, or let anyone get the photo without background of the main page at /avatar-png (cutout_public). Only the given fields change; null removes one.",
     DESTRUCTIVE,
     { ...bioSettingsPatchSchema.shape, page },
     ({ page, ...input }) => api("PATCH", `/bio/settings${on(page)}`, input)

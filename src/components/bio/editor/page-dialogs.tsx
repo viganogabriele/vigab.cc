@@ -27,7 +27,7 @@ import { Choice, Field, More } from "./fields"
 import { type Doc, normalizeDestination, toDocument } from "./model"
 import { on } from "./query"
 
-const settingsKey = (slug: string | null) => ["bio-settings", slug]
+export const settingsKey = (slug: string | null) => ["bio-settings", slug]
 
 export const useSettings = (slug: string | null, enabled: boolean) =>
   useQuery({

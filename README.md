@@ -96,7 +96,9 @@ and silver foil to scratch.
   flip, a circle, a slide and three more. Reduced motion is respected, and a device
   that cannot keep up gets a lighter page by itself.
 - **Made to be shared:** press the photo to show the QR code of the page, in its
-  colors. There is also a drawn preview image and an optional contact card.
+  colors. There is also a drawn preview image and an optional contact card. Your photo
+  has a fixed address, `/avatar`, and so can the one without background, `/avatar-png`.
+  Add `?s=` for a size and `?download` to save it.
 
 ### Edit it while you look at it
 

@@ -444,7 +444,7 @@ type SettingsRow = Omit<BioPageSettings, "has_password" | "has_draft"> & {
   draft: unknown
 }
 const SETTINGS =
-  "id, visibility, password_hash, takeover, project, draft, publish_at, draft_token"
+  "id, visibility, password_hash, takeover, project, cutout_public, draft, publish_at, draft_token"
 
 const toSettings = ({
   id: _id,
@@ -475,6 +475,7 @@ export type PublicBio = {
   visibility: BioPageSettings["visibility"]
   lock: string | null
   takeover: BioPageSettings["takeover"]
+  cutout_public: boolean
 }
 
 export class BioService {
@@ -519,7 +520,7 @@ export class BioService {
       [slug ?? null]
     )
     if (!rows[0]) return null
-    const { takeover, visibility } = toSettings(rows[0])
+    const { takeover, visibility, cutout_public } = toSettings(rows[0])
     const { draft, publish_at, password_hash } = rows[0]
     const document = publish_at && StoredBioDocument.safeParse(draft)
     let next: PublicBio["next"] = null
@@ -549,6 +550,7 @@ export class BioService {
       visibility,
       lock: lockOf(password_hash),
       takeover,
+      cutout_public,
     }
   }
 
@@ -600,6 +602,8 @@ export class BioService {
   }
 
   async patchSettings({ password, ...patch }: BioSettingsPatch, slug?: Slug) {
+    if (slug && patch.cutout_public)
+      throw new BioError(400, "Only the main page has a public photo address")
     const values = {
       ...patch,
       ...(password !== undefined && {

@@ -7,15 +7,20 @@ import type { BioPageTranslation } from "@/lib/validations"
 import { languageLabel } from "./extras"
 import { Field, Group, ImageField, PanelHeader } from "./fields"
 import { Order } from "./order"
+import { PublicCutout } from "./public-cutout"
 
 export function ProfilePanel({
+  slug,
   page,
+  saved,
   update,
   close,
   addIcon,
   ...icons
 }: Omit<React.ComponentProps<typeof Order>, "counts" | "id"> & {
+  slug: string | null
   page: BioPagePutInput
+  saved: React.ComponentProps<typeof PublicCutout>["saved"]
   update: (change: Partial<BioPagePutInput>, tag?: string) => void
   close: () => void
   addIcon: () => void
@@ -42,6 +47,9 @@ export function ProfilePanel({
             transparent
             onChange={(avatar_cutout_url) => update({ avatar_cutout_url })}
           />
+        )}
+        {slug === null && (
+          <PublicCutout cutout={page.avatar_cutout_url ?? null} saved={saved} />
         )}
         {page.avatar_url && (
           <Field

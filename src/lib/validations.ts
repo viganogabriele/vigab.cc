@@ -55,6 +55,7 @@ export const RESERVED_SHORT_CODES: ReadonlySet<string> = new Set([
   "api",
   "auth",
   "avatar",
+  "avatar-png",
   "opengraph-image",
   "p",
   "privacy",
@@ -1289,6 +1290,11 @@ export const bioSettingsPatchSchema = z
       .strict()
       .nullable(),
     project: projectName.nullable(),
+    cutout_public: z
+      .boolean()
+      .describe(
+        "main page only: whether anyone can get its photo without background at /avatar-png"
+      ),
   })
   .partial()
   .strict()
