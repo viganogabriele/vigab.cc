@@ -34,7 +34,7 @@ export function ProfilePanel({
           round
           onChange={(avatar_url) => update({ avatar_url })}
         />
-        {page.avatar_url && (
+        {(page.avatar_url || page.avatar_cutout_url) && (
           <ImageField
             label="Photo without background"
             value={page.avatar_cutout_url ?? null}
