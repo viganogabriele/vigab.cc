@@ -493,7 +493,10 @@ export function DesignPanel({
                       ]}
                       onChange={(portrait_back) => setStyle({ portrait_back })}
                     />
-                    {style.portrait_back !== "none" && (
+                    <fieldset
+                      disabled={style.portrait_back === "none"}
+                      className="min-w-0 disabled:opacity-50"
+                    >
                       <ColorField
                         label="Color behind the portrait"
                         value={style.portrait_color}
@@ -506,7 +509,7 @@ export function DesignPanel({
                           setStyle({ portrait_color }, "portrait_color")
                         }
                       />
-                    )}
+                    </fieldset>
                   </>
                 )}
               </>
