@@ -35,7 +35,9 @@ describe("bio pages", () => {
       (await bio.listPages()).map((p) => [p.slug, p.project])
     const before = await bio.getBioPage("cv")
 
-    await expect(bio.movePages(["cv", "gone"], "Mine")).rejects.toMatchObject({
+    await expect(
+      bio.changePages({ slugs: ["cv", "gone"], project: "Mine" })
+    ).rejects.toMatchObject({
       status: 404,
     })
     expect(await projects()).toEqual([
@@ -44,7 +46,7 @@ describe("bio pages", () => {
       ["cv", null],
     ])
 
-    await bio.movePages(["cv", "anna", "cv"], "Mine")
+    await bio.changePages({ slugs: ["cv", "anna", "cv"], project: "Mine" })
     expect(await projects()).toEqual([
       [null, null],
       ["anna", "Mine"],
@@ -55,7 +57,7 @@ describe("bio pages", () => {
       before?.page.updated_at
     )
 
-    await bio.movePages(["anna"], null)
+    await bio.changePages({ slugs: ["anna"], project: null })
     expect((await projects())[1]).toEqual(["anna", null])
   })
 
@@ -64,18 +66,22 @@ describe("bio pages", () => {
     const order = async () =>
       (await bio.listPages()).slice(1).map((p) => [p.slug, p.project])
 
-    await bio.movePages(["cc"], null, "aa")
+    await bio.changePages({ slugs: ["cc"], project: null, before: "aa" })
     expect((await order()).map(([slug]) => slug)).toEqual(["cc", "aa", "bb"])
-    await bio.movePages(["cc"], null, null)
+    await bio.changePages({ slugs: ["cc"], project: null, before: null })
     expect((await order()).map(([slug]) => slug)).toEqual(["aa", "bb", "cc"])
     // The page to go before must be in the same project.
-    await expect(bio.movePages(["aa"], "Work", "bb")).rejects.toMatchObject({
+    await expect(
+      bio.changePages({ slugs: ["aa"], project: "Work", before: "bb" })
+    ).rejects.toMatchObject({
       status: 404,
     })
     expect((await order())[0]).toEqual(["aa", null])
 
     await bio.setFolders(["Zoo", "Art"])
-    await expect(bio.movePages(["bb"], "Work", null)).rejects.toMatchObject({
+    await expect(
+      bio.changePages({ slugs: ["bb"], project: "Work", before: null })
+    ).rejects.toMatchObject({
       status: 404,
     })
     await bio.createFolder("Work", ["bb"])
@@ -87,7 +93,7 @@ describe("bio pages", () => {
       pages: 0,
     })
     // An empty folder stays until it is removed.
-    await bio.movePages(["bb"], null, null)
+    await bio.changePages({ slugs: ["bb"], project: null, before: null })
     expect(await bio.listFolders()).toEqual(["Zoo", "Art", "Work"])
 
     expect(await urls.renameProject("Zoo", "Zebra")).toBe(true)

@@ -54,6 +54,7 @@ import { BlockPanel, type BlockTab } from "./block-panel"
 import { ContentPanel } from "./content-panel"
 import { DesignPanel, type DesignSection } from "./design-panel"
 import { useBioLinks } from "./links"
+import { useMainPhoto } from "./main-photo"
 import {
   applyCover,
   type Block,
@@ -217,6 +218,9 @@ function Editor({
     page: { ...history.present.page, is_published: online },
   }
   const { page, blocks } = draft
+  const mainPhoto = useMainPhoto(slug, readUrls)
+  /** What visitors see; `page` keeps the photo of its own that is saved. */
+  const shown = mainPhoto.shownPage(page)
   const block = blocks.find((b) => b.key === selected)
   const dirty = fingerprint(draft) !== fingerprint(saved.doc)
 
@@ -569,6 +573,7 @@ function Editor({
           doc={draft}
           saved={saved.doc}
           links={links}
+          shownPage={mainPhoto.shownPage}
           load={load}
           reset={() => dispatch({ type: "reset", doc: saved.doc })}
         />
@@ -762,7 +767,7 @@ function Editor({
                       // What is being changed is what the preview shows.
                       setDevice(value)
                     }}
-                    page={page}
+                    page={shown}
                     links={links}
                     readUrls={readUrls}
                     writeUrls={writeUrls}
@@ -782,6 +787,7 @@ function Editor({
                     {...listActions}
                     slug={slug}
                     page={page}
+                    mainPhoto={mainPhoto}
                     saved={saved}
                     update={updatePage}
                     close={drill.back}
@@ -791,7 +797,7 @@ function Editor({
                 ) : (
                   <ContentPanel
                     {...listActions}
-                    page={page}
+                    page={shown}
                     blocks={blocks}
                     add={startAdding}
                     update={updatePage}
@@ -802,7 +808,7 @@ function Editor({
             </TabsContent>
             <TabsContent value="design">
               <DesignPanel
-                page={page}
+                page={shown}
                 blocks={blocks}
                 disabled={!writeBio}
                 section={section}
@@ -834,7 +840,7 @@ function Editor({
           )}
         >
           <Preview
-            doc={draft}
+            doc={{ ...draft, page: shown }}
             links={links}
             selected={tab === "content" ? selected : null}
             select={(key) => open(key)}

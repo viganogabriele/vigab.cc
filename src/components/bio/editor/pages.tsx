@@ -47,6 +47,7 @@ export function Pages({
   doc,
   saved,
   links,
+  shownPage,
   load,
   reset,
 }: {
@@ -61,6 +62,7 @@ export function Pages({
   doc: Doc
   saved: Doc
   links: BioLinks
+  shownPage: (page: Doc["page"]) => Doc["page"]
   /** Puts a document in the editor, as a change that can be undone. */
   load: (document: StoredBioDocument) => void
   /** Back to what is saved. */
@@ -122,6 +124,7 @@ export function Pages({
               doc={doc}
               saved={saved}
               links={links}
+              shownPage={shownPage}
               load={load}
               close={close}
             />
@@ -216,7 +219,20 @@ function PageForm({
             : start === "file"
               ? file && { document: await readDocument(file) }
               : start !== "look" && {
-                  document: fromTemplate(start, doc.page),
+                  document: fromTemplate(
+                    start,
+                    // As the server does: linked, where a copy would stay
+                    // behind when the photo of the main page changes.
+                    slug
+                      ? doc.page
+                      : {
+                          ...doc.page,
+                          main_photo: true,
+                          avatar_url: null,
+                          avatar_cutout_url: null,
+                          avatar_alt: "",
+                        }
+                  ),
                 }),
         })
       else if (step === "rename") await request(path, "PATCH", { slug: typed })
@@ -286,7 +302,7 @@ function PageForm({
           />
           <p className="min-h-8 text-xs text-muted-foreground">
             {start === "look"
-              ? "Your profile and the look of the main page, without blocks."
+              ? "Your profile and the look of the main page, without blocks. Its photo follows the one there."
               : start === "copy"
                 ? "The same blocks and look, to change as you like."
                 : start === "file"

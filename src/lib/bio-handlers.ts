@@ -150,7 +150,7 @@ export function createBioHandlers(service: BioService = bioService) {
       const auth = await authorizeApi(canWriteBio)
       if (!auth.ok) return auth.response
       try {
-        await service.movePages(body.slugs, body.project, body.before)
+        await service.changePages(body)
         revalidateBio()
         return { status: 204, body: undefined }
       } catch (error) {

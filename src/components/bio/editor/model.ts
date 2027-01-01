@@ -664,6 +664,7 @@ export function fromDocument(document: StoredBioDocument, current: Doc): Doc {
         document.page.avatar_cutout_url === undefined
           ? current.page.avatar_cutout_url
           : document.page.avatar_cutout_url,
+      main_photo: document.page.main_photo ?? current.page.main_photo,
       is_published: current.page.is_published,
     }),
     blocks: document.blocks.map(({ id, fields }) => {

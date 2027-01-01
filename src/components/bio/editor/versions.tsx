@@ -31,6 +31,7 @@ export function Versions({
   doc,
   saved,
   links,
+  shownPage,
   load,
   close,
 }: {
@@ -39,6 +40,8 @@ export function Versions({
   doc: Doc
   saved: Doc
   links: BioLinks
+  /** With the photo of the main page, if it follows that one. */
+  shownPage: (page: Doc["page"]) => Doc["page"]
   load: (document: StoredBioDocument) => void
   close: () => void
 }) {
@@ -109,7 +112,7 @@ export function Versions({
             >
               {versions && shown ? (
                 <Preview
-                  doc={shown}
+                  doc={{ ...shown, page: shownPage(shown.page) }}
                   links={links}
                   selected={null}
                   device={device}

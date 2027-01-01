@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS bio_pages (
   avatar_url    TEXT,
   -- The same person without background, for the looks that ask for it
   avatar_cutout_url TEXT,
+  -- Shows the photo of the main page instead; its own one stays above
+  main_photo    BOOLEAN NOT NULL DEFAULT FALSE,
   avatar_alt    VARCHAR(140) NOT NULL DEFAULT '',
   style         JSONB NOT NULL DEFAULT '{}'::jsonb,
   vcard         JSONB,
@@ -164,6 +166,7 @@ ALTER TABLE bio_blocks ADD CONSTRAINT bio_blocks_size_chk
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS slug VARCHAR(25);
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS translation JSONB;
 ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS avatar_cutout_url TEXT;
+ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS main_photo BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS translation JSONB;
 ALTER TABLE bio_blocks ADD COLUMN IF NOT EXISTS period VARCHAR(60);

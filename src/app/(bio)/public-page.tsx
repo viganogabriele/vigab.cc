@@ -16,6 +16,7 @@ import {
   getBioPageCached,
   getBioPagesCached,
   getPublicBioCached,
+  withShownPhoto,
 } from "@/lib/bio-cache"
 import { localizeBio, pickLanguage } from "@/lib/bio-language"
 import { loadBioLiveData } from "@/lib/bio-live"
@@ -88,6 +89,7 @@ export async function PublicBioPage({
   const h = await headers()
   const token = text(draft)
   const preview = token ? await bioService.getDraftByToken(slug, token) : null
+  if (preview) preview.page = await withShownPhoto(slug, preview.page)
   if (token && !preview) notFound()
   const open = preview ? null : await getPublicBioCached(slug)
   if (!preview && !open) notFound()

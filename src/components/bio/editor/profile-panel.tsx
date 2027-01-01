@@ -6,12 +6,14 @@ import type { BioPagePutInput } from "@/lib/bio-contract"
 import type { BioPageTranslation } from "@/lib/validations"
 import { languageLabel } from "./extras"
 import { Field, Group, ImageField, PanelHeader } from "./fields"
+import { MainPhotoField, type useMainPhoto } from "./main-photo"
 import { Order } from "./order"
 import { PublicCutout } from "./public-cutout"
 
 export function ProfilePanel({
   slug,
   page,
+  mainPhoto,
   saved,
   update,
   close,
@@ -19,27 +21,41 @@ export function ProfilePanel({
   ...icons
 }: Omit<React.ComponentProps<typeof Order>, "counts" | "id"> & {
   slug: string | null
+  /** With the photo of its own, also while it is not shown. */
   page: BioPagePutInput
+  mainPhoto: ReturnType<typeof useMainPhoto>
   saved: React.ComponentProps<typeof PublicCutout>["saved"]
   update: (change: Partial<BioPagePutInput>, tag?: string) => void
   close: () => void
   addIcon: () => void
 }) {
   const { translation } = page
+  const follows = slug !== null && !!page.main_photo
+  const ownPhoto = follows ? null : page.avatar_url
   const translate = (words: Partial<BioPageTranslation>, tag?: string) =>
     translation && update({ translation: { ...translation, ...words } }, tag)
   return (
     <div className="space-y-5">
       <PanelHeader title="Profile" close={close} />
       <Group title="About you">
-        <ImageField
-          label="Photo"
-          value={page.avatar_url}
-          maxSize={1400}
-          round
-          onChange={(avatar_url) => update({ avatar_url })}
-        />
-        {(page.avatar_url || page.avatar_cutout_url) && (
+        {slug !== null && (
+          <MainPhotoField
+            on={follows}
+            main={mainPhoto}
+            hasOwn={!!page.avatar_url}
+            onChange={(main_photo) => update({ main_photo })}
+          />
+        )}
+        {!follows && (
+          <ImageField
+            label="Photo"
+            value={page.avatar_url}
+            maxSize={1400}
+            round
+            onChange={(avatar_url) => update({ avatar_url })}
+          />
+        )}
+        {!follows && (page.avatar_url || page.avatar_cutout_url) && (
           <ImageField
             label="Photo without background"
             value={page.avatar_cutout_url ?? null}
@@ -51,7 +67,7 @@ export function ProfilePanel({
         {slug === null && (
           <PublicCutout cutout={page.avatar_cutout_url ?? null} saved={saved} />
         )}
-        {page.avatar_url && (
+        {ownPhoto && (
           <Field
             label="Photo description"
             hint="For people who cannot see it. Leave empty if it is only decoration."
@@ -139,7 +155,7 @@ export function ProfilePanel({
               )}
             </Field>
           )}
-          {page.avatar_url && page.avatar_alt && (
+          {ownPhoto && page.avatar_alt && (
             <Field label="Photo description">
               {(id) => (
                 <Input

@@ -287,6 +287,7 @@ export function fromTemplate(
     avatar_url,
     avatar_cutout_url,
     avatar_alt,
+    main_photo,
     lang,
     vcard,
   }: BioPagePutInput
@@ -303,6 +304,7 @@ export function fromTemplate(
         avatar_url,
         avatar_cutout_url,
         avatar_alt,
+        main_photo,
         lang,
         ...page,
         vcard: name === "card" || name === "cv" ? vcard : null,
