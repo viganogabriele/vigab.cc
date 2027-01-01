@@ -41,6 +41,7 @@ export function validStats(text: string) {
     )
   )
 }
+export const terminalCommands = ["help", "projects", "cv", "contact"] as const
 export function validTerminal(text: string) {
   const rows = entries(text)
   return (
@@ -48,7 +49,7 @@ export function validTerminal(text: string) {
     rows.length <= 4 &&
     rows.every(
       ({ label, value }) =>
-        ["help", "projects", "cv", "contact"].includes(label) && !!value
+        (terminalCommands as readonly string[]).includes(label) && !!value
     )
   )
 }

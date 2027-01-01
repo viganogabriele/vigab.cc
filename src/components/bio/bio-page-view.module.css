@@ -2276,10 +2276,10 @@
   margin-block-end: 24px;
   background: var(--bio-surface);
   box-shadow: 0 32px 64px -28px rgb(0 0 0 / calc(0.8 - var(--light) * 0.45));
-  overflow: clip;
 }
 
 .frame img {
+  border-radius: inherit;
   object-fit: cover;
 }
 
@@ -4750,6 +4750,64 @@ button.socialLink {
   box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.5);
 }
 
+.frame .photoButton {
+  border-radius: inherit;
+}
+
+/* Above the mask fade, away from the face and the name. */
+.hero .photoButton > span {
+  inset: 16px 16px auto auto;
+}
+
+/* Clear of the bottom-right viewfinder corner on framed full photos. */
+.page[data-header="frame"]:not([data-photo="cutout"]) .frame
+  .photoButton
+  > span {
+  inset: 14px 14px auto auto;
+}
+
+/* Poster avatars are 80-88px: a smaller mark tucked on the outer rim leaves the photo clear. */
+.page[data-header="poster"] .photo .photoButton > span {
+  inset-block-end: -6px;
+  inset-inline-end: -10px;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px var(--bio-background);
+}
+
+.page[data-header="poster"] .photo .photoButton > span::before {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+@container bio-page (max-width: 639px) {
+  .page[data-spacing="compact"] .hero .photoButton > span {
+    inset-block-start: 22px;
+  }
+
+  /* On phones the frame photo is 112x140: tuck a smaller mark on the outer corner. */
+  .page[data-header="frame"] .frame .photoButton > span {
+    inset: auto -10px -6px auto;
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 9px;
+    box-shadow: 0 0 0 3px var(--bio-background);
+  }
+
+  .page[data-header="frame"]:not([data-photo="cutout"])
+    .frame
+    .photoButton
+    > span {
+    inset: -6px -10px auto auto;
+  }
+
+  .page[data-header="frame"] .frame .photoButton > span::before {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
 @media (hover: hover) {
   .page .photoButton:hover {
     transform: none;
@@ -4939,6 +4997,20 @@ button.socialLink {
   .cardContent {
     margin-block-start: 2px;
   }
+}
+
+/* 2x2 list and carousel cards span two bento rows as bentoRows() expects. */
+.page .layout[data-layout="bento"]
+  .card:is([data-kind="list"], [data-kind="carousel"])[data-size="2x2"] {
+  grid-row: span 2;
+  min-block-size: calc(var(--cell) * 2 + var(--gap));
+}
+
+.page
+  .layout[data-layout="bento"]
+  .card[data-kind="carousel"][data-size="2x2"]
+  .carousel {
+  margin-block: auto;
 }
 
 .questions details {
@@ -5555,10 +5627,18 @@ button.socialLink {
     gap: 8px;
   }
 
+  .photo {
+    margin-block-end: 8px;
+  }
+
   .layout[data-layout][data-profile] .avatar {
     inline-size: 88px;
     block-size: 88px;
     margin-block-end: 8px;
+  }
+
+  .layout[data-layout][data-profile] .photo .avatar {
+    margin: 0;
   }
 
   .hero {

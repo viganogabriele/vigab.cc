@@ -233,4 +233,41 @@ describe("MCP endpoint", () => {
     })
     await ok("delete_bio_block", { id: block.id })
   })
+
+  it("reports which field failed and why when creating a bio page with an invalid terminal", async () => {
+    await ok("update_bio_page", { display_name: "Main", is_published: true })
+    const { page } = await ok("get_bio")
+    const {
+      id: _id,
+      created_at: _c,
+      updated_at: _u,
+      is_root: _r,
+      slug: _s,
+      ...pageFields
+    } = page
+    const badPage = await call("create_bio_page", {
+      slug: "bad-term",
+      document: {
+        page: pageFields,
+        blocks: [
+          {
+            id: null,
+            fields: { block_type: "terminal", content: "about=Hello" },
+          },
+        ],
+      },
+    })
+    expect(badPage.isError).toBe(true)
+    expect(badPage.text).toContain("blocks[0].fields.content")
+    expect(badPage.text).toContain("help, projects, cv, contact")
+    expect(badPage.text).not.toContain('"Invalid input"')
+
+    const badBlock = await call("add_bio_block", {
+      block_type: "terminal",
+      content: "about=Hello",
+    })
+    expect(badBlock.isError).toBe(true)
+    expect(badBlock.text).toContain('"content"')
+    expect(badBlock.text).toContain("help, projects, cv, contact")
+  })
 })
