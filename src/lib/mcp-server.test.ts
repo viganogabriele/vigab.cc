@@ -39,10 +39,15 @@ it("describes every tool and calls the API behind it", async () => {
   expect(refused.isError).toBe(true)
   expect(api).toHaveBeenCalledTimes(2)
 
+  await client.callTool({ name: "create_bio_upload", arguments: {} })
+  expect(api).toHaveBeenLastCalledWith("POST", "/bio/uploads", {})
+
   const describe = (name: string) =>
     tools.find((tool) => tool.name === name)?.description
   expect(describe("add_bio_block")).toMatch(/extra\.qr_style.*extra\.qr_photo/)
   expect(describe("update_bio_block")).toMatch(/extra\.qr_photo/)
+  expect(describe("update_bio_block")).toContain("create_bio_upload")
+  expect(describe("upload_bio_image")).toContain("create_bio_upload")
   const qr = {
     block_type: "qr",
     bento_size: "1x1",
@@ -58,5 +63,5 @@ it("describes every tool and calls the API behind it", async () => {
     arguments: { id: 1, extra: { qr_style: "neon" } },
   })
   expect(wrong.isError).toBe(true)
-  expect(api).toHaveBeenCalledTimes(3)
+  expect(api).toHaveBeenCalledTimes(4)
 })

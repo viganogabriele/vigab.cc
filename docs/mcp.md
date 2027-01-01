@@ -71,6 +71,28 @@ opencode mcp auth vigab
 **VS Code:** run **MCP: Add Server** from the Command Palette, choose **HTTP**
 and enter `https://vigab.cc/api/mcp`.
 
+## Uploading images
+
+An agent with a shell does not need to write a picture as base64. It calls
+`create_bio_upload` and runs the command it gets, with the path of the file:
+
+```bash
+curl -sS --fail-with-body -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/octet-stream' \
+  --data-binary '@/path/to/photo.png' 'https://vigab.cc/api/bio-upload'
+# {"url":"/bio-assets/u-….webp"}
+```
+
+- The token uploads one image, once, within 10 minutes, and opens nothing else.
+  It is signed with `SESSION_SECRET`; without a real one the tool answers 503.
+- The file can be a PNG, JPEG or WebP of at most 4 MiB and 16.7 megapixels.
+- Pictures over 1400 pixels per side or 1 MiB become a smaller WebP, never
+  cropped and still transparent. Those with metadata, such as the place of a
+  photo, are converted too, to remove it.
+- A picture that no page uses is deleted after a day.
+
+Scripts get the same permission from `POST /api/bio/uploads`, with an API token.
+
 ## Clients without a metadata document
 
 Pocket ID does not register clients by itself, so create one for them:

@@ -6,10 +6,18 @@ export const BIO_ASSET_TYPES = {
   jpg: "image/jpeg",
 } as const
 
+/** Largest image the table takes (`bio_assets_size_chk`). */
+export const MAX_ASSET_BYTES = 1024 * 1024
+
 /** Longest side of an upload: small files can hold pictures of any size. */
 export const MAX_IMAGE_SIDE = 4096
 /** Decoders refuse anything larger, also when it was uploaded before the limit. */
 export const MAX_IMAGE_PIXELS = MAX_IMAGE_SIDE ** 2
+
+/** Files sent as raw bytes. Vercel refuses bodies over 4.5 MB by itself. */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024
+/** They are shrunk to this longest side, like those of the editor. */
+export const UPLOAD_SIDE = 1400
 
 type BioAssetType = keyof typeof BIO_ASSET_TYPES
 

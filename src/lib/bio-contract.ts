@@ -517,6 +517,27 @@ export const bioContract = c.router({
     summary:
       "Upload a base64 WebP, PNG or JPEG image of at most 1 MiB and 4096 pixels per side",
   },
+  createUpload: {
+    method: "POST",
+    path: "/bio/uploads",
+    body: z.object({}).strict(),
+    responses: {
+      413: APIError,
+      201: z.object({
+        url: z.string(),
+        method: z.literal("POST"),
+        headers: z.object({ Authorization: z.string() }),
+        expires_at: z.string(),
+        max_bytes: z.number(),
+        max_pixels: z.number(),
+        resized_to: z.number(),
+        curl: z.string(),
+      }),
+      503: APIError,
+    },
+    summary:
+      "Get a permission to upload one image as raw bytes, without base64: it works once, for a few minutes, and the answer to the upload has the path of the image",
+  },
   fetchCover: {
     method: "POST",
     path: "/bio/covers",

@@ -38,6 +38,7 @@ src/app/session/route.ts              session inspection endpoint
 src/app/(bio)/page.tsx          public bio page, also served at /links
 src/app/bio-assets/[name]/route.ts    uploaded bio images, read from PostgreSQL
 src/app/api/mcp/route.ts              MCP endpoint; tools in src/lib/mcp-server.ts
+src/app/api/bio-upload/route.ts       raw bytes of one image, with a token of `POST /bio/uploads`
 src/app/api/cron/check-links/route.ts daily job, needs CRON_SECRET (schedule in vercel.json)
 src/app/bio-clicks/[id]/route.ts      click beacon of the public bio page
 src/app/bio-views/[id]/route.ts       view beacon of a bio page opened from another one
@@ -92,6 +93,7 @@ src/lib/token-service.ts     API tokens: create, list, revoke, authenticate
 src/lib/schemas.ts           Zod types for DB rows and API responses
 src/lib/validations.ts       Zod input schemas (create, patch, tags)
 src/lib/bio-service.ts       all DB operations on bio pages, blocks and uploads
+src/lib/bio-upload.ts        one-time upload permissions, and shrinking what they bring
 src/lib/bio-folders.ts       order of the projects of bio pages and of the pages in them
 src/lib/bio-embeds.ts        which YouTube, Spotify and Cal.com links can be embedded
 src/lib/bio-language.ts      language choice and translated texts of a bio page
@@ -198,6 +200,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Blocks that give `title`, `subtitle` or `content` another meaning (`contributions`: GitHub username, `flat`/`skyline`; `location`: city, `latitude,longitude` rounded to 0.1°, time zone; `stats`, `now`, `tech`, `activity`, `terminal`: see `widget-data.ts`) have their own fields in `editor/widget-fields.tsx` and their check in `blockProblem()`.
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `avatar_cutout_url` is the photo without background, shown only as the profile photo, with `style.photo: "cutout"` and a main photo (`pagePhoto()`), so saved looks carry the choice. Whatever crops the photo or publishes it elsewhere (QR codes, backdrop, link preview, `/avatar`, `card.svg`, profile and search data) uses `avatar_url`.
+- `create_bio_upload` (`POST /bio/uploads`) gives a signed token for `/api/bio-upload`. It stays in the `Authorization` header because logs keep addresses. Its id becomes the name of the image, which makes it work once without a table: unused images must outlive the token.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
 - Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
 - The editor (`src/components/bio/editor/`) edits one local draft with undo history (`model.ts`) and saves it through `PUT /bio/document`, a single transaction that returns 409 when `revision` is stale. Publishing and taking a page offline are actions that save at once, not changes of the draft.

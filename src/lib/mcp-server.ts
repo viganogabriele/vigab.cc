@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
+import { MAX_UPLOAD_BYTES, UPLOAD_SIDE } from "./bio-assets"
 import { bioDocumentSchema } from "./bio-contract"
 import { QR_LOOK_NAMES } from "./qr-config"
 import { GetUrlsQueryParams } from "./schemas"
@@ -536,8 +537,15 @@ export function createMcpServer(api: ApiCall, domain: string) {
     ({ page, ...input }) => api("POST", `/bio/blocks${on(page)}`, input)
   )
   tool(
+    "create_bio_upload",
+    `Upload an image file you have on disk, at full quality and without base64. Returns a curl command: put the path of a PNG, JPEG or WebP file in it (at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB) and run it in your shell. It answers {"url":"/bio-assets/..."}, to use as avatar_url, avatar_cutout_url or image_url. Send the original file: the server shrinks it to ${UPLOAD_SIDE} pixels per side, keeping proportions and transparency. The command works once, for a few minutes: call this again for each image.`,
+    WRITE,
+    {},
+    () => api("POST", "/bio/uploads", {})
+  )
+  tool(
     "upload_bio_image",
-    "Upload raw base64 PNG, JPEG or WebP (1 MiB, 4096 pixels per side) with editor permissions. Returns a local image URL.",
+    "Only for small images, or without a shell: for a local file use create_bio_upload, which needs no base64 and keeps the quality. Upload raw base64 PNG, JPEG or WebP (1 MiB, 4096 pixels per side) with editor permissions. Returns a local image URL.",
     WRITE,
     { data: z.string().max(1400000) },
     ({ data }) => api("POST", "/bio/assets", { data })
@@ -551,7 +559,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "update_bio_block",
-    "See add_bio_block for widget settings and upload_bio_image for local picture URLs. Change some fields of a block, e.g. is_active to hide it, or look to give one card its own style and a 3D object. look and extra replace the previous ones, so send all of their fields: for a qr block, extra.qr_style and extra.qr_photo together. To make a qr block open its own page again, set url_id and direct_url to null.",
+    "See add_bio_block for widget settings and create_bio_upload for local picture URLs. Change some fields of a block, e.g. is_active to hide it, or look to give one card its own style and a 3D object. look and extra replace the previous ones, so send all of their fields: for a qr block, extra.qr_style and extra.qr_photo together. To make a qr block open its own page again, set url_id and direct_url to null.",
     DESTRUCTIVE,
     { id: blockId, ...bioBlockPatchSchema.shape },
     ({ id, ...patch }) => api("PATCH", `/bio/blocks/${id}`, patch)

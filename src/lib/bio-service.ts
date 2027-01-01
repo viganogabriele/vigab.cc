@@ -4,8 +4,10 @@ import type { Pool, PoolClient } from "pg"
 import { ZodError } from "zod"
 import { actor } from "./actor"
 import {
+  BIO_ASSET_TYPES,
   bioAssetType,
   keepAssets,
+  MAX_ASSET_BYTES,
   MAX_IMAGE_SIDE,
   purgeUnusedAssets,
 } from "./bio-assets"
@@ -1088,11 +1090,28 @@ export class BioService {
     })
   }
 
-  /** Store an uploaded image and return the path it is served from. */
-  async createAsset(data: Buffer) {
+  /** Refuse an upload permission whose image is already here. */
+  async checkUnusedUpload(id: string, db: Pool | PoolClient = this.pool) {
+    const { rows } = await db.query(
+      "SELECT 1 FROM bio_assets WHERE name = ANY($1::text[])",
+      [Object.keys(BIO_ASSET_TYPES).map((type) => `u-${id}.${type}`)]
+    )
+    if (rows.length)
+      throw new BioError(
+        409,
+        "This upload permission was already used. Ask for another one."
+      )
+  }
+
+  /**
+   * Store an uploaded image and return the path it is served from. With the id
+   * of an upload permission, only the first image is stored. Images nobody uses
+   * stay for a day, longer than a permission lasts.
+   */
+  async createAsset(data: Buffer, uploadId?: string) {
     const type = bioAssetType(data)
     if (!type) throw new BioError(400, "Upload a WebP, PNG or JPEG image")
-    if (data.length > 1024 * 1024)
+    if (data.length > MAX_ASSET_BYTES)
       throw new BioError(400, "The image is larger than 1 MB")
     // Loaded here because this module is also behind every redirect.
     const { default: sharp } = await import("sharp")
@@ -1110,11 +1129,22 @@ export class BioService {
           : `The image is larger than ${MAX_IMAGE_SIDE} pixels per side`
       )
     await purgeUnusedAssets(this.pool)
-    const name = `u-${nanoid()}.${type}`
-    await this.pool.query(
-      "INSERT INTO bio_assets(name,data,unused_since) VALUES($1,$2,now())",
-      [name, data]
-    )
+    const name = `u-${uploadId ?? nanoid()}.${type}`
+    const insert = (db: Pool | PoolClient) =>
+      db.query(
+        "INSERT INTO bio_assets(name,data,unused_since) VALUES($1,$2,now())",
+        [name, data]
+      )
+    if (uploadId)
+      await this.transaction(async (client) => {
+        // The name has the type in it, so its uniqueness is not enough.
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `bio_upload:${uploadId}`,
+        ])
+        await this.checkUnusedUpload(uploadId, client)
+        await insert(client)
+      })
+    else await insert(this.pool)
     return `/bio-assets/${name}`
   }
 

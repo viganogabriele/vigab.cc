@@ -6,6 +6,7 @@ import { revalidateBio } from "./bio-cache"
 import type { BioBlockApiResponse, StoredBioDocument } from "./bio-contract"
 import { notifyPublished } from "./bio-events"
 import { BioError, type BioService, bioService } from "./bio-service"
+import { createUploadTicket } from "./bio-upload"
 import { contract } from "./contract"
 import { FeedError, fetchFeed } from "./feed"
 import { CoverError, fetchCover } from "./link-cover"
@@ -438,6 +439,21 @@ export function createBioHandlers(service: BioService = bioService) {
       } catch (error) {
         return mapBioError(error, [400])
       }
+    },
+
+    createUpload: async () => {
+      // The same people as `uploadAsset`.
+      const auth = await authorizeApi(
+        (roles) => canWriteBio(roles) || canWriteUrls(roles)
+      )
+      if (!auth.ok) return auth.response
+      const ticket = createUploadTicket()
+      return ticket
+        ? { status: 201, body: ticket }
+        : {
+            status: 503,
+            body: { error: "Uploads need a real SESSION_SECRET" },
+          }
     },
 
     fetchCover: async ({ body }) => {
