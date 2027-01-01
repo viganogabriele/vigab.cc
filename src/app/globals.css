@@ -313,12 +313,23 @@ html[data-bio-move="same"]::view-transition-new(bio-photo) {
   animation-duration: 420ms;
   animation-timing-function: var(--bio-settle);
 }
-/* Words keep their size while the box around them changes. */
+/* The name sits over the photo (`portrait`, `hero`), so it stays in front of it. */
+html[data-bio-move="same"]:not(:has(main[data-background="spheres"]))::view-transition-group(bio-profile) {
+  z-index: 1;
+}
+/* Words keep their size and edge while the box around them changes. */
 html[data-bio-move="same"]::view-transition-old(bio-profile),
 html[data-bio-move="same"]::view-transition-new(bio-profile) {
-  block-size: 100%;
-  object-fit: none;
-  object-position: top;
+  inline-size: auto;
+  block-size: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+html[data-bio-move="same"][data-bio-profile-old="start"]::view-transition-old(bio-profile),
+html[data-bio-move="same"][data-bio-profile-new="start"]::view-transition-new(bio-profile) {
+  left: auto;
+  inset-inline-start: 0;
+  translate: none;
 }
 /* Two texts over each other cannot be read: one leaves before the other. */
 html[data-bio-move="same"]::view-transition-old(bio-profile) {

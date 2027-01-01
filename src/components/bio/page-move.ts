@@ -128,6 +128,14 @@ const forgetParts = () => {
   for (const key of PARTS) name(part(key), "")
 }
 
+/** Whether the profile aligns its words to the start edge or the middle. */
+const profileEdge = () => {
+  const profile = part("profile")
+  return profile && getComputedStyle(profile).textAlign !== "center"
+    ? "start"
+    : "center"
+}
+
 /** Animations of the background that go on forever, in the order of the page. */
 const sceneryOf = () =>
   part("backdrop")
@@ -222,8 +230,12 @@ function capture(move: Move, look: PageLook) {
   if (root.dataset.bioMove === "iris") irisAt(move.card)
   // A move that was interrupted can have left them there.
   forgetParts()
+  delete root.dataset.bioProfileOld
+  delete root.dataset.bioProfileNew
   if (root.dataset.bioMove === "same") {
     move.parts = nameParts(PARTS)
+    if (move.parts.includes("profile"))
+      root.dataset.bioProfileOld = profileEdge()
     move.scenery = sceneryOf().map(({ startTime }) => startTime)
   }
 
@@ -260,6 +272,8 @@ function capture(move: Move, look: PageLook) {
         if (latest !== transition) return
         forgetParts()
         delete root.dataset.bioMove
+        delete root.dataset.bioProfileOld
+        delete root.dataset.bioProfileNew
         root.removeAttribute("data-bio-back")
         for (const property of ["", "-center", "-radius", "-point"])
           root.style.removeProperty(`--bio-card${property}`)
@@ -349,7 +363,8 @@ export function land(look: PageLook) {
   }
   if (root.dataset.bioMove === "iris" && move.back) irisAt(cardOf(move.from))
   if (root.dataset.bioMove === "same") {
-    nameParts(move.parts ?? [])
+    const kept = nameParts(move.parts ?? [])
+    if (kept.includes("profile")) root.dataset.bioProfileNew = profileEdge()
     // The background goes on from where it was, instead of starting again.
     const scenery = sceneryOf()
     if (scenery.length === move.scenery?.length)
