@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
   },
   headers: async () => [...SECURITY_HEADERS, ADMIN_HEADERS],
   images: {
+    // 90 is for the large photo of a bio page.
+    qualities: [75, 90],
     remotePatterns: BIO_IMAGE_HOSTS.map((hostname) => ({
       protocol: "https",
       hostname,

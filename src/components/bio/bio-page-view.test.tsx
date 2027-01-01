@@ -171,6 +171,7 @@ it("draws the shape behind a portrait only without its background", () => {
   expect(cutout).toContain('data-portrait="large"')
   expect(cutout).toContain('data-portrait-back="arch"')
   expect(cutout).toContain("--portrait:#ff0000")
+  expect(cutout).toContain("&amp;q=90")
   const full = render({ portrait_size: "medium" })
   expect(full).toContain('data-portrait="medium"')
   expect(full).not.toContain("data-portrait-back")
