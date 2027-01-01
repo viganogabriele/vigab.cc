@@ -474,6 +474,7 @@ export function DesignPanel({
                   label="Portrait size"
                   value={style.portrait_size}
                   options={[
+                    { value: "small", label: "Small" },
                     { value: "medium", label: "Medium" },
                     { value: "large", label: "Half the page" },
                   ]}

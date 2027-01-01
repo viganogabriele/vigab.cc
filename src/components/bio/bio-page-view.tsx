@@ -1097,7 +1097,10 @@ export function BioPageView({
                     header === "portrait" &&
                     page.style.portrait_size === "large"
                       ? "(min-width: 1600px) 820px, (min-width: 1024px) 680px, (min-width: 640px) 480px, 100vw"
-                      : "(min-width: 640px) 480px, 100vw"
+                      : header === "portrait" &&
+                          page.style.portrait_size === "small"
+                        ? "200px"
+                        : "(min-width: 640px) 480px, 100vw"
                   }
                 />
                 {photoButton}
