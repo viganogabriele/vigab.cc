@@ -780,7 +780,9 @@ function Editor({
                 ) : selected === PROFILE ? (
                   <ProfilePanel
                     {...listActions}
+                    slug={slug}
                     page={page}
+                    saved={saved}
                     update={updatePage}
                     close={drill.back}
                     addIcon={() => startAdding("social")}

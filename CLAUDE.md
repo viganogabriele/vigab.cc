@@ -52,6 +52,8 @@ src/app/sitemap.ts, robots.ts        published bio pages only
 src/app/(bio)/unlock.ts, opened.ts    password of a bio page and its cookie (`lock-cookie.ts`)
 src/app/bio-events/[id]/route.ts      calendar file of an event card
 src/app/files/[name]/route.ts         uploaded PDFs
+src/app/(bio)/avatar/route.ts         photo of the main page at a fixed address
+src/app/(bio)/avatar-png/route.ts     the one without background, only when made public
 src/app/report/[token]/page.tsx       read-only report, without an account
 src/app/badge/[...code]/route.ts      SVG badge for a README
 tools/                                command line, browser extension, Raycast, phone shortcuts
@@ -94,6 +96,7 @@ src/lib/schemas.ts           Zod types for DB rows and API responses
 src/lib/validations.ts       Zod input schemas (create, patch, tags)
 src/lib/bio-service.ts       all DB operations on bio pages, blocks and uploads
 src/lib/bio-upload.ts        one-time upload permissions, and shrinking what they bring
+src/lib/photo-response.ts    what `/avatar` and `/avatar-png` answer: sizes, file name, ETag
 src/lib/bio-folders.ts       order of the projects of bio pages and of the pages in them
 src/lib/bio-embeds.ts        which YouTube, Spotify and Cal.com links can be embedded
 src/lib/bio-language.ts      language choice and translated texts of a bio page
@@ -201,6 +204,7 @@ Tests live next to the code (`*.test.ts`). DB-backed tests use PGlite through `r
 - Bio records and responses leave out fields they do not know, because production migrates while the previous release still runs; input schemas stay `.strict()`, which `columns()` relies on. In `BioBlockResponse` the opaque record goes first.
 - `avatar_cutout_url` is the photo without background, shown only as the profile photo, with `style.photo: "cutout"` and a main photo (`pagePhoto()`), so saved looks carry the choice. Whatever crops the photo or publishes it elsewhere (QR codes, backdrop, link preview, `/avatar`, `card.svg`, profile and search data) uses `avatar_url`.
 - `create_bio_upload` (`POST /bio/uploads`) gives a signed token for `/api/bio-upload`. It stays in the `Authorization` header because logs keep addresses. Its id becomes the name of the image, which makes it work once without a table: unused images must outlive the token.
+- `/avatar-png` is the only address that gives `avatar_cutout_url` to anyone, and only with `cutout_public`. That is a setting of the main page (`PATCH /bio/settings`), not part of the document, so a draft, an old version or an imported file cannot turn it on. It is never cropped, and `?s=` never enlarges on either address.
 - `/bio/*` endpoints act on the main page unless `?page=<slug>` is given.
 - Themes live in `BIO_THEME_DETAILS` (`bio-presentation.ts`); look options in `bioStyleSchema` (`validations.ts`), where `auto` means "what the theme chooses". The database constraint on theme names is built from `BIO_THEMES`. `style.scheme` is `theme` (as the theme was drawn), `light`, `dark`, or `auto`, which follows the setting of the visitor: `BIO_OTHER_PALETTES` holds the other side of every theme, and `resolveBioLook()` takes the `side` the editor previews.
 - The editor (`src/components/bio/editor/`) edits one local draft with undo history (`model.ts`) and saves it through `PUT /bio/document`, a single transaction that returns 409 when `revision` is stale. Publishing and taking a page offline are actions that save at once, not changes of the draft.

@@ -203,6 +203,8 @@ export const PLATFORM_SCHEMA_SQL = `
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS password_hash TEXT;
   -- {"url": "...", "until": "..."}: the page leads there for a while
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS takeover JSONB;
+  -- Whether /avatar-png gives the photo without background of the main page
+  ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS cutout_public BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS draft JSONB;
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS draft_token VARCHAR(40);
   ALTER TABLE bio_pages ADD COLUMN IF NOT EXISTS publish_at TIMESTAMPTZ;

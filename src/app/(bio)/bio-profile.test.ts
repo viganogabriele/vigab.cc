@@ -34,11 +34,13 @@ vi.mock("@/lib/db", async (importOriginal) => ({
 
 import { GET as getWebFinger } from "@/app/.well-known/webfinger/route"
 import { GET as getAvatar } from "@/app/(bio)/avatar/route"
+import { GET as getAvatarPng } from "@/app/(bio)/avatar-png/route"
 import { GET as getCard } from "@/app/(bio)/card.svg/route"
 import { GET as getProfile } from "@/app/(bio)/profile.json/route"
 import { revalidateBio } from "@/lib/bio-cache"
 import { parseAvatarSize } from "@/lib/bio-profile"
 import { bioService } from "@/lib/bio-service"
+import { photoDisposition } from "@/lib/photo-response"
 import { resetDatabase } from "@/lib/test-postgres"
 import { UrlService } from "@/lib/url-service"
 
@@ -100,7 +102,10 @@ describe("parseAvatarSize", () => {
     expect(parseAvatarSize("64")).toBe(64)
     expect(parseAvatarSize("100")).toBe(128)
     expect(parseAvatarSize("256")).toBe(256)
-    expect(parseAvatarSize("900")).toBe(512)
+    expect(parseAvatarSize("512")).toBe(512)
+    expect(parseAvatarSize("513")).toBe(1024)
+    expect(parseAvatarSize("1400")).toBe(2048)
+    expect(parseAvatarSize("9999")).toBe(4096)
   })
 })
 
@@ -196,6 +201,181 @@ describe("/avatar", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+/** A wide picture, clear on the left and red on the right. */
+async function makeCutout(format: "png" | "webp", width = 1400, height = 700) {
+  const half = await sharp({
+    create: {
+      width: width / 2,
+      height,
+      channels: 4,
+      background: { r: 200, g: 30, b: 30, alpha: 1 },
+    },
+  })
+    .png()
+    .toBuffer()
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite([{ input: half, left: width / 2, top: 0 }])
+    .toFormat(format)
+    .toBuffer()
+}
+
+const photo = (query = "", headers?: HeadersInit) =>
+  getAvatarPng(new Request(`https://vigab.cc/avatar-png${query}`, { headers }))
+const avatar = (query = "") =>
+  getAvatar(new Request(`https://vigab.cc/avatar${query}`))
+const sizeOf = async (response: Response) => {
+  const { format, width, height } = await sharp(
+    await bytes(response)
+  ).metadata()
+  return [format, width, height]
+}
+
+async function publishCutout(data: Buffer, on = true) {
+  await publishRoot({
+    display_name: "Gabriele Viganò",
+    avatar_cutout_url: await bioService.createAsset(data),
+  })
+  await bioService.patchSettings({ cutout_public: on })
+  revalidateBio()
+}
+
+describe("/avatar sizes and download", () => {
+  it("goes up to the size of the file and never enlarges", async () => {
+    await publishRoot({
+      display_name: "Ada",
+      avatar_url: await bioService.createAsset(await makeCutout("webp")),
+    })
+    expect(await sizeOf(await avatar())).toEqual(["webp", 1400, 700])
+    expect(await sizeOf(await avatar("?s=256"))).toEqual(["png", 256, 256])
+    expect(await sizeOf(await avatar("?s=512"))).toEqual(["png", 512, 512])
+    expect(await sizeOf(await avatar("?s=1400"))).toEqual(["png", 700, 700])
+  })
+
+  it("names the file after the person, with the type that is served", async () => {
+    await publishRoot({
+      display_name: "Gabriele Viganò",
+      avatar_url: await bioService.createAsset(await makeCutout("webp")),
+    })
+    expect((await avatar()).headers.get("content-disposition")).toBeNull()
+    expect((await avatar("?download")).headers.get("content-disposition")).toBe(
+      'attachment; filename="gabriele-vigano.webp"'
+    )
+    expect(
+      (await avatar("?download&s=64")).headers.get("content-disposition")
+    ).toBe('attachment; filename="gabriele-vigano.png"')
+  })
+})
+
+describe("photoDisposition", () => {
+  it.each([
+    ["Gabriele Viganò", "gabriele-vigano"],
+    ["Łukasz O’Brien-Strauß", "lukasz-obrien-strauss"],
+    ['  "A"\r\nB; ', "a-b"],
+    ["🙂", "avatar"],
+  ])("makes a plain name of %j", (name, file) => {
+    expect(photoDisposition(name, "png")).toBe(
+      `attachment; filename="${file}.png"`
+    )
+  })
+
+  it.each([
+    ["山田 太郎", "avatar", "山田-太郎"],
+    ["Анна Smith", "smith", "анна-smith"],
+    ["ガブリ", "avatar", "ガブリ"],
+  ])("keeps the letters of %s", (name, plain, full) => {
+    expect(photoDisposition(name, "png")).toBe(
+      `attachment; filename="${plain}.png"; filename*=UTF-8''${encodeURIComponent(`${full}.png`)}`
+    )
+  })
+})
+
+describe("/avatar-png", () => {
+  it("is closed until its owner opens it, and closes again", async () => {
+    await publishCutout(await makeCutout("webp"), false)
+    expect((await photo()).status).toBe(404)
+    await bioService.patchSettings({ cutout_public: true })
+    revalidateBio()
+    const open = await photo()
+    expect(open.status).toBe(200)
+    await bioService.patchSettings({ cutout_public: false })
+    revalidateBio()
+    // Also for who has a copy and only asks whether it is still good.
+    const etag = open.headers.get("etag") ?? ""
+    expect((await photo("", { "if-none-match": etag })).status).toBe(404)
+  })
+
+  it("answers 404 without the photo, offline or with a password", async () => {
+    await publishRoot()
+    await bioService.patchSettings({ cutout_public: true })
+    revalidateBio()
+    expect((await photo()).status).toBe(404)
+
+    await publishCutout(await makeCutout("png"))
+    expect((await photo()).status).toBe(200)
+    await bioService.patchSettings({ password: "secret-password" })
+    revalidateBio()
+    expect((await photo()).status).toBe(404)
+    await bioService.patchSettings({ password: null })
+    await bioService.patchBioPage({ is_published: false })
+    revalidateBio()
+    expect((await photo()).status).toBe(404)
+  })
+
+  it("turns a WebP into a whole PNG that is still transparent", async () => {
+    await publishCutout(await makeCutout("webp"))
+    const response = await photo("?download")
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "content-type": "image/png",
+      "access-control-allow-origin": "*",
+      "x-content-type-options": "nosniff",
+      "cache-control": "public, max-age=300, s-maxage=300",
+      "content-disposition": 'attachment; filename="gabriele-vigano.png"',
+    })
+    const { data, info } = await sharp(await bytes(response))
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect(info).toMatchObject({ width: 1400, height: 700, channels: 4 })
+    expect(data[3]).toBe(0)
+    expect(data[1399 * 4 + 3]).toBe(255)
+
+    const etag = response.headers.get("etag") ?? ""
+    expect((await photo("", { "if-none-match": etag })).status).toBe(304)
+    expect((await photo("?s=64", { "if-none-match": etag })).status).toBe(200)
+  })
+
+  it("serves a PNG as it was saved", async () => {
+    const data = await makeCutout("png")
+    await publishCutout(data)
+    expect((await bytes(await photo())).equals(data)).toBe(true)
+  })
+
+  it("gets smaller without being cropped, never larger", async () => {
+    await publishCutout(await makeCutout("webp"))
+    expect(await sizeOf(await photo("?s=500"))).toEqual(["png", 512, 256])
+    expect(await sizeOf(await photo("?s=1000"))).toEqual(["png", 1024, 512])
+    expect(await sizeOf(await photo("?s=4000"))).toEqual(["png", 1400, 700])
+  })
+
+  it("is listed in the public profile only while it is open", async () => {
+    const profile = async () =>
+      (await getProfile(new Request("https://vigab.cc/profile.json"))).json()
+    await publishCutout(await makeCutout("webp"), false)
+    expect(await profile()).not.toHaveProperty("avatar_png")
+    await bioService.patchSettings({ cutout_public: true })
+    revalidateBio()
+    expect(await profile()).toMatchObject({
+      avatar_png: "https://vigab.cc/avatar-png",
+    })
   })
 })
 

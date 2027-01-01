@@ -153,6 +153,21 @@ describe("who can open a page", () => {
   })
 })
 
+it("keeps the public photo apart from drafts, and only for the main page", async () => {
+  expect((await bio.getSettings())?.cutout_public).toBe(false)
+  const { document, revision } = await current()
+  await bio.patchSettings({ cutout_public: true })
+  // Not a change of the page, so an open editor can still save.
+  await bio.saveDocument({ ...document, revision })
+  expect((await publicPage())?.cutout_public).toBe(true)
+
+  await bio.createPage("copy", { from: null })
+  expect((await bio.getSettings("copy"))?.cutout_public).toBe(false)
+  await expect(
+    bio.patchSettings({ cutout_public: true }, "copy")
+  ).rejects.toMatchObject({ status: 400 })
+})
+
 describe("new pages", () => {
   it("copy another one", async () => {
     await bio.createPage("copy", { from: null })

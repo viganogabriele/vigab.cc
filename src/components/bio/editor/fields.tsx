@@ -154,11 +154,13 @@ export function SwitchField({
   label,
   hint,
   checked,
+  disabled,
   onChange,
 }: {
   label: string
   hint?: string
   checked: boolean
+  disabled?: boolean
   onChange: (checked: boolean) => void
 }) {
   const id = useId()
@@ -170,7 +172,12 @@ export function SwitchField({
           <span className="block text-xs text-muted-foreground">{hint}</span>
         )}
       </label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </div>
   )
 }

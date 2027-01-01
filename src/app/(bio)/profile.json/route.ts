@@ -18,7 +18,10 @@ export async function GET(request: Request) {
     params.get("lang")
   )
   const localized = localizeBio(data, lang)
-  const profile = buildBioProfile(localized, env.DOMAIN)
+  const profile = buildBioProfile(
+    { ...localized, cutout_public: data.cutout_public },
+    env.DOMAIN
+  )
 
   return new Response(JSON.stringify(profile, null, 2), {
     headers: {

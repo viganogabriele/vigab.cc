@@ -150,6 +150,8 @@ export const BioPageSettings = z.object({
     .object({ url: z.string(), until: z.coerce.date().nullable() })
     .nullable(),
   project: z.string().nullable(),
+  /** Whether `/avatar-png` gives the photo without background of the main page. */
+  cutout_public: z.boolean(),
   has_draft: z.boolean(),
   /** When the draft replaces the page by itself. */
   publish_at: z.coerce.date().nullable(),
@@ -455,7 +457,7 @@ export const bioContract = c.router({
       404: APIError,
     },
     summary:
-      "Hide a bio page from search engines, protect it, send it elsewhere for a while, or put it in a project",
+      "Hide a bio page from search engines, protect it, send it elsewhere for a while, put it in a project, or publish the photo without background of the main one",
   },
   getDraft: {
     method: "GET",
