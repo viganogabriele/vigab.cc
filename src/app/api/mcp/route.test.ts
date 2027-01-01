@@ -176,7 +176,7 @@ describe("MCP endpoint", () => {
 
   it("lists the tools", async () => {
     const { result } = await (await rpc("tools/list", {})).json()
-    expect(result.tools).toHaveLength(56)
+    expect(result.tools).toHaveLength(57)
     expect(result.tools).toContainEqual(
       expect.objectContaining({ name: "upload_bio_image" })
     )
