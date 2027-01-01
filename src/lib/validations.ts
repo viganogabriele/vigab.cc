@@ -777,13 +777,21 @@ export const bioStyleSchema = z.object({
     ])
     .default("auto"),
   header: z
-    .enum(["auto", "classic", "hero", "poster", "frame"])
+    .enum(["auto", "classic", "hero", "portrait", "poster", "frame"])
     .default("auto"),
   /** "tilt" lets cards lean towards the pointer. */
   depth: z.enum(["auto", "flat", "tilt"]).default("auto"),
   avatar_shape: z.enum(["squircle", "circle", "square"]).default("squircle"),
   /** "cutout" shows the photo without background, if the page has one. */
   photo: z.enum(["full", "cutout"]).default("full"),
+  /** The "portrait" header: how much of the page the photo takes. */
+  portrait_size: z.enum(["large", "medium"]).default("large"),
+  /** What stands behind a portrait without background. */
+  portrait_back: z
+    .enum(["disc", "ring", "arch", "glow", "none"])
+    .default("disc"),
+  /** Its color; null is the accent. */
+  portrait_color: hexColor,
   socials: z.enum(["labels", "icons"]).default("labels"),
   profile: z.enum(["side", "top"]).default("side"),
   motion: z.boolean().default(true),

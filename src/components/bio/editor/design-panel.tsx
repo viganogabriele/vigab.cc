@@ -53,6 +53,7 @@ export const lookOptions = {
   header: [
     ["classic", "Classic"],
     ["hero", "Big photo"],
+    ["portrait", "Portrait"],
     ["poster", "Big name"],
     ["frame", "Portfolio"],
   ],
@@ -297,7 +298,8 @@ export function DesignPanel({
     />
   )
   const needsPhoto = !page.avatar_url &&
-    (current("header") === "hero" || current("background") === "photo") && (
+    (["hero", "portrait"].includes(current("header")) ||
+      current("background") === "photo") && (
       <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-200">
         This look needs your photo. Until then the page shows your name in
         large.{" "}
@@ -446,8 +448,8 @@ export function DesignPanel({
               ]}
               onChange={(spacing) => setStyle({ spacing })}
             />
-            {look("header", "Header", 4, (value) =>
-              value === "hero" && !page.avatar_url ? (
+            {look("header", "Header", 3, (value) =>
+              ["hero", "portrait"].includes(value) && !page.avatar_url ? (
                 <span className="grid h-[110px] w-full place-content-center justify-items-center gap-1 rounded-md bg-muted text-muted-foreground">
                   <ImagePlus className="size-5" /> Needs a photo
                 </span>
@@ -466,9 +468,55 @@ export function DesignPanel({
                 onChange={(photo) => setStyle({ photo })}
               />
             )}
+            {page.avatar_url && current("header") === "portrait" && (
+              <>
+                <Choice
+                  label="Portrait size"
+                  value={style.portrait_size}
+                  options={[
+                    { value: "medium", label: "Medium" },
+                    { value: "large", label: "Half the page" },
+                  ]}
+                  onChange={(portrait_size) => setStyle({ portrait_size })}
+                />
+                {style.photo === "cutout" && page.avatar_cutout_url && (
+                  <>
+                    <Choice
+                      label="Behind the portrait"
+                      value={style.portrait_back}
+                      options={[
+                        { value: "disc", label: "Disc" },
+                        { value: "ring", label: "Ring" },
+                        { value: "arch", label: "Arch" },
+                        { value: "glow", label: "Glow" },
+                        { value: "none", label: "Nothing" },
+                      ]}
+                      onChange={(portrait_back) => setStyle({ portrait_back })}
+                    />
+                    <fieldset
+                      disabled={style.portrait_back === "none"}
+                      className="min-w-0 disabled:opacity-50"
+                    >
+                      <ColorField
+                        label="Color behind the portrait"
+                        value={style.portrait_color}
+                        fallback={
+                          resolveBioTheme(page.theme_preset, page.accent_color)
+                            .accent
+                        }
+                        resetLabel="Use the accent color"
+                        onChange={(portrait_color) =>
+                          setStyle({ portrait_color }, "portrait_color")
+                        }
+                      />
+                    </fieldset>
+                  </>
+                )}
+              </>
+            )}
             {page.avatar_url &&
               !(style.photo === "cutout" && page.avatar_cutout_url) &&
-              !["hero", "frame"].includes(current("header")) && (
+              !["hero", "portrait", "frame"].includes(current("header")) && (
                 <Choice
                   label="Photo shape"
                   value={style.avatar_shape}
