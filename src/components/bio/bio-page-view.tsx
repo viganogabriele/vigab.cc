@@ -1093,6 +1093,8 @@ export function BioPageView({
                   alt={page.avatar_alt}
                   priority
                   fill
+                  // At the usual 75, hair and eyebrows lose their lines.
+                  quality={90}
                   sizes={
                     header === "portrait" &&
                     page.style.portrait_size === "large"
