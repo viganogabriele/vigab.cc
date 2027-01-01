@@ -205,3 +205,12 @@ test("shows the photo without background only when the look asks and it exists",
     }).url
   ).toBe(avatar_url)
 })
+
+test("shows no photo without background once the main one is removed", () => {
+  const style = bioStyleSchema.parse({ photo: "cutout" })
+  const avatar_cutout_url = "/bio-assets/cutout.webp"
+
+  expect(
+    pagePhoto({ avatar_url: null, avatar_cutout_url, style }).url
+  ).toBeNull()
+})

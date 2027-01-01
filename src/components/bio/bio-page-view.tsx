@@ -909,6 +909,11 @@ export function BioPageView({
   const look = resolveBioLook(page, side)
   const { url, cutout } = pagePhoto(page)
   const photo = url && isAllowedImageUrl(url) ? url : null
+  // For the QR code and the backdrop, which crop what they get.
+  const fullPhoto =
+    page.avatar_url && isAllowedImageUrl(page.avatar_url)
+      ? page.avatar_url
+      : null
   // Without a photo, the big name carries the page instead.
   const header =
     look.attributes["data-header"] === "hero" && !photo
@@ -973,7 +978,7 @@ export function BioPageView({
     domain,
     slug: page.slug,
     style: qrStyle,
-    photo: photo && smallPhoto(photo),
+    photo: fullPhoto && smallPhoto(fullPhoto),
   }
   // A compact page shares the height of the window among its rows.
   const rows = sections.reduce((sum, { cards }) => sum + bentoRows(cards), 0)
@@ -1022,8 +1027,8 @@ export function BioPageView({
           data-part="backdrop"
           aria-hidden="true"
         >
-          {background === "photo" && photo && (
-            <Image src={photo} alt="" fill sizes="128px" />
+          {background === "photo" && fullPhoto && (
+            <Image src={fullPhoto} alt="" fill sizes="128px" />
           )}
           <Scene background={background} />
           <span className={styles.grain} />

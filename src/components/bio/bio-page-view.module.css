@@ -8409,18 +8409,30 @@ button.socialLink {
   }
 }
 
-/* A photo without background stands on the page: no frame, ring or shape. */
+/* A photo without background stands on the page: no frame, ring or shape.
+   While it is on its way, the skeleton stays as it is. */
 .page[data-photo="cutout"] {
-  .layout[data-layout] :is(.avatar, .hero, .frame) {
+  .layout[data-layout][data-profile] :is(.avatar, .hero, .frame) {
     border: 0;
     border-radius: 0;
-    background: none;
     box-shadow: none;
   }
 
-  .layout[data-layout] :is(.avatar, .hero img, .frame img) {
+  .layout[data-layout][data-profile]
+    :is(.avatar, .hero img, .frame img):not(
+      [data-picture="waiting"],
+      [data-picture="missing"]
+    ) {
+    background: none;
     object-fit: contain;
     object-position: bottom;
+  }
+
+  .layout[data-layout][data-profile]
+    :is(.hero, .frame):not(
+      :has(> img:is([data-picture="waiting"], [data-picture="missing"]))
+    ) {
+    background: none;
   }
 
   .layout[data-layout] .frame::before,

@@ -3,7 +3,7 @@ import path from "node:path"
 import { unstable_cache } from "next/cache"
 import { ImageResponse } from "next/og"
 import sharp from "sharp"
-import { pagePhoto, resolveBioLook } from "@/components/bio/bio-presentation"
+import { resolveBioLook } from "@/components/bio/bio-presentation"
 import { env } from "@/env"
 import { MAX_IMAGE_PIXELS } from "@/lib/bio-assets"
 import { BIO_CACHE_TAG, getBioPageCached } from "@/lib/bio-cache"
@@ -139,7 +139,7 @@ async function draw(page: BioPage) {
     ? colors["--bio-text"]
     : colors["--bio-muted"]
   const [image, regular, bold] = await Promise.all([
-    photo(pagePhoto(page).url).catch(() => undefined),
+    photo(page.avatar_url).catch(() => undefined),
     font("noto-sans-Regular.woff"),
     font("noto-sans-Bold.woff"),
   ])
