@@ -9,6 +9,8 @@ import { githubLogin } from "./contributions"
 import { isScannable, QR_DOTS, QR_LOOK_NAMES, qrStyleSchema } from "./qr-config"
 import {
   repositoryName,
+  terminalCommands,
+  toolsList,
   validMarquee,
   validStats,
   validTech,
@@ -1099,7 +1101,7 @@ const storedBioBlockFields = z
     icon_key: z
       .string()
       .max(40)
-      .regex(/^[\w-]+$/)
+      .regex(/^[\w-]+$/, "Invalid icon key")
       .nullable()
       .default(null),
     image_url: imageUrl.nullable().default(null),
@@ -1128,7 +1130,9 @@ export const bioBlockRecordFields = storedBioBlockFields
   // The type of a strict object, so both can build the union below.
   .strip() as unknown as typeof storedBioBlockFields
 export const storedBioBlockPatchSchema = bioBlockRecordFields.partial()
-const unused = z.null().default(null)
+const unused = z
+  .null({ invalid_type_error: "Not allowed for this block type" })
+  .default(null)
 const untargeted = { url_id: unused, direct_url: unused }
 const noImage = { image_url: unused, image_alt: unused }
 export const bioFeedUrlSchema = z
@@ -1174,40 +1178,63 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       }),
       prose.extend({
         block_type: z.literal("contributions"),
-        title: z.string().regex(githubLogin),
+        title: z.string().regex(githubLogin, "Use a valid GitHub username"),
         subtitle: z.enum(["flat", "skyline"]).nullable().default(null),
       }),
       prose.extend({
         block_type: z.literal("location"),
-        title: z.string().trim().min(1).max(80),
+        title: z.string().trim().min(1, "Add a city").max(80),
         subtitle: z
           .string()
-          .refine(cityCoordinates)
+          .refine(cityCoordinates, "Use latitude and longitude, like 45.5, 9.2")
           .transform((v) => cityCoordinates(v)?.join(",") ?? v),
-        content: z.string().max(80).refine(validZone),
+        content: z
+          .string()
+          .max(80)
+          .refine(validZone, "Use an IANA time zone, like Europe/Rome"),
       }),
       prose.extend({
         block_type: z.literal("stats"),
-        content: z.string().max(1000).refine(validStats),
+        content: z
+          .string()
+          .max(1000)
+          .refine(
+            validStats,
+            "Use 2 to 4 lines like Label=42, Label=stars:owner/repo, Label=repos:login or Label=clicks"
+          ),
       }),
       prose.extend({
         block_type: z.literal("now"),
-        content: z.string().trim().min(1).max(1000),
+        content: z.string().trim().min(1, "Add what you are up to").max(1000),
       }),
       prose.extend({
         block_type: z.literal("tech"),
-        content: z.string().max(300).refine(validTech),
+        content: z
+          .string()
+          .max(300)
+          .refine(
+            validTech,
+            `Use comma-separated technologies from: ${toolsList.join(", ")}`
+          ),
       }),
       prose.extend({
         block_type: z.literal("activity"),
-        content: z.string().regex(repositoryName),
+        content: z
+          .string()
+          .regex(repositoryName, "Use a repository like owner/repository"),
       }),
       prose.extend({
         block_type: z.literal("terminal"),
-        content: z.string().max(1000).refine(validTerminal),
+        content: z
+          .string()
+          .max(1000)
+          .refine(
+            validTerminal,
+            `Use 1 to 4 lines of command=answer with commands from: ${terminalCommands.join(", ")}`
+          ),
         translation: base.shape.translation.refine(
           (words) => !words?.content || validTerminal(words.content),
-          "Translate only the answers of a terminal, not its commands"
+          `Translate only the answers of a terminal; allowed commands are ${terminalCommands.join(", ")}`
         ),
       }),
       all.extend({ block_type: z.literal("experience"), event_at: unused }),
@@ -1233,11 +1260,18 @@ export function makeBioBlockSchema<T extends z.ZodRawShape>(
       prose.extend({ block_type: z.literal("compare") }),
       prose.extend({
         block_type: z.literal("scratch"),
-        content: z.string().trim().min(1).max(1000),
+        content: z
+          .string()
+          .trim()
+          .min(1, "Add what is under the foil")
+          .max(1000),
       }),
       prose.extend({
         block_type: z.literal("marquee"),
-        content: z.string().max(1000).refine(validMarquee),
+        content: z
+          .string()
+          .max(1000)
+          .refine(validMarquee, "Use 1 to 20 non-empty lines"),
         subtitle: z.enum(["left", "right"]).nullable().default(null),
       }),
       pictured.extend({

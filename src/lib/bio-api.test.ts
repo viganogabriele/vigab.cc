@@ -445,6 +445,114 @@ describe("bio API permission matrix", () => {
     expect(await create("Progetti=Ciao")).toBe(400)
   })
 
+  it("explains which field failed and why for widget validation errors", async () => {
+    setCaller(["admin"])
+    await bioService.upsertBioPage(FULL_PAGE)
+
+    // POST /bio/pages with a document holding a terminal with custom commands
+    const pageRes = await callApi("POST", "/bio/pages", {
+      slug: "bad-term",
+      document: {
+        page: FULL_PAGE,
+        blocks: [
+          {
+            id: null,
+            fields: { block_type: "terminal", content: "about=Hello" },
+          },
+        ],
+      },
+    })
+    expect(pageRes.status).toBe(400)
+    const pageErr = (await pageRes.json()).error
+    expect(pageErr).toContain("blocks[0].fields.content")
+    expect(pageErr).toContain("help, projects, cv, contact")
+    expect(pageErr).not.toBe("Invalid input")
+
+    // POST /bio/blocks reports field path and clear reason in bodyErrors
+    for (const [body, field, pattern] of [
+      [
+        { block_type: "terminal", content: "whoami=Gabriele" },
+        "content",
+        /help, projects, cv, contact/,
+      ],
+      [{ block_type: "stats", content: "OnlyOne=1" }, "content", /2 to 4/],
+      [{ block_type: "tech", content: "COBOL" }, "content", /React/],
+      [
+        {
+          block_type: "location",
+          title: "Milano",
+          subtitle: "nowhere",
+          content: "Europe/Rome",
+        },
+        "subtitle",
+        /latitude and longitude/,
+      ],
+      [
+        {
+          block_type: "location",
+          title: "Milano",
+          subtitle: "45.5,9.2",
+          content: "Mars/Olympus",
+        },
+        "content",
+        /time zone/,
+      ],
+      [
+        { block_type: "activity", content: "not-a-repo" },
+        "content",
+        /owner\/repository/,
+      ],
+      [
+        { block_type: "contributions", title: "bad login!" },
+        "title",
+        /GitHub username/,
+      ],
+      [{ block_type: "marquee", content: "   " }, "content", /1 to 20/],
+      [
+        { block_type: "section", title: "S", content: "nope" },
+        "content",
+        /Not allowed/,
+      ],
+    ] as const) {
+      const res = await callApi("POST", "/bio/blocks", body)
+      expect(res.status, body.block_type).toBe(400)
+      const issue = (await res.json()).bodyErrors.issues[0]
+      expect(issue.path).toEqual([field])
+      expect(issue.message).toMatch(pattern)
+      expect(issue.message).not.toBe("Invalid input")
+    }
+
+    // PATCH /bio/blocks/:id includes the field name and reason
+    const created = await (
+      await callApi("POST", "/bio/blocks", {
+        block_type: "terminal",
+        content: "help=Hi",
+      })
+    ).json()
+    const patched = await callApi("PATCH", `/bio/blocks/${created.id}`, {
+      content: "custom=Hi",
+    })
+    expect(patched.status).toBe(400)
+    expect((await patched.json()).error).toMatch(
+      /^content:.*help, projects, cv, contact/
+    )
+
+    // PUT /bio/document pinpoints the offending block and field
+    const root = await bioService.getBioPage()
+    const docRes = await callApi("PUT", "/bio/document", {
+      revision: root?.page.updated_at,
+      page: FULL_PAGE,
+      blocks: [
+        { id: null, fields: { block_type: "text", content: "Ok" } },
+        { id: null, fields: { block_type: "terminal", content: "foo=bar" } },
+      ],
+    })
+    expect(docRes.status).toBe(400)
+    expect((await docRes.json()).error).toMatch(
+      /^blocks\[1\]\.fields\.content:.*help, projects, cv, contact/
+    )
+  })
+
   it("moves the date of a block only when the block changes", async () => {
     setCaller(["admin"])
     await bioService.upsertBioPage(FULL_PAGE)

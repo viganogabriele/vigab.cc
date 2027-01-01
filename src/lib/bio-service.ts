@@ -71,12 +71,46 @@ export class BioError extends Error {
   }
 }
 
+function formatZodPath(path: (string | number)[]) {
+  return path.reduce<string>(
+    (out, part) =>
+      typeof part === "number"
+        ? `${out}[${part}]`
+        : out
+          ? `${out}.${part}`
+          : part,
+    ""
+  )
+}
+
+function formatZodError(error: ZodError) {
+  const issue = error.issues[0]
+  if (!issue) return "Invalid input"
+  const path = formatZodPath(issue.path)
+  return path ? `${path}: ${issue.message}` : issue.message
+}
+
+function withZodPathPrefix<T>(prefix: (string | number)[], fn: () => T): T {
+  try {
+    return fn()
+  } catch (error) {
+    if (error instanceof ZodError) {
+      throw new ZodError(
+        error.issues.map((issue) => ({
+          ...issue,
+          path: [...prefix, ...issue.path],
+        }))
+      )
+    }
+    throw error
+  }
+}
+
 export function toBioError(
   error: unknown,
   operation: "write" | "deleteUrl" = "write"
 ): unknown {
-  if (error instanceof ZodError)
-    return new BioError(400, error.issues[0].message)
+  if (error instanceof ZodError) return new BioError(400, formatZodError(error))
   const db = error as { code?: string; constraint?: string } | null
   if (db?.code === "23505" && db.constraint === "idx_bio_pages_slug")
     return new BioError(409, "Another page already has this address")
@@ -373,15 +407,27 @@ async function writeBlocks(
   )
   const byId = new Map(stored.rows.map((row) => [row.id, row]))
   for (const [position, { id, fields }] of blocks.entries()) {
-    if (id) await patchBlock(db, byId.get(id), fields, rights, position)
-    else
-      await insertBlock(
-        db,
-        pageId,
-        storedBioBlockSchema.parse(fields),
-        position,
-        rights
-      )
+    try {
+      if (id) await patchBlock(db, byId.get(id), fields, rights, position)
+      else
+        await insertBlock(
+          db,
+          pageId,
+          storedBioBlockSchema.parse(fields),
+          position,
+          rights
+        )
+    } catch (error) {
+      if (error instanceof ZodError) {
+        throw new ZodError(
+          error.issues.map((issue) => ({
+            ...issue,
+            path: ["blocks", position, "fields", ...issue.path],
+          }))
+        )
+      }
+      throw error
+    }
   }
 }
 
@@ -1106,11 +1152,13 @@ export class BioService {
       await writeBlocks(
         client,
         page.id,
-        input.blocks.map(({ id, fields }) => ({
+        input.blocks.map(({ id, fields }, position) => ({
           id,
-          fields: id
-            ? bioBlockPatchSchema.parse(fields)
-            : bioBlockSchema.parse(fields),
+          fields: withZodPathPrefix(["blocks", position, "fields"], () =>
+            id
+              ? bioBlockPatchSchema.parse(fields)
+              : bioBlockSchema.parse(fields)
+          ),
         })),
         rights
       )
