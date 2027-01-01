@@ -785,7 +785,7 @@ export const bioStyleSchema = z.object({
   /** "cutout" shows the photo without background, if the page has one. */
   photo: z.enum(["full", "cutout"]).default("full"),
   /** The "portrait" header: how much of the page the photo takes. */
-  portrait_size: z.enum(["large", "medium"]).default("large"),
+  portrait_size: z.enum(["large", "medium", "small"]).default("large"),
   /** What stands behind a portrait without background. */
   portrait_back: z
     .enum(["disc", "ring", "arch", "glow", "none"])

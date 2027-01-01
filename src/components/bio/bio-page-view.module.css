@@ -8510,6 +8510,17 @@ button.socialLink {
   --wide: min(100%, 340px);
 }
 
+/* For pages about something else, where the person is only the signature. */
+.page[data-header="portrait"][data-portrait="small"] {
+  .portrait {
+    --wide: min(100%, 200px);
+  }
+
+  .layout[data-layout] .name {
+    font-size: clamp(2rem, calc(var(--fit) * 0.7), 3.75rem);
+  }
+}
+
 .page:where([data-portrait-back]:not([data-portrait-back="none"]))
   .portrait::before {
   content: "";
@@ -8560,7 +8571,9 @@ button.socialLink {
 }
 
 @container bio-page (min-width: 1024px) {
-  .page[data-header="portrait"][data-portrait]
+  .page[data-header="portrait"][data-portrait]:where(
+      :not([data-portrait="small"])
+    )
     .layout[data-layout="bento"][data-profile="side"] {
     --height: calc(var(--bio-viewport, 100svh) - 44px);
     grid-template-columns: 400px minmax(0, 1fr);

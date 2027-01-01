@@ -175,6 +175,7 @@ it("draws the shape behind a portrait only without its background", () => {
   expect(full).toContain('data-portrait="medium"')
   expect(full).not.toContain("data-portrait-back")
   expect(full).not.toContain("--portrait:")
+  expect(render({ portrait_size: "small" })).toContain('data-portrait="small"')
   // The big name carries a page without a photo.
   expect(render({}, null)).toContain('data-header="poster"')
 })
