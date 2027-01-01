@@ -916,7 +916,7 @@ export function BioPageView({
       : null
   // Without a photo, the big name carries the page instead.
   const header =
-    look.attributes["data-header"] === "hero" && !photo
+    ["hero", "portrait"].includes(look.attributes["data-header"]) && !photo
       ? "poster"
       : look.attributes["data-header"]
   const background =
@@ -988,11 +988,26 @@ export function BioPageView({
       className={styles.page}
       data-bio-theme={look.name}
       lang={page.lang}
-      style={{ ...look.vars, "--icon-ink": `url(#${inkId})` } as CSSProperties}
+      style={
+        {
+          ...look.vars,
+          "--icon-ink": `url(#${inkId})`,
+          ...(header === "portrait" &&
+            page.style.portrait_color && {
+              "--portrait": page.style.portrait_color,
+            }),
+        } as CSSProperties
+      }
       {...look.attributes}
       data-header={header}
       data-background={background}
       data-photo={cutout ? "cutout" : undefined}
+      data-portrait={
+        header === "portrait" ? page.style.portrait_size : undefined
+      }
+      data-portrait-back={
+        header === "portrait" && cutout ? page.style.portrait_back : undefined
+      }
       data-still={still}
     >
       {(pageCards === "clear" ||
@@ -1069,14 +1084,21 @@ export function BioPageView({
           style={{ "--longest-word": longestWord } as CSSProperties}
         >
           {photo &&
-            (header === "hero" || header === "frame" ? (
+            (header === "hero" ||
+            header === "portrait" ||
+            header === "frame" ? (
               <div className={styles[header]} data-part="photo">
                 <Image
                   src={photo}
                   alt={page.avatar_alt}
                   priority
                   fill
-                  sizes="(min-width: 640px) 480px, 100vw"
+                  sizes={
+                    header === "portrait" &&
+                    page.style.portrait_size === "large"
+                      ? "(min-width: 1600px) 820px, (min-width: 1024px) 680px, (min-width: 640px) 480px, 100vw"
+                      : "(min-width: 640px) 480px, 100vw"
+                  }
                 />
                 {photoButton}
               </div>

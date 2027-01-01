@@ -149,6 +149,36 @@ it("shows the big photo, or the big name when there is none", () => {
   expect(name).not.toContain("<img")
 })
 
+it("draws the shape behind a portrait only without its background", () => {
+  const render = (style: object, photo: string | null = "/bio-assets/a.png") =>
+    renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          avatar_url: photo,
+          avatar_cutout_url: "/bio-assets/b.png",
+          style: bioStyleSchema.parse({ header: "portrait", ...style }),
+        }}
+        blocks={[]}
+      />
+    )
+  const cutout = render({
+    photo: "cutout",
+    portrait_back: "arch",
+    portrait_color: "#ff0000",
+  })
+  expect(cutout).toContain(`class="${styles.portrait}"`)
+  expect(cutout).toContain('data-portrait="large"')
+  expect(cutout).toContain('data-portrait-back="arch"')
+  expect(cutout).toContain("--portrait:#ff0000")
+  const full = render({ portrait_size: "medium" })
+  expect(full).toContain('data-portrait="medium"')
+  expect(full).not.toContain("data-portrait-back")
+  expect(full).not.toContain("--portrait:")
+  // The big name carries a page without a photo.
+  expect(render({}, null)).toContain('data-header="poster"')
+})
+
 it("measures the longest part of a name, up to a hyphen", () => {
   const render = (display_name: string) =>
     renderToStaticMarkup(

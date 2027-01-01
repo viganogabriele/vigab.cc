@@ -2064,11 +2064,14 @@
 }
 
 /* Big headers size the name so that its longest word fills the line. */
-.page:is([data-header="hero"], [data-header="poster"]) .profile {
+.page:is([data-header="hero"], [data-header="portrait"], [data-header="poster"])
+.profile {
   container-type: inline-size;
 }
 
-.page:is([data-header="hero"], [data-header="poster"]) .layout .name {
+.page:is([data-header="hero"], [data-header="portrait"], [data-header="poster"])
+  .layout
+  .name {
   --fit: calc(100cqi / (var(--longest-word) * var(--bio-letter)));
   position: relative;
   max-inline-size: 100%;
@@ -4741,7 +4744,7 @@ button.socialLink {
     center / contain no-repeat;
 }
 
-:is(.hero, .frame) .photoButton > span {
+:is(.hero, .portrait, .frame) .photoButton > span {
   inset-block-end: 14px;
   inset-inline-end: 14px;
   box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.5);
@@ -8412,14 +8415,14 @@ button.socialLink {
 /* A photo without background stands on the page: no frame, ring or shape.
    While it is on its way, the skeleton stays as it is. */
 .page[data-photo="cutout"] {
-  .layout[data-layout][data-profile] :is(.avatar, .hero, .frame) {
+  .layout[data-layout][data-profile] :is(.avatar, .hero, .portrait, .frame) {
     border: 0;
     border-radius: 0;
     box-shadow: none;
   }
 
   .layout[data-layout][data-profile]
-    :is(.avatar, .hero img, .frame img):not(
+    :is(.avatar, .hero img, .portrait img, .frame img):not(
       [data-picture="waiting"],
       [data-picture="missing"]
     ) {
@@ -8429,7 +8432,7 @@ button.socialLink {
   }
 
   .layout[data-layout][data-profile]
-    :is(.hero, .frame):not(
+    :is(.hero, .portrait, .frame):not(
       :has(> img:is([data-picture="waiting"], [data-picture="missing"]))
     ) {
     background: none;
@@ -8438,5 +8441,143 @@ button.socialLink {
   .layout[data-layout] .frame::before,
   .layout[data-layout] .frame::after {
     display: none;
+  }
+}
+
+/* Portrait: the photo is the page, with the name over the chest. Without its
+   background, it stands before a shape that also keeps dark hair apart from a
+   dark page. */
+.portrait {
+  --wide: min(100%, 460px);
+  position: relative;
+  inline-size: var(--wide);
+  aspect-ratio: 1;
+  /* Of the photo: a plain percentage would be of the whole column. */
+  margin-block-end: calc(var(--wide) * -0.25);
+  overflow: hidden;
+  border-radius: calc(var(--bio-radius) * 1.5);
+  /* On a light page the name is dark, so the jacket has to go sooner. */
+  mask-image: linear-gradient(
+    #000 calc(66% - var(--light) * 8%),
+    rgb(0 0 0 / calc(0.62 - var(--light) * 0.42)) 80%,
+    rgb(0 0 0 / calc(0.3 - var(--light) * 0.24)) 91%,
+    transparent
+  );
+}
+
+.portrait img {
+  object-fit: cover;
+}
+
+.portrait:has(> img) {
+  background: var(--bio-blank);
+}
+
+.page .portrait ~ * {
+  position: relative;
+}
+
+.page[data-header="portrait"][data-portrait] {
+  --behind: var(--portrait, var(--bio-accent));
+
+  .layout[data-layout] .name {
+    font-size: clamp(2rem, calc(var(--fit) * 0.94), 5rem);
+    line-height: 0.92;
+    margin-block-end: 8px;
+  }
+
+  /* On the edge of the shape. */
+  .portrait .photoButton > span {
+    inset: calc(18.4% - 18px) calc(22.4% - 18px) auto auto;
+  }
+
+  /* Nobody knows how light its background is, so it leaves before the name. */
+  &:not([data-photo="cutout"]) .portrait {
+    mask-image: linear-gradient(
+      #000 54%,
+      rgb(0 0 0 / 0.5) 65%,
+      rgb(0 0 0 / 0.14) 75%,
+      transparent 92%
+    );
+  }
+
+  &:not([data-photo="cutout"]) .portrait .photoButton > span {
+    inset: 14px 14px auto auto;
+  }
+}
+
+.page[data-portrait="medium"] .portrait {
+  --wide: min(100%, 340px);
+}
+
+.page:where([data-portrait-back]:not([data-portrait-back="none"]))
+  .portrait::before {
+  content: "";
+  position: absolute;
+  inset: 7% 11% auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.page:is([data-portrait-back="disc"], [data-portrait-back="arch"])
+  .portrait::before {
+  background:
+    radial-gradient(
+      circle at 32% 22%,
+      color-mix(in oklab, var(--behind) 45%, white),
+      transparent 62%
+    ),
+    linear-gradient(
+      160deg,
+      var(--behind),
+      color-mix(in oklab, var(--behind) 35%, var(--bio-background))
+    );
+}
+
+.page[data-portrait-back="arch"] .portrait::before {
+  inset-block-end: 0;
+  aspect-ratio: auto;
+  border-radius: 999px 999px 0 0;
+}
+
+.page[data-portrait-back="ring"] .portrait::before {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--behind) 22%, transparent) 84%,
+    var(--behind) 84.5% 99.5%,
+    transparent
+  );
+}
+
+.page[data-portrait-back="glow"] .portrait::before {
+  inset: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--behind) 80%, white),
+    color-mix(in oklab, var(--behind) 45%, transparent) 55%,
+    transparent
+  );
+}
+
+@container bio-page (min-width: 1024px) {
+  .page[data-header="portrait"][data-portrait]
+    .layout[data-layout="bento"][data-profile="side"] {
+    --height: calc(var(--bio-viewport, 100svh) - 44px);
+    grid-template-columns: 400px minmax(0, 1fr);
+
+    .portrait {
+      --wide: min(100%, var(--height) * 0.76);
+    }
+
+    .name {
+      font-size: min(var(--fit) * 0.94, var(--height) * 0.125, 8rem);
+    }
+  }
+
+  .page[data-header="portrait"][data-portrait="large"]
+    .layout[data-layout="bento"][data-profile="side"] {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    /* The portrait keeps growing on large screens. */
+    max-inline-size: clamp(1360px, 86cqi, 1720px);
   }
 }
