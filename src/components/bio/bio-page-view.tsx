@@ -1099,7 +1099,9 @@ export function BioPageView({
                       ? "(min-width: 1600px) 820px, (min-width: 1024px) 680px, (min-width: 640px) 480px, 100vw"
                       : header === "portrait" &&
                           page.style.portrait_size === "small"
-                        ? "200px"
+                        ? // Twice its size: the next width up is hardly larger than
+                          // the photo itself, and its compression shows.
+                          "(min-width: 640px) 400px, 200px"
                         : "(min-width: 640px) 480px, 100vw"
                   }
                 />
