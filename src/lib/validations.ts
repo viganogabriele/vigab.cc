@@ -886,6 +886,13 @@ export const bioPageSchema = z
     avatar_url: imageUrl.nullable().default(null),
     // Optional, so a save from an editor without it keeps the stored one.
     avatar_cutout_url: imageUrl.nullable().optional(),
+    // Optional for the same reason.
+    main_photo: z
+      .boolean()
+      .optional()
+      .describe(
+        "not for the main page: show the photo of the main page, with its version without background and its description, and follow its changes. The avatar_* fields of this page are kept but not shown meanwhile"
+      ),
     avatar_alt: z.string().max(140).default(""),
     style: bioStyleSchema.default({}),
     vcard: bioVcardSchema.nullable().default(null),
@@ -1298,12 +1305,21 @@ export const bioSettingsPatchSchema = z
   })
   .partial()
   .strict()
-/** Pages to put in one project; the main page has its own settings. */
-export const bioMoveSchema = z
+/** What changes for many pages; the main page has its own settings. */
+export const bioMoveFields = z
   .object({
     slugs: z.array(z.string().min(1).max(25)).min(1).max(500),
     /** Null takes them out of their project. */
-    project: projectName.nullable(),
+    project: projectName
+      .nullable()
+      .optional()
+      .describe("null takes them out of theirs; without it they stay there"),
+    main_photo: z
+      .boolean()
+      .optional()
+      .describe(
+        "true shows the photo of the main page on all of them, false gives each one its own back"
+      ),
     before: z
       .string()
       .max(25)
@@ -1314,6 +1330,17 @@ export const bioMoveSchema = z
       ),
   })
   .strict()
+export const bioMoveSchema = bioMoveFields
+  .refine(
+    ({ project, main_photo }) =>
+      project !== undefined || main_photo !== undefined,
+    "Nothing to change"
+  )
+  .refine(
+    ({ project, before }) => before === undefined || project !== undefined,
+    "A place needs its project"
+  )
+export type BioPagesPatch = z.infer<typeof bioMoveSchema>
 export const bioFolderSchema = z
   .object({
     name: projectName,

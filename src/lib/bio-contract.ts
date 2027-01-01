@@ -182,6 +182,8 @@ export const BioPageSummary = z.object({
   has_draft: z.boolean(),
   publish_at: z.coerce.date().nullable(),
   project: z.string().nullable(),
+  /** Whether it shows the photo of the main page. */
+  main_photo: z.boolean(),
   /** Its name in the menu that joins the pages. */
   menu: z.string(),
 })
@@ -285,7 +287,7 @@ export const bioContract = c.router({
       409: APIError,
     },
     summary:
-      "Create a draft page at /p/<slug>: with the profile and look of the main one, as a copy, or from a document",
+      "Create a draft page at /p/<slug>: with the profile and look of the main one and its photo, as a copy, or from a document",
   },
   movePages: {
     method: "PATCH",
@@ -293,7 +295,7 @@ export const bioContract = c.router({
     body: bioMoveSchema,
     responses: { 413: APIError, 204: z.void(), 400: APIError, 404: APIError },
     summary:
-      "Put bio pages in a project, or take them out of theirs with null, and choose their place",
+      "Put bio pages in a project, or take them out of theirs with null, and choose their place. Or choose for all of them whether they show the photo of the main page",
   },
   listFolders: {
     method: "GET",

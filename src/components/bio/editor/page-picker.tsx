@@ -12,16 +12,17 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownAZ,
   ChevronDown,
   ChevronRight,
   Ellipsis,
   Folder,
-  FolderInput,
   FolderOpen,
   FolderPlus,
   FolderX,
+  ListChecks,
   Loader2,
   Pencil,
 } from "lucide-react"
@@ -310,6 +311,7 @@ function PageList({
   go: (slug: string | null) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const client = useQueryClient()
   const arrange = usePageOrder()
   const { data: projects } = useProjects()
   const [search, setSearch] = useState("")
@@ -405,6 +407,23 @@ function PageList({
     if (name) setFolder(name, true)
     setPicked(null)
     setProject("")
+  }
+
+  const choosePhoto = async (main_photo: boolean) => {
+    setBusy(true)
+    const saved = await arrange({}, () =>
+      request("bio/pages", "PATCH", { slugs: [...(picked ?? [])], main_photo })
+    )
+    setBusy(false)
+    if (!saved) return
+    // One of them can be the page that is open.
+    void client.invalidateQueries({ queryKey: ["bio"] })
+    toast.success(
+      main_photo
+        ? "These pages show the photo of the main page"
+        : "These pages show their own photo"
+    )
+    setPicked(null)
   }
 
   /*
@@ -747,29 +766,47 @@ function PageList({
       {canMove && (
         <div className="shrink-0 space-y-1 border-t pt-2">
           {picked ? (
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <ProjectSelect value={project} onChange={setProject} />
+            <>
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <ProjectSelect value={project} onChange={setProject} />
+                </div>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setPicked(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  className="w-24 tabular-nums"
+                  disabled={busy || !picked.size}
+                  onClick={() => void move()}
+                >
+                  {busy ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    `Move${picked.size ? ` ${picked.size}` : ""}`
+                  )}
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setPicked(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                className="w-24 tabular-nums"
-                disabled={busy || !picked.size}
-                onClick={() => void move()}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  `Move${picked.size ? ` ${picked.size}` : ""}`
-                )}
-              </Button>
-            </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  disabled={busy || !picked.size}
+                  onClick={() => void choosePhoto(true)}
+                >
+                  Main page’s photo
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy || !picked.size}
+                  onClick={() => void choosePhoto(false)}
+                >
+                  Their own photo
+                </Button>
+              </div>
+            </>
           ) : naming ? (
             <form
               className="flex items-center gap-2"
@@ -818,7 +855,7 @@ function PageList({
                 className="w-full justify-start px-2"
                 onClick={() => setPicked(new Set())}
               >
-                <FolderInput /> Move several
+                <ListChecks /> Change several
               </Button>
             </div>
           )}
@@ -828,7 +865,7 @@ function PageList({
               : naming?.slug
                 ? `/${naming.slug} goes in the new folder.`
                 : picked
-                  ? "Tick the pages, then choose where they go."
+                  ? "Tick the pages, then choose where they go or which photo they show."
                   : "Drag pages and folders to put them in order."}
           </p>
         </div>

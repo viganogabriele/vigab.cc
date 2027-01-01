@@ -32,12 +32,15 @@ it("describes every tool and calls the API behind it", async () => {
   expect(api).toHaveBeenLastCalledWith("PATCH", "/bio/settings?page=cv", {
     visibility: "unlisted",
   })
+  const photo = { slugs: ["cv", "meet"], main_photo: true }
+  await client.callTool({ name: "move_bio_pages", arguments: photo })
+  expect(api).toHaveBeenLastCalledWith("PATCH", "/bio/pages", photo)
   const refused = await client.callTool({
     name: "set_link_options",
     arguments: { shortCode: "go", variants: [{ name: "A" }] },
   })
   expect(refused.isError).toBe(true)
-  expect(api).toHaveBeenCalledTimes(2)
+  expect(api).toHaveBeenCalledTimes(3)
 
   await client.callTool({ name: "create_bio_upload", arguments: {} })
   expect(api).toHaveBeenLastCalledWith("POST", "/bio/uploads", {})
@@ -63,5 +66,5 @@ it("describes every tool and calls the API behind it", async () => {
     arguments: { id: 1, extra: { qr_style: "neon" } },
   })
   expect(wrong.isError).toBe(true)
-  expect(api).toHaveBeenCalledTimes(4)
+  expect(api).toHaveBeenCalledTimes(5)
 })

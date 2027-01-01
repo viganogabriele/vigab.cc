@@ -8,16 +8,29 @@ export const bioPath = (slug: string | null) => (slug ? `/p/${slug}` : "/")
 export const PREVIEW_SIZE = { width: 1200, height: 630 }
 /** Raise it when the drawing changes: it is then drawn and loaded again. */
 export const PREVIEW_VERSION = 7
-/** The `v` of the address of the preview, which changes with every save. */
-export const previewVersion = (page: Pick<BioPage, "updated_at">) =>
-  `${PREVIEW_VERSION}-${+new Date(page.updated_at)}`
+type Previewed = Pick<BioPage, "updated_at"> &
+  Partial<Pick<BioPage, "main_photo" | "avatar_url">>
+/**
+ * The `v` of the address of the preview, which changes with every save. The
+ * photo of the main page changes without one, so it has a part of its own.
+ */
+export const previewVersion = (page: Previewed) =>
+  `${PREVIEW_VERSION}-${+new Date(page.updated_at)}${
+    page.main_photo ? `-${shortHash(page.avatar_url ?? "")}` : ""
+  }`
+
+/** FNV-1a: tells addresses apart, and keeps nothing secret. */
+function shortHash(text: string) {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++)
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(36)
+}
 
 /** Tags for chats, social networks and search engines. */
 export function bioMetadata(
-  page: Pick<
-    BioPage,
-    "display_name" | "bio" | "lang" | "slug" | "updated_at"
-  > & { other_lang: string | null },
+  page: Pick<BioPage, "display_name" | "bio" | "lang" | "slug" | "updated_at"> &
+    Previewed & { other_lang: string | null },
   domain: string,
   /** The address chose the language, so what is shared must keep it. */
   langInUrl: boolean

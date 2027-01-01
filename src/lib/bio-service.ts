@@ -46,6 +46,7 @@ import {
   BIO_MAX_BLOCKS,
   BIO_TOO_MANY_BLOCKS,
   type BioPagePatch,
+  type BioPagesPatch,
   type BioSettingsPatch,
   bioBlockPatchSchema,
   bioBlockSchema,
@@ -187,6 +188,8 @@ async function upsertPage(
 ) {
   const page = bioPageSchema.parse(input)
   assertTwoLanguages(page)
+  // It is the main page that the others follow.
+  if (slug == null && page.main_photo) page.main_photo = false
   const c = columns(page)
   if (slug != null) {
     const { rows } = await db.query(
@@ -720,7 +723,7 @@ export class BioService {
     const { rows } = await this.pool.query(
       `SELECT id, slug, display_name, is_published, updated_at, visibility, project,
  password_hash IS NOT NULL AS has_password, draft IS NOT NULL AS has_draft,
- publish_at, COALESCE(style->>'menu', '') AS menu,
+ publish_at, main_photo, COALESCE(style->>'menu', '') AS menu,
  (SELECT COALESCE(SUM(views_count), 0)::int FROM bio_page_views v
  WHERE v.page_id = p.id AND bucket_date > (now() AT TIME ZONE 'UTC')::date - 30) AS views
  FROM bio_pages p ORDER BY NOT is_root, position, slug`
@@ -748,7 +751,8 @@ export class BioService {
 
   /**
    * A new page, offline: with the look of the main one and nothing on it, a
-   * copy of another page, or what a document says.
+   * copy of another page, or what a document says. What comes from the main
+   * page follows its photo, where a copy of it would be left behind.
    */
   createPage(
     slug: string,
@@ -774,6 +778,13 @@ export class BioService {
         }
       const c = columns({
         ...storedBioPageSchema.parse(page),
+        ...(!document &&
+          source?.page.is_root && {
+            main_photo: true,
+            avatar_url: null,
+            avatar_cutout_url: null,
+            avatar_alt: "",
+          }),
         is_published: false,
         slug,
         project,
@@ -796,34 +807,53 @@ export class BioService {
     })
   }
 
+  /** All of them or none, whatever is asked for. */
+  changePages({ slugs, project, before, main_photo }: BioPagesPatch) {
+    return this.changeFolders(async (client) => {
+      const pages = [...new Set(slugs)]
+      await assertPages(client, pages)
+      if (project !== undefined)
+        await this.placeIn(client, pages, project, before)
+      // A change of the pages, unlike a move: an editor still open must not
+      // put the old choice back. No version, because their photo is kept.
+      if (main_photo !== undefined)
+        await client.query(
+          `UPDATE bio_pages SET main_photo = $2, updated_at = clock_timestamp()
+           WHERE slug = ANY($1::text[]) AND main_photo <> $2`,
+          [pages, main_photo]
+        )
+    })
+  }
+
   /**
    * All of them or none: a page that does not exist stops the others. They go
    * before another page of the project, or last with `null`. Without `before`
    * they have no place of their own, and are sorted by address.
    */
-  movePages(slugs: string[], project: string | null, before?: string | null) {
-    const moved = [...new Set(slugs)]
+  private async placeIn(
+    client: PoolClient,
+    moved: string[],
+    project: string | null,
+    before?: string | null
+  ) {
     // Not a change of the pages themselves, so an open editor stays valid.
-    return this.changeFolders(async (client) => {
-      await assertPages(client, moved)
-      if (before === undefined) {
-        await keepFolders(client, moved, project)
-        await client.query(
-          "UPDATE bio_pages SET project = $2, position = 0 WHERE slug = ANY($1::text[])",
-          [moved, project]
-        )
-        return
-      }
-      // A place was chosen in a folder that someone else renamed or removed.
-      if (project !== null) await assertFolder(client, project)
-      const others = (await readFolderPages(client, project)).filter(
-        (slug) => !moved.includes(slug)
+    if (before === undefined) {
+      await keepFolders(client, moved, project)
+      await client.query(
+        "UPDATE bio_pages SET project = $2, position = 0 WHERE slug = ANY($1::text[])",
+        [moved, project]
       )
-      const index = before === null ? others.length : others.indexOf(before)
-      if (index < 0) throw changed()
-      await keepFolders(client, moved)
-      await placePages(client, moved, project, others, index)
-    })
+      return
+    }
+    // A place was chosen in a folder that someone else renamed or removed.
+    if (project !== null) await assertFolder(client, project)
+    const others = (await readFolderPages(client, project)).filter(
+      (slug) => !moved.includes(slug)
+    )
+    const index = before === null ? others.length : others.indexOf(before)
+    if (index < 0) throw changed()
+    await keepFolders(client, moved)
+    await placePages(client, moved, project, others, index)
   }
 
   listFolders(): Promise<string[]> {
@@ -961,6 +991,8 @@ export class BioService {
   async patchBioPage(input: BioPagePatch, slug?: Slug) {
     return this.transaction(async (client) => {
       const patch = bioPagePatchSchema.parse(input)
+      if (slug == null && patch.main_photo)
+        throw new BioError(400, "The main page has its own photo")
       await keepAssets(client, [patch.avatar_url, patch.avatar_cutout_url])
       const { rows: before } = await client.query(
         `SELECT id FROM bio_pages WHERE ${BY_SLUG} $1 FOR UPDATE`,

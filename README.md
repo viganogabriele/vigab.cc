@@ -105,7 +105,8 @@ and silver foil to scratch.
 Click anything on the preview to change it, drag cards to move them and pull a corner
 to resize them, for phones, tablets and desktops. Undo covers every step, and nothing
 is public until you save. Share a private draft, publish at a date, preview an older
-version before going back to it, and keep your pages in project folders.
+version before going back to it, and keep your pages in project folders. Your other pages can
+follow the photo of the main one, so it changes everywhere at once.
 
 <p align="center">
   <img src="docs/media/editor.webp" alt="The bio editor: themes on the left, a live preview of the page on the right" width="100%">

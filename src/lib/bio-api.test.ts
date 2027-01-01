@@ -1179,6 +1179,22 @@ describe("PUT /bio/document", () => {
     ])
   })
 
+  it("chooses the photo of many pages without moving them", async () => {
+    poolHolder.current = await resetDatabase()
+    await bioService.createPage("cv", { project: "Mine" })
+    const change = (body: object) =>
+      callApi("PATCH", "/bio/pages", { slugs: ["cv"], ...body })
+    setCaller(["viewer"])
+    expect((await change({ main_photo: true })).status).toBe(403)
+    setCaller(["bio"])
+    expect((await change({})).status).toBe(400)
+    expect((await change({ main_photo: true, before: null })).status).toBe(400)
+    expect((await change({ main_photo: true })).status).toBe(204)
+    expect(await bioService.listPages()).toMatchObject([
+      { slug: "cv", project: "Mine", main_photo: true },
+    ])
+  })
+
   it("changes folders only for those who can edit", async () => {
     poolHolder.current = await resetDatabase()
     const { id } = await bioService.createPage("cv")

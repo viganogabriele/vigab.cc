@@ -1,6 +1,8 @@
 import { revalidateTag, unstable_cache } from "next/cache"
 import { cache } from "react"
+import { withMainPhoto } from "./bio-photo"
 import { bioService } from "./bio-service"
+import type { RootBioPage } from "./schemas"
 
 export { selectVisibleBlocks } from "./bio-visibility"
 
@@ -39,9 +41,23 @@ export async function getBioPagesCached(now = new Date()) {
 
 const readPageCached = unstable_cache(
   (slug: string | null) => bioService.getPublicPage(slug),
-  ["bio-page-v15"],
+  ["bio-page-v16"],
   options
 )
+
+/**
+ * A page with the photo it shows. It is looked up at every visit and never
+ * stored, so it follows the main page, also when that one is scheduled, taken
+ * offline or locked: then there is no photo.
+ */
+export async function withShownPhoto(
+  slug: string | null,
+  page: RootBioPage["page"]
+): Promise<RootBioPage["page"]> {
+  return slug && page.main_photo
+    ? withMainPhoto(page, (await getBioPageCached(null))?.page ?? null)
+    : page
+}
 
 /** What visitors get at an address now; `null` is the main page. */
 export const getPublicBioCached = cache(async (slug: string | null) => {
@@ -56,7 +72,7 @@ export const getPublicBioCached = cache(async (slug: string | null) => {
   if (!shown?.page.is_published) return null
   return {
     ...access,
-    page: shown.page,
+    page: await withShownPhoto(slug, shown.page),
     blocks: shown.blocks,
     takeover:
       takeover && (!takeover.until || now < new Date(takeover.until))

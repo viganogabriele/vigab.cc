@@ -13,7 +13,7 @@ import {
   bioFolderSchema,
   bioFoldersSchema,
   bioIdSchema,
-  bioMoveSchema,
+  bioMoveFields,
   bioPagePatchSchema,
   bioPageQuerySchema,
   bioSettingsPatchSchema,
@@ -350,7 +350,7 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "create_bio_page",
-    "Create a draft bio page at /p/<slug>: empty with the profile and look of the main one, a copy of another page (from: its slug, null for the main one), or from a whole document.",
+    "Create a draft bio page at /p/<slug>: empty with the profile and look of the main one, whose photo it follows (main_photo), a copy of another page (from: its slug, null for the main one), or from a whole document.",
     WRITE,
     {
       slug: bioSlugSchema,
@@ -362,9 +362,9 @@ export function createMcpServer(api: ApiCall, domain: string) {
   )
   tool(
     "move_bio_pages",
-    "Put bio pages in a project, which the editor shows as a folder. null takes them out of theirs. The main page has update_bio_settings.",
+    "Change many bio pages at once: put them in a project, which the editor shows as a folder (null takes them out of theirs), or make them show the photo of the main page (main_photo). Only what is given changes. The main page has update_bio_settings.",
     DESTRUCTIVE,
-    bioMoveSchema.shape,
+    bioMoveFields.shape,
     (input) => api("PATCH", "/bio/pages", input)
   )
   tool(
