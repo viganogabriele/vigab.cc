@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, test } from "vitest"
 import { BIO_THEMES, bioStyleSchema } from "@/lib/validations"
 import {
   BIO_OTHER_PALETTES,
@@ -6,6 +6,7 @@ import {
   BRAND_COLORS,
   getAccentTextColor,
   getBioHref,
+  pagePhoto,
   resolveBioLook,
   resolveBioTheme,
   splitBioSections,
@@ -182,4 +183,34 @@ it("keeps every theme on the side that was chosen", () => {
         scheme === "dark" ? "#ffffff" : "#000000"
       )
     }
+})
+
+test("shows the photo without background only when the look asks and it exists", () => {
+  const avatar_url = "/bio-assets/full.webp"
+  const avatar_cutout_url = "/bio-assets/cutout.webp"
+  const style = bioStyleSchema.parse({ photo: "cutout" })
+
+  expect(pagePhoto({ avatar_url, avatar_cutout_url, style })).toEqual({
+    url: avatar_cutout_url,
+    cutout: true,
+  })
+  expect(pagePhoto({ avatar_url, avatar_cutout_url: null, style }).url).toBe(
+    avatar_url
+  )
+  expect(
+    pagePhoto({
+      avatar_url,
+      avatar_cutout_url,
+      style: bioStyleSchema.parse({}),
+    }).url
+  ).toBe(avatar_url)
+})
+
+test("shows no photo without background once the main one is removed", () => {
+  const style = bioStyleSchema.parse({ photo: "cutout" })
+  const avatar_cutout_url = "/bio-assets/cutout.webp"
+
+  expect(
+    pagePhoto({ avatar_url: null, avatar_cutout_url, style }).url
+  ).toBeNull()
 })

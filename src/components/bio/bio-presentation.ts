@@ -1060,9 +1060,29 @@ export function resolveBioLook(
   }
 }
 
+/**
+ * The profile photo of a page: without background only if its look asks for it.
+ * Everything that crops the photo or fills a shape with it uses `avatar_url`.
+ */
+export function pagePhoto({
+  avatar_url,
+  avatar_cutout_url,
+  style,
+}: Pick<BioPage, "avatar_url" | "avatar_cutout_url" | "style">) {
+  const cutout = style.photo === "cutout" && !!avatar_url && !!avatar_cutout_url
+  return { url: cutout ? avatar_cutout_url : avatar_url, cutout }
+}
+
 /** The same for two pages with the same colors and background. */
 export function sceneOf(
-  page: Pick<BioPage, "theme_preset" | "accent_color" | "style" | "avatar_url">
+  page: Pick<
+    BioPage,
+    | "theme_preset"
+    | "accent_color"
+    | "style"
+    | "avatar_url"
+    | "avatar_cutout_url"
+  >
 ) {
   const { vars, attributes } = resolveBioLook(page)
   const background = attributes["data-background"]

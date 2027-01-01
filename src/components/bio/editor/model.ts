@@ -659,6 +659,11 @@ export function fromDocument(document: StoredBioDocument, current: Doc): Doc {
   return {
     page: pageBody({
       ...document.page,
+      // Documents from before it existed lack it, and saving keeps the stored one.
+      avatar_cutout_url:
+        document.page.avatar_cutout_url === undefined
+          ? current.page.avatar_cutout_url
+          : document.page.avatar_cutout_url,
       is_published: current.page.is_published,
     }),
     blocks: document.blocks.map(({ id, fields }) => {

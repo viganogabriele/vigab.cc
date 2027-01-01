@@ -24,6 +24,7 @@ const page: BioPageViewProps["page"] = {
   layout_mode: "bento",
   theme_preset: "minimal-dark",
   avatar_url: "/bio-assets/me.png",
+  avatar_cutout_url: null,
   avatar_alt: "",
   vcard: null,
   accent_color: null,

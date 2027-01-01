@@ -35,7 +35,9 @@ const MAX_BYTES = 1024 * 1024
 export async function uploadImage(
   file: File,
   maxSize: number,
-  type = "image/webp"
+  type = "image/webp",
+  /** Shrink further rather than fall back to JPEG, which has no transparency. */
+  transparent = false
 ) {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw Error("This file is not an image the browser can read.")
@@ -50,7 +52,7 @@ export async function uploadImage(
       canvas
         .getContext("2d")
         ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await encode(canvas, type)
+      const blob = await encode(canvas, type, transparent)
       if (blob.size > MAX_BYTES) continue
       const { url } = await request("bio/assets", "POST", {
         data: await toBase64(blob),
@@ -80,13 +82,17 @@ export async function fetchCover(url: string): Promise<string> {
   return (await request("bio/covers", "POST", { url })).url
 }
 
-async function encode(canvas: HTMLCanvasElement, type: string) {
+async function encode(
+  canvas: HTMLCanvasElement,
+  type: string,
+  transparent: boolean
+) {
   const toBlob = (format: string) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, 0.86))
   // Safari cannot write WebP and returns a PNG, which can be over the limit.
   const wanted = await toBlob(type)
   const blob =
-    wanted && wanted.type !== type && wanted.size > MAX_BYTES
+    !transparent && wanted && wanted.type !== type && wanted.size > MAX_BYTES
       ? await toBlob("image/jpeg")
       : wanted
   if (!blob) throw Error("The browser could not convert this image.")

@@ -455,7 +455,19 @@ export function DesignPanel({
                 mini("header", value, "header", 110)
               )
             )}
+            {page.avatar_url && page.avatar_cutout_url && (
+              <Choice
+                label="Photo"
+                value={style.photo}
+                options={[
+                  { value: "full", label: "With background" },
+                  { value: "cutout", label: "Without background" },
+                ]}
+                onChange={(photo) => setStyle({ photo })}
+              />
+            )}
             {page.avatar_url &&
+              !(style.photo === "cutout" && page.avatar_cutout_url) &&
               !["hero", "frame"].includes(current("header")) && (
                 <Choice
                   label="Photo shape"

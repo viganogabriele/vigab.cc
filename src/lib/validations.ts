@@ -781,6 +781,8 @@ export const bioStyleSchema = z.object({
   /** "tilt" lets cards lean towards the pointer. */
   depth: z.enum(["auto", "flat", "tilt"]).default("auto"),
   avatar_shape: z.enum(["squircle", "circle", "square"]).default("squircle"),
+  /** "cutout" shows the photo without background, if the page has one. */
+  photo: z.enum(["full", "cutout"]).default("full"),
   socials: z.enum(["labels", "icons"]).default("labels"),
   profile: z.enum(["side", "top"]).default("side"),
   motion: z.boolean().default(true),
@@ -881,6 +883,8 @@ export const bioPageSchema = z
     badge_text: z.string().max(80).nullable().default(null),
     bio: z.string().max(500).default(""),
     avatar_url: imageUrl.nullable().default(null),
+    // Optional, so a save from an editor without it keeps the stored one.
+    avatar_cutout_url: imageUrl.nullable().optional(),
     avatar_alt: z.string().max(140).default(""),
     style: bioStyleSchema.default({}),
     vcard: bioVcardSchema.nullable().default(null),
