@@ -11,7 +11,15 @@ describe("bio extras", () => {
     const pool = await resetDatabase()
     const bio = new BioService({ pool })
     const analytics = new AnalyticsService({ pool, secret: "test" })
-    const vcard = { email: "a@b.it", phone: "", organization: "", title: "" }
+    const vcard = {
+      email: "a@b.it",
+      phone: "",
+      organization: "",
+      title: "",
+      linkedin: "",
+      github: "",
+      note: "",
+    }
     const page = await bio.upsertBioPage({ display_name: "A", vcard })
     expect((await bio.getBioPage())?.page.vcard).toEqual(vcard)
 
@@ -145,5 +153,33 @@ describe("bio extras", () => {
     expect(card).toContain("FN:Ada\\; L\r\n")
     expect(card).toContain("ORG:A\\, B\\nC\r\n")
     expect(card).not.toContain("EMAIL")
+    expect(card).not.toContain("PHOTO")
+  })
+
+  it("puts name, profiles, note and photo in the vcard", () => {
+    const photo = new Uint8Array(200).fill(7)
+    const card = buildVcard(
+      "Ada King Viganò",
+      "https://x.it",
+      {
+        linkedin: "linkedin.com/in/ada",
+        github: "nonsense",
+        note: "è ".repeat(60),
+      },
+      photo
+    )
+    for (const line of card.split("\r\n"))
+      expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75)
+    const whole = card.replace(/\r\n /g, "")
+    expect(whole).toContain("N:Viganò;Ada King;;;\r\n")
+    expect(whole).toContain(
+      "item1.URL:https://linkedin.com/in/ada\r\nitem1.X-ABLabel:LinkedIn\r\n"
+    )
+    expect(whole).not.toContain("nonsense")
+    expect(whole).toContain(`NOTE:${"è ".repeat(60).trim()}\r\n`)
+    expect(whole).toContain(
+      `PHOTO;ENCODING=b;TYPE=JPEG:${Buffer.from(photo).toString("base64")}\r\n`
+    )
+    expect(buildVcard("Ada", "https://x.it", {})).toContain("N:;Ada;;;\r\n")
   })
 })

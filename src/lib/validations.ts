@@ -830,6 +830,8 @@ export const bioStyleSchema = z.object({
   search: z.boolean().default(false),
   /** Name of the page in the menu that joins the pages; empty is not in it. */
   menu: z.string().max(24).default(""),
+  /** "icon" puts Save contact in the row of the social icons. */
+  contact_button: z.enum(["label", "icon"]).default("label"),
   /** Link to the main bio page (`/`) next to Save contact (non-main pages only). */
   home_link: z.boolean().default(false),
 })
@@ -853,6 +855,9 @@ export const bioVcardSchema = z
     phone: z.string().max(40).default(""),
     organization: z.string().max(100).default(""),
     title: z.string().max(100).default(""),
+    linkedin: z.string().max(200).default(""),
+    github: z.string().max(200).default(""),
+    note: z.string().max(300).default(""),
   })
   .strict()
 export type BioVcard = z.infer<typeof bioVcardSchema>

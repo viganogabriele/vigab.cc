@@ -839,7 +839,29 @@ describe("profile actions", () => {
     phone: "",
     organization: "",
     title: "",
+    linkedin: "",
+    github: "",
+    note: "",
   }
+
+  it("can show Save contact as an icon next to the social links", () => {
+    const html = renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          slug: null,
+          lang: "en",
+          vcard,
+          style: bioStyleSchema.parse({ contact_button: "icon" }),
+        }}
+        blocks={[]}
+      />
+    )
+    expect(html).toMatch(
+      /<li><a[^>]+href="\/contact\.vcf" aria-label="Save contact"[^>]+data-icon-only="true"/
+    )
+    expect(html).not.toContain("Save contact</a>")
+  })
 
   it("shows icons on Save contact and on the All my links button of other pages", () => {
     const itHtml = renderToStaticMarkup(

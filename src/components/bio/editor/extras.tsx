@@ -22,12 +22,23 @@ import { accentOf, pageQrStyle } from "../page-qr"
 import { SHARE_APPS } from "../share-apps"
 import { BlockGlyph, Choice, Field, More, SwitchField } from "./fields"
 
-const emptyVcard = { email: "", phone: "", organization: "", title: "" }
+const emptyVcard = {
+  email: "",
+  phone: "",
+  organization: "",
+  title: "",
+  linkedin: "",
+  github: "",
+  note: "",
+}
 const vcardFields = [
   ["email", "Email", 140],
   ["phone", "Phone", 40],
   ["organization", "Organization", 100],
   ["title", "Job title", 100],
+  ["linkedin", "LinkedIn address", 200],
+  ["github", "GitHub address", 200],
+  ["note", "Note", 300],
 ] as const
 
 const languages: Record<string, string> = {
@@ -186,9 +197,21 @@ export function Extras({
       <More title="Save contact button" summary={page.vcard ? "On" : "Off"}>
         <SwitchField
           label="Show it on the page"
-          hint="Visitors can download these details. Everything here is public."
+          hint="Visitors can download these details, with the photo of your main page. Everything here is public."
           checked={page.vcard !== null}
           onChange={(on) => update({ vcard: on ? emptyVcard : null })}
+        />
+        <SwitchField
+          label="As an icon"
+          hint={
+            page.vcard
+              ? "Next to your social links, instead of the words."
+              : "Works once the button is on."
+          }
+          checked={style.contact_button === "icon"}
+          onChange={(icon) =>
+            setStyle({ contact_button: icon ? "icon" : "label" })
+          }
         />
         {page.vcard &&
           vcardFields.map(([key, label, max]) => (

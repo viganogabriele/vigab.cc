@@ -34,6 +34,13 @@ const singleLine = (value: string) => value.replace(/[\r\n]+/g, "").trim()
 const digits = (phone: string) =>
   phone.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "")
 
+/** The last word is the surname; a single word is a first name. */
+export function splitName(name: string) {
+  const words = name.trim().split(/\s+/)
+  const last = words.length > 1 ? (words.pop() ?? "") : ""
+  return { first: words.join(" "), last }
+}
+
 /** Text to put in the code, or null while something needed is missing. */
 export function qrText(content: QrContent): string | null {
   switch (content.kind) {
@@ -50,14 +57,13 @@ export function qrText(content: QrContent): string | null {
     }
     case "contact": {
       if (!content.name.trim()) return null
-      const words = content.name.trim().split(/\s+/)
-      const last = words.length > 1 ? words.pop() : ""
+      const { first, last } = splitName(content.name)
       const url = singleLine(content.url)
       const phone = digits(content.phone)
       const lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
-        `N:${vcard(last ?? "")};${vcard(words.join(" "))};;;`,
+        `N:${vcard(last)};${vcard(first)};;;`,
         `FN:${vcard(content.name.trim())}`,
         content.organization && `ORG:${vcard(content.organization)}`,
         content.title && `TITLE:${vcard(content.title)}`,
