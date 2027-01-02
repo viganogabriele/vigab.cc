@@ -5908,6 +5908,41 @@ button.socialLink {
   }
 }
 
+/* Next to the profile on a small laptop, a wide card has no room for words and
+   object side by side: names would break in the middle. */
+@container bio-page (min-width: 1024px) and (max-width: 1259px) {
+  .page[data-spacing="compact"]:not(
+      [data-header="poster"],
+      [data-header="frame"]
+    )
+    .layout[data-layout="bento"][data-profile="side"]
+    .card[data-object][data-size="2x1"]:not([data-cards="ticket"]) {
+    --room: calc(var(--cell) * 0.56);
+    padding-block-start: calc(var(--room) + 8px);
+
+    .object {
+      inset: 8px 8px auto;
+      inline-size: auto;
+      block-size: var(--room);
+    }
+
+    .cardCopy {
+      max-inline-size: none;
+    }
+  }
+
+  .page[data-spacing="compact"]:not(
+      [data-header="poster"],
+      [data-header="frame"],
+      [data-font="elegant"]
+    )
+    .layout[data-layout="bento"][data-profile="side"]
+    .card[data-size="1x2"]
+    .cardTitle {
+    font-size: 1.125rem;
+  }
+}
+
 /* With enough width, a list goes beside the profile. */
 @container bio-page (min-width: 900px) {
   .page[data-spacing="compact"]:not(
@@ -6998,6 +7033,11 @@ button.socialLink {
 
   &[data-size="4x1"] .globe {
     inset-inline-end: 2%;
+  }
+
+  /* It fades towards the words, which stand on its edge. */
+  &[data-size="2x1"] .globe {
+    mask-image: linear-gradient(90deg, transparent 12%, #000 58%);
   }
 
   /* The whole card. It fades under the words. */
