@@ -115,7 +115,7 @@ export async function fitImage(data: Buffer): Promise<Buffer> {
     const fitted = await sharp(data, { limitInputPixels: MAX_IMAGE_PIXELS })
       .rotate()
       .resize(side, side, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 86 })
+      .webp({ quality: 90 })
       .toBuffer()
       .catch(unreadable)
     if (fitted.length <= MAX_ASSET_BYTES) return fitted
