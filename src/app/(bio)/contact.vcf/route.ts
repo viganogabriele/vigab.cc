@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache"
 import sharp from "sharp"
 import { env } from "@/env"
 import { MAX_IMAGE_PIXELS } from "@/lib/bio-assets"
@@ -27,10 +28,11 @@ const PHOTO_STEPS = [
 
 /**
  * The whole photo as a JPEG, the one format every phone reads. Phones show it as
- * large as the screen, so it must stay sharp there.
+ * large as the screen, so it must stay sharp there. It takes a second or two to
+ * make, and an address always holds the same image, so it is kept.
  */
-async function contactPhoto(url: string | null) {
-  try {
+const jpegCached = unstable_cache(
+  async (url: string) => {
     const asset = await readBioAsset(url)
     if (!asset) return null
     for (const [side, quality] of PHOTO_STEPS) {
@@ -42,9 +44,19 @@ async function contactPhoto(url: string | null) {
         .flatten({ background: "#ffffff" })
         .jpeg({ quality, mozjpeg: true })
         .toBuffer()
-      if (photo.length <= MAX_PHOTO_BYTES) return photo
+      if (photo.length <= MAX_PHOTO_BYTES) return photo.toString("base64")
     }
     return null
+  },
+  // Change it together with the steps above.
+  ["contact-photo-v1"],
+  { revalidate: 30 * 24 * 3600 }
+)
+
+async function contactPhoto(url: string | null) {
+  try {
+    const photo = url && (await jpegCached(url))
+    return photo ? Buffer.from(photo, "base64") : null
   } catch (error) {
     // The contact is worth saving without its photo too.
     console.error("Contact photo failed", error)
