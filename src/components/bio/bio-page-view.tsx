@@ -1,4 +1,4 @@
-import { QrCode } from "lucide-react"
+import { Link2, QrCode, UserPlus } from "lucide-react"
 import Image, { getImageProps } from "next/image"
 import { type CSSProperties, type ReactNode, useId } from "react"
 import { type BioEmbed, parseEmbed } from "@/lib/bio-embeds"
@@ -963,6 +963,7 @@ export function BioPageView({
     : "Show the QR code and share"
   const shareIcon = page.style.share && page.style.share_button === "icon"
   const shareWord = page.style.share && !shareIcon
+  const homeLink = Boolean(page.slug && page.style.home_link)
   const photoButton = sharePhoto && (
     <ShareTrigger className={styles.photoButton} label={shareLabel}>
       <span aria-hidden="true" />
@@ -1152,11 +1153,18 @@ export function BioPageView({
               )
             }
           />
-          {(page.vcard || shareWord || otherLang) && (
+          {(contact || homeLink || shareWord || otherLang) && (
             <div className={styles.actions}>
               {contact && (
                 <a className={styles.socialLink} href={contact}>
+                  <UserPlus aria-hidden="true" />
                   {italian ? "Salva contatto" : "Save contact"}
+                </a>
+              )}
+              {homeLink && (
+                <a className={styles.socialLink} href="/">
+                  <Link2 aria-hidden="true" />
+                  {italian ? "Tutti i miei link" : "All my links"}
                 </a>
               )}
               {shareWord && (

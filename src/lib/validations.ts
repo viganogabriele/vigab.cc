@@ -830,6 +830,8 @@ export const bioStyleSchema = z.object({
   search: z.boolean().default(false),
   /** Name of the page in the menu that joins the pages; empty is not in it. */
   menu: z.string().max(24).default(""),
+  /** Link to the main bio page (`/`) next to Save contact (non-main pages only). */
+  home_link: z.boolean().default(false),
 })
 export type BioStyle = z.infer<typeof bioStyleSchema>
 

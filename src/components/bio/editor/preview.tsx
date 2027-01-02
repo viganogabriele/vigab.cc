@@ -163,6 +163,7 @@ function sizesOn(
 }
 
 export function Preview({
+  slug,
   doc,
   links,
   selected,
@@ -175,6 +176,7 @@ export function Preview({
 }: {
   /** Shown at the end of the toolbar. */
   children?: ReactNode
+  slug?: string | null
   doc: Doc
   links?: BioLinks
   /** A block key, or "profile". */
@@ -517,8 +519,8 @@ export function Preview({
               <BioPageView
                 page={
                   both
-                    ? shown.page
-                    : { ...shown.page, style: { ...style, scheme: side } }
+                    ? { ...shown.page, slug }
+                    : { ...shown.page, slug, style: { ...style, scheme: side } }
                 }
                 domain={domain}
                 blocks={blocks}

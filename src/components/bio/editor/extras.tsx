@@ -56,9 +56,11 @@ const qrNames: Record<(typeof QR_DOTS)[number], string> = {
 
 /** What the whole page can offer, each with its state in sight. */
 export function Extras({
+  slug,
   page,
   update,
 }: {
+  slug: string | null
   page: BioPagePutInput
   update: (change: Partial<BioPagePutInput>, tag?: string) => void
 }) {
@@ -213,6 +215,19 @@ export function Extras({
             </Field>
           ))}
       </More>
+      {slug && (
+        <More
+          title="All my links button"
+          summary={style.home_link ? "On" : "Off"}
+        >
+          <SwitchField
+            label="Show it on the page"
+            hint="Opens your main bio page, next to Save contact."
+            checked={style.home_link}
+            onChange={(home_link) => setStyle({ home_link })}
+          />
+        </More>
+      )}
       <More
         title="Languages"
         summary={[page.lang, translation?.lang]

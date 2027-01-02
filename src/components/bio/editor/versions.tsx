@@ -112,6 +112,7 @@ export function Versions({
             >
               {versions && shown ? (
                 <Preview
+                  slug={slug}
                   doc={{ ...shown, page: shownPage(shown.page) }}
                   links={links}
                   selected={null}
