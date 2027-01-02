@@ -3274,6 +3274,22 @@
     }
   }
 
+  /* In the middle and as tall as the card, with the words beside it. */
+  &[data-centered]:not([data-cards="ticket"]):is(
+    [data-size="2x1"],
+    [data-size="4x1"]
+  ) {
+    .object {
+      /* On a narrow card, a little further on, to leave the words some room. */
+      inset: 8px 8px 8px max(8px, 88px - 22.5%);
+      inline-size: auto;
+    }
+
+    .cardCopy {
+      max-inline-size: 36%;
+    }
+  }
+
   &[data-cards="ticket"]:is([data-size="2x1"], [data-size="4x1"]) {
     --object-end: 80px;
 

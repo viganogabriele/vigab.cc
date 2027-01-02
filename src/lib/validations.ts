@@ -695,6 +695,8 @@ export const bioBlockLookSchema = z
     corners: cardCorners,
     /** Shows the picture, or the icon, on something in 3D. */
     object: cardObject,
+    /** On a wide card it stands in the middle and larger, not at the end. */
+    centered: z.boolean().optional(),
     second: imageUrl.optional(),
     third: imageUrl.optional(),
     phone_image: imageUrl.optional(),
