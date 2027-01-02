@@ -78,6 +78,7 @@ export function MiniPage({
               ...page.style,
               motion: false,
               share: false,
+              home_link: false,
               // A thumbnail shows one side, also of a page with two.
               scheme:
                 page.style.scheme === "auto" ? "theme" : page.style.scheme,

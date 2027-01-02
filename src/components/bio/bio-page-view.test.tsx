@@ -832,3 +832,74 @@ it('marks direct external social links with rel="me" on the root page only', () 
   )
   expect(subHtml).not.toContain('rel="me"')
 })
+
+describe("profile actions", () => {
+  const vcard = {
+    email: "ada@example.com",
+    phone: "",
+    organization: "",
+    title: "",
+  }
+
+  it("shows icons on Save contact and on the All my links button of other pages", () => {
+    const itHtml = renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          slug: "meet",
+          lang: "it",
+          vcard,
+          style: bioStyleSchema.parse({ home_link: true }),
+        }}
+        blocks={[]}
+      />
+    )
+    expect(itHtml).toMatch(
+      /href="\/contact\.vcf\?page=meet"><svg[^>]+aria-hidden="true"[^>]*>.*<\/svg>Salva contatto<\/a>/
+    )
+    expect(itHtml).toMatch(
+      /href="\/"><svg[^>]+aria-hidden="true"[^>]*>.*<\/svg>Tutti i miei link<\/a>/
+    )
+
+    const enHtml = renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          slug: "meet",
+          lang: "en",
+          vcard,
+          style: bioStyleSchema.parse({ home_link: true }),
+        }}
+        blocks={[]}
+      />
+    )
+    expect(enHtml).toMatch(
+      /href="\/contact\.vcf\?page=meet"><svg[^>]+aria-hidden="true"[^>]*>.*<\/svg>Save contact<\/a>/
+    )
+    expect(enHtml).toMatch(
+      /href="\/"><svg[^>]+aria-hidden="true"[^>]*>.*<\/svg>All my links<\/a>/
+    )
+  })
+
+  it("leaves the home link out on the main page and when turned off", () => {
+    const mainHtml = renderToStaticMarkup(
+      <BioPageView
+        page={{
+          ...page,
+          slug: null,
+          style: bioStyleSchema.parse({ home_link: true }),
+        }}
+        blocks={[]}
+      />
+    )
+    expect(mainHtml).not.toContain('href="/"')
+
+    const offHtml = renderToStaticMarkup(
+      <BioPageView
+        page={{ ...page, slug: "meet", style: bioStyleSchema.parse({}) }}
+        blocks={[]}
+      />
+    )
+    expect(offHtml).not.toContain('href="/"')
+  })
+})

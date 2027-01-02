@@ -15,6 +15,7 @@ import { Order } from "./order"
 
 /** Mirrors the page from top to bottom: you, your icons, then the cards. */
 export function ContentPanel({
+  slug,
   page,
   blocks,
   add,
@@ -22,6 +23,7 @@ export function ContentPanel({
   update,
   ...order
 }: Omit<React.ComponentProps<typeof Order>, "counts" | "id"> & {
+  slug: string | null
   page: BioPagePutInput
   add: (placement: Placement) => void
   editProfile: () => void
@@ -150,7 +152,7 @@ export function ContentPanel({
         </p>
       )}
       <div className="[&_summary]:mx-0">
-        <Extras page={page} update={update} />
+        <Extras slug={slug} page={page} update={update} />
       </div>
       {clicks.error && (
         <p className="text-xs text-muted-foreground">

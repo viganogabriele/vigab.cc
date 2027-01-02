@@ -797,6 +797,7 @@ function Editor({
                 ) : (
                   <ContentPanel
                     {...listActions}
+                    slug={slug}
                     page={shown}
                     blocks={blocks}
                     add={startAdding}
@@ -840,6 +841,7 @@ function Editor({
           )}
         >
           <Preview
+            slug={slug}
             doc={{ ...draft, page: shown }}
             links={links}
             selected={tab === "content" ? selected : null}
