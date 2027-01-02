@@ -32,11 +32,10 @@ export async function GET(request: Request) {
   const page = (await getOpenedBio(slug))?.page
   if (!page?.vcard) return new Response("Not found", { status: 404 })
 
-  // Another page can be named after its subject; the contact is its owner.
-  const main = slug ? (await getBioPageCached(null))?.page : null
-  const name = main?.display_name ?? page.display_name
-  // A main page with a password does not show its photo here either.
-  const owner = slug ? (await getOpenedBio(null))?.page : page
+  // Another page can be named after its subject; the contact is its owner. A
+  // main page with a password gives neither its name nor its photo elsewhere.
+  const owner = slug ? (await getBioPageCached(null))?.page : page
+  const name = owner?.display_name ?? page.display_name
   const photo = await contactPhoto(owner?.avatar_url ?? null)
 
   return new Response(
