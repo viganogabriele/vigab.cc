@@ -7,6 +7,10 @@ import { BIO_IMAGE_HOSTS } from "./src/lib/validations"
 const ANALYZE_AND_PROFILE = !!process.env.ANALYZE
 const withBundleAnalyzer = bundleAnalyzer({ enabled: ANALYZE_AND_PROFILE })
 
+// pnpm installs the glibc and the musl build of sharp, 19 MB each. Vercel runs
+// glibc; the Docker image is Alpine, so elsewhere both are kept.
+const SHARP_PLATFORM = process.env.VERCEL ? "linux-*" : "linux*"
+
 const nextConfig: NextConfig = {
   // Vercel handles packaging/tracing natively; keep standalone for Docker/self-hosted builds.
   output: process.env.VERCEL ? undefined : "standalone",
@@ -16,9 +20,9 @@ const nextConfig: NextConfig = {
   // links pnpm makes, through which sharp finds its binary and libvips.
   outputFileTracingIncludes: {
     "/**": [
-      "./node_modules/.pnpm/@img+sharp-linux*/node_modules/@img/sharp-linux*/**/*",
-      "./node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/**/*",
-      "./node_modules/.pnpm/@img+sharp-linux*/node_modules/@img/sharp-libvips-*",
+      `./node_modules/.pnpm/@img+sharp-${SHARP_PLATFORM}/node_modules/@img/sharp-linux*/**/*`,
+      `./node_modules/.pnpm/@img+sharp-libvips-${SHARP_PLATFORM}/node_modules/@img/sharp-libvips-*/**/*`,
+      `./node_modules/.pnpm/@img+sharp-${SHARP_PLATFORM}/node_modules/@img/sharp-libvips-*`,
       "./node_modules/.pnpm/sharp@*/node_modules/@img/*",
     ],
   },
