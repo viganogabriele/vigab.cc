@@ -9,16 +9,19 @@ import { getOpenedBio } from "../opened"
 
 export const dynamic = "force-dynamic"
 
-/** The whole photo as a small JPEG, the one format every phone reads. */
+/**
+ * The whole photo as a JPEG, the one format every phone reads. Phones show it as
+ * large as the screen, so it must stay sharp there.
+ */
 async function contactPhoto(url: string | null) {
   try {
     const asset = await readBioAsset(url)
     if (!asset) return null
     return await sharp(asset.data, { limitInputPixels: MAX_IMAGE_PIXELS })
       .rotate()
-      .resize(600, 600, { fit: "inside", withoutEnlargement: true })
+      .resize(1400, 1400, { fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#ffffff" })
-      .jpeg({ quality: 82 })
+      .jpeg({ quality: 90, chromaSubsampling: "4:4:4" })
       .toBuffer()
   } catch (error) {
     // The contact is worth saving without its photo too.
