@@ -371,6 +371,7 @@ export function DesignPanel({
                     share_apps: style.share_apps,
                     search: style.search,
                     menu: style.menu,
+                    contact_button: style.contact_button,
                     home_link: style.home_link,
                   },
                 })

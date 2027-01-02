@@ -557,6 +557,9 @@ describe("/.well-known/webfinger", () => {
         phone: "",
         organization: "",
         title: "",
+        linkedin: "",
+        github: "",
+        note: "",
       },
     })
     revalidateBio()

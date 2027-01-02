@@ -167,12 +167,15 @@ const embedIcons = {
 function SocialLinks({
   blocks,
   iconsOnly,
+  contact,
   share,
   verifyIdentity,
   domain,
 }: {
   blocks: readonly Block[]
   iconsOnly: boolean
+  /** The icon that saves the contact, when the page has it here. */
+  contact: ReactNode
   /** The QR code icon, when the page has it here. */
   share: ReactNode
   /** Root bio page: mark direct external profiles with `rel="me"`. */
@@ -208,9 +211,10 @@ function SocialLinks({
     )
   })
 
-  return links.length > 0 || share ? (
+  return links.length > 0 || contact || share ? (
     <ul className={styles.socials}>
       {links}
+      {contact && <li>{contact}</li>}
       {share && <li>{share}</li>}
     </ul>
   ) : null
@@ -958,6 +962,8 @@ export function BioPageView({
   const contact = page.vcard
     ? `/contact.vcf${page.slug ? `?page=${page.slug}` : ""}`
     : null
+  const contactIcon = contact && page.style.contact_button === "icon"
+  const contactLabel = italian ? "Salva contatto" : "Save contact"
   const shareLabel = italian
     ? "Mostra il QR code e condividi"
     : "Show the QR code and share"
@@ -1139,6 +1145,21 @@ export function BioPageView({
             iconsOnly={page.style.socials === "icons"}
             verifyIdentity={!page.slug}
             domain={domain}
+            contact={
+              contactIcon && (
+                <a
+                  className={styles.socialLink}
+                  href={contact}
+                  aria-label={contactLabel}
+                  title={contactLabel}
+                  data-icon-only
+                >
+                  <span className={styles.icon}>
+                    <UserPlus aria-hidden="true" />
+                  </span>
+                </a>
+              )
+            }
             share={
               shareIcon && (
                 <ShareTrigger
@@ -1153,12 +1174,15 @@ export function BioPageView({
               )
             }
           />
-          {(contact || homeLink || shareWord || otherLang) && (
+          {((contact && !contactIcon) ||
+            homeLink ||
+            shareWord ||
+            otherLang) && (
             <div className={styles.actions}>
-              {contact && (
+              {contact && !contactIcon && (
                 <a className={styles.socialLink} href={contact}>
                   <UserPlus aria-hidden="true" />
-                  {italian ? "Salva contatto" : "Save contact"}
+                  {contactLabel}
                 </a>
               )}
               {homeLink && (
