@@ -50,7 +50,7 @@ export function ProfilePanel({
           <ImageField
             label="Photo"
             value={page.avatar_url}
-            maxSize={1400}
+            maxSize={2000}
             round
             onChange={(avatar_url) => update({ avatar_url })}
           />
@@ -59,7 +59,7 @@ export function ProfilePanel({
           <ImageField
             label="Photo without background"
             value={page.avatar_cutout_url ?? null}
-            maxSize={1400}
+            maxSize={2000}
             transparent
             onChange={(avatar_cutout_url) => update({ avatar_cutout_url })}
           />

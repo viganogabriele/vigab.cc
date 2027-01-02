@@ -181,7 +181,7 @@ it("refuses what is not an image", async () => {
     Buffer.from("%PDF-1.7"),
     Buffer.from("\x89PNG\r\n\x1a\nrest", "latin1"),
     // Cut halfway, and large enough to be decoded.
-    (await noise(1500, 900).jpeg().toBuffer()).subarray(0, 40_000),
+    (await noise(2100, 900).jpeg().toBuffer()).subarray(0, 40_000),
   ])
     expect((await send(authorization, body)).status).toBe(400)
   expect(await count()).toBe(0)
@@ -214,22 +214,22 @@ it("refuses files over the limit, also when they do not say their size", async (
 })
 
 it("shrinks large images whole, with their transparency", async () => {
-  const wide = await flat(2000, 1000, 0)
+  const wide = await flat(3000, 1500, 0)
     .composite([
-      { input: await flat(1000, 1000).png().toBuffer(), left: 0, top: 0 },
+      { input: await flat(1500, 1500).png().toBuffer(), left: 0, top: 0 },
     ])
     .png()
     .toBuffer()
   const image = sharp(await stored(await send(await permission(), wide)))
   expect(await image.metadata()).toMatchObject({
     format: "webp",
-    width: 1400,
-    height: 700,
+    width: 2000,
+    height: 1000,
     hasAlpha: true,
   })
   const { data, info } = await image.raw().toBuffer({ resolveWithObject: true })
-  const alphaAt = (x: number) => data[(350 * info.width + x) * 4 + 3]
-  expect([alphaAt(300), alphaAt(1100)]).toEqual([255, 0])
+  const alphaAt = (x: number) => data[(500 * info.width + x) * 4 + 3]
+  expect([alphaAt(400), alphaAt(1600)]).toEqual([255, 0])
 })
 
 it("turns photos upright and removes their metadata, even small ones", async () => {

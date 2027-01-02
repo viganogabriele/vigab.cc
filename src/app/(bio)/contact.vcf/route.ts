@@ -17,12 +17,12 @@ const MAX_PHOTO_BYTES = 180_000
 
 /** Size and quality to try, from the best, until the photo is small enough. */
 const PHOTO_STEPS = [
-  [1400, 90],
-  [1400, 86],
-  [1400, 80],
-  [1024, 82],
-  [800, 75],
-  [600, 65],
+  [2000, 86],
+  [2000, 78],
+  [2000, 70],
+  [1600, 76],
+  [1200, 76],
+  [800, 70],
 ] as const
 
 /**
@@ -40,7 +40,7 @@ async function contactPhoto(url: string | null) {
         .rotate()
         .resize(side, side, { fit: "inside", withoutEnlargement: true })
         .flatten({ background: "#ffffff" })
-        .jpeg({ quality, chromaSubsampling: "4:4:4" })
+        .jpeg({ quality, mozjpeg: true })
         .toBuffer()
       if (photo.length <= MAX_PHOTO_BYTES) return photo
     }
