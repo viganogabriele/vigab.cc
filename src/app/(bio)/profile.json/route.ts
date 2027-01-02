@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic"
 /** Machine-readable public profile of the root bio page (`/profile.json`). */
 export async function GET(request: Request) {
   const data = await getBioPageCached(null)
-  if (!data || data.visibility !== "public")
+  if (data?.visibility !== "public")
     return new Response("Not found", { status: 404 })
 
   const params = new URL(request.url).searchParams
