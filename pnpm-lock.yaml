@@ -146,8 +146,8 @@ importers:
         specifier: ^3.3.1
         version: 3.3.1
       use-debounce:
-        specifier: ^10.0.6
-        version: 10.0.6(react@19.1.0)
+        specifier: ^10.1.3
+        version: 10.1.3(react@19.1.0)
       zod:
         specifier: ^3.25.76
         version: 3.25.76(patch_hash=7cb1064c2bff6dc9ef04588c32b94d30ad79d4d37f1c8bb059d94b0d775a9ba0)
@@ -2773,8 +2773,8 @@ packages:
       '@types/react':
         optional: true
 
-  use-debounce@10.0.6:
-    resolution: {integrity: sha512-C5OtPyhAZgVoteO9heXMTdW7v/IbFI+8bSVKYCJrSmiWWCLsbUxiBSp4t9v0hNBTGY97bT72ydDIDyGSFWfwXg==}
+  use-debounce@10.1.3:
+    resolution: {integrity: sha512-lhvCO7O8m4vNztfFBL7I3Ox7XEXRgJ14md7Li6lHE3kWVEjLU2afCBD/uDCABJxxLDiAGcKWWHsKT+nV0IrBWg==}
     engines: {node: '>= 16.0.0'}
     peerDependencies:
       react: '*'
@@ -5274,7 +5274,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.1.12
 
-  use-debounce@10.0.6(react@19.1.0):
+  use-debounce@10.1.3(react@19.1.0):
     dependencies:
       react: 19.1.0
 
