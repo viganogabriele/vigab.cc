@@ -312,6 +312,16 @@ export function CardPicture({
           />
         ))
       )}
+      {(block.look?.object ?? "auto") !== "auto" && (
+        <SwitchField
+          label="In the middle of wide cards"
+          hint="Larger, with the words beside it. For cards with short words."
+          checked={!!block.look?.centered}
+          onChange={(on) =>
+            update({ look: withLook(block, { centered: on || undefined }) })
+          }
+        />
+      )}
       {block.bento_size.endsWith("x0") && (
         <p className="text-xs text-muted-foreground">
           Thin cards have no room for things in 3D.

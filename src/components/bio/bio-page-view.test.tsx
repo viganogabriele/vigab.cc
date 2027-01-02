@@ -656,6 +656,18 @@ describe("widgets", () => {
     )
   const object = { object: "cube" } as const
 
+  it("centers the object of a card only when there is one", () => {
+    const link = { direct_url: "https://example.com/" }
+    const look = (value: object) => bioBlockLookSchema.parse(value)
+    expect(
+      card({ ...link, look: look({ ...object, centered: true }) })
+    ).toContain('data-centered="true"')
+    expect(card({ ...link, look: look(object) })).not.toContain("data-centered")
+    expect(card({ ...link, look: look({ centered: true }) })).not.toContain(
+      "data-centered"
+    )
+  })
+
   it("keeps the color of the brand for objects without a picture", () => {
     const link = {
       direct_url: "https://example.com/",

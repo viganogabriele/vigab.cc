@@ -470,6 +470,7 @@ function BioCard({
     "data-own": cards ? true : undefined,
     "data-corners": corners,
     "data-object": object ?? undefined,
+    "data-centered": (object && block.look?.centered) || undefined,
     "data-screen": screens?.join(" "),
     "data-effect":
       block.look && block.look.effect !== "auto"
