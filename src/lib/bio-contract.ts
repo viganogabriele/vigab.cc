@@ -33,11 +33,8 @@ const c = initContract()
 
 const APIError = z.object({ error: z.string() })
 
-type WithoutDefault<T extends z.ZodTypeAny> = T extends z.ZodDefault<
-  infer Inner
->
-  ? Inner
-  : T
+type WithoutDefault<T extends z.ZodTypeAny> =
+  T extends z.ZodDefault<infer Inner> ? Inner : T
 
 type BioPagePutShape = {
   [K in keyof typeof bioPageSchema.shape]: WithoutDefault<

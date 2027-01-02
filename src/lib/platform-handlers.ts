@@ -46,7 +46,7 @@ async function fetchPdf(url: string) {
     blockedHosts,
     headers: { Accept: "application/pdf,*/*" },
   }).catch(() => null)
-  if (!response || response.status !== 200)
+  if (response?.status !== 200)
     throw new LinkEditError("This address did not answer with a file.")
   const name = new URL(response.url).pathname.split("/").at(-1) ?? ""
   return { name, data: response.body }

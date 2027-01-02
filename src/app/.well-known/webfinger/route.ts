@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     )
 
   const data = await getBioPageCached(null)
-  if (!data || data.visibility !== "public")
+  if (data?.visibility !== "public")
     return new Response("Not found", { status: 404 })
 
   const jrd = buildWebFinger(resource, data.page, env.DOMAIN)

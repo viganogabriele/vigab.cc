@@ -209,11 +209,11 @@
   --edge: rgb(255 255 255 / calc(0.07 + var(--light) * 0.6));
   --drop: calc(0.4 - var(--light) * 0.3);
   --bio-card-shadow:
-    inset 0 1px 0 var(--edge), 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 28px -18px
-    rgb(0 0 0 / var(--drop));
+    inset 0 1px 0 var(--edge), 0 1px 2px rgb(0 0 0 / 0.06),
+    0 12px 28px -18px rgb(0 0 0 / var(--drop));
   --bio-card-hover-shadow:
-    inset 0 1px 0 var(--edge), 0 2px 4px rgb(0 0 0 / 0.06), 0 26px 44px -22px
-    rgb(0 0 0 / calc(var(--drop) + 0.14));
+    inset 0 1px 0 var(--edge), 0 2px 4px rgb(0 0 0 / 0.06),
+    0 26px 44px -22px rgb(0 0 0 / calc(var(--drop) + 0.14));
 }
 
 /* Soft tiles in the color of where they lead. */
@@ -238,10 +238,10 @@
 
 .page {
   .card[data-cards="tile"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     --tint: var(--brand, var(--bio-surface));
     border-color: color-mix(
       in srgb,
@@ -298,8 +298,8 @@
   --bio-card-shadow:
     inset 0 1px 0 var(--shine), 0 18px 36px -22px rgb(0 0 0 / var(--drop));
   --bio-card-hover-shadow:
-    inset 0 1px 0 var(--shine), 0 30px 48px -24px
-    rgb(0 0 0 / calc(var(--drop) + 0.12));
+    inset 0 1px 0 var(--shine),
+    0 30px 48px -24px rgb(0 0 0 / calc(var(--drop) + 0.12));
 }
 
 .page .card[data-cards="glass"],
@@ -311,13 +311,13 @@
    the most expensive thing on the page: behind a moving background every card
    is blurred again in every frame. A denser glass makes up for it. */
 .page[data-cards="glass"]:is(
-    [data-background="plain"],
-    [data-background="glow"],
-    [data-background="aurora"],
-    [data-background="mesh"],
-    [data-background="photo"],
-    [data-background="orbs"]
-  ),
+  [data-background="plain"],
+  [data-background="glow"],
+  [data-background="aurora"],
+  [data-background="mesh"],
+  [data-background="photo"],
+  [data-background="orbs"]
+),
 .page:is(
     [data-background="plain"],
     [data-background="glow"],
@@ -356,7 +356,11 @@
     from var(--bio-accent) calc(l + (0.94 - l) * 0.5) calc(c * 0.68)
       calc(h - 25)
   );
-  --bio-card-background: color-mix(in srgb, var(--bio-surface) 40%, transparent);
+  --bio-card-background: color-mix(
+    in srgb,
+    var(--bio-surface) 40%,
+    transparent
+  );
   --bio-card-border: rgb(255 255 255 / calc(0.2 + var(--light) * 0.4));
 }
 
@@ -449,9 +453,8 @@
   }
 
   /* White on the dark screen. */
-  .layout[data-layout="bento"] .card[data-cards="clear"][data-kind="video"]:not(
-      [data-filled="true"]
-    ) {
+  .layout[data-layout="bento"]
+    .card[data-cards="clear"][data-kind="video"]:not([data-filled="true"]) {
     --ink-deep: #ffffff;
     --ink-bright: #ffffff;
     --icon-ink: #ffffff;
@@ -491,7 +494,8 @@
   }
 
   /* On the line of the timeline, which must not run through the drawing. */
-  .layout[data-layout] .card[data-cards="clear"][data-kind="experience"]
+  .layout[data-layout]
+    .card[data-cards="clear"][data-kind="experience"]
     .meta
     .icon {
     --size: 42px;
@@ -513,11 +517,11 @@
 
   /* Light gathers in the corners of the card under the pointer. */
   .card[data-cards="clear"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"],
-      [data-kind="experience"]
-    )::before {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"],
+    [data-kind="experience"]
+  )::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -584,10 +588,14 @@
 :is(.page, .card)[data-cards="hairline"] {
   --rule: color-mix(in srgb, var(--bio-text) 13%, transparent);
   --bio-card-border: var(--rule);
-  --bio-card-background: color-mix(in srgb, var(--bio-surface) 88%, transparent);
+  --bio-card-background: color-mix(
+    in srgb,
+    var(--bio-surface) 88%,
+    transparent
+  );
   --bio-card-hover-shadow:
-    0 24px 48px -24px rgb(0 0 0 / calc(0.7 - var(--light) * 0.45)), 0 0 36px
-    -4px color-mix(in srgb, var(--bio-accent) 20%, transparent);
+    0 24px 48px -24px rgb(0 0 0 / calc(0.7 - var(--light) * 0.45)),
+    0 0 36px -4px color-mix(in srgb, var(--bio-accent) 20%, transparent);
   /* What stands out is the color of the text, not the accent. */
   --bio-featured: var(--bio-text);
   --bio-on-featured: var(--bio-background);
@@ -626,10 +634,10 @@
 
 .page {
   .card[data-cards="hairline"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     background-image:
       radial-gradient(
         circle at 90% 50%,
@@ -719,7 +727,8 @@
   }
 
   /* The light runs along the edge when the pointer arrives. */
-  .layout[data-layout="bento"] .card[data-cards="hairline"]:not(
+  .layout[data-layout="bento"]
+    .card[data-cards="hairline"]:not(
       [data-kind="image"],
       [data-kind="experience"]
     )::before {
@@ -861,10 +870,10 @@
   }
 
   .card[data-cards="liquid"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     background-image: radial-gradient(
       ellipse 80% 55% at 18% -8%,
       rgb(255 255 255 / calc(0.2 + var(--light) * 0.5)),
@@ -920,17 +929,19 @@
   );
   --bio-card-border: transparent;
   --bio-card-shadow:
-    inset 0 2px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)), 0
-    var(--thick) 0 var(--side), 0 calc(var(--thick) + 14px) 26px -6px
+    inset 0 2px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)),
+    0 var(--thick) 0 var(--side),
+    0 calc(var(--thick) + 14px) 26px -6px
     oklch(from var(--bio-background) calc(l * 0.3) c h / 0.5);
   --bio-card-hover-shadow:
-    inset 0 2px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)), 0
-    calc(var(--thick) + 5px) 0 var(--side), 0 calc(var(--thick) + 34px) 40px
-    -8px oklch(from var(--bio-background) calc(l * 0.3) c h / 0.5);
+    inset 0 2px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)),
+    0 calc(var(--thick) + 5px) 0 var(--side),
+    0 calc(var(--thick) + 34px) 40px -8px
+    oklch(from var(--bio-background) calc(l * 0.3) c h / 0.5);
   --bio-chip-shadow:
-    inset 0 1.5px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)), 0 5px 0
-    var(--side), 0 12px 14px -5px
-    oklch(from var(--bio-background) calc(l * 0.3) c h / 0.45);
+    inset 0 1.5px 0 rgb(255 255 255 / calc(0.14 + var(--light) * 0.7)),
+    0 5px 0 var(--side),
+    0 12px 14px -5px oklch(from var(--bio-background) calc(l * 0.3) c h / 0.45);
 }
 
 .page[data-cards="slab"] {
@@ -966,10 +977,10 @@
 
 .page {
   .card[data-cards="slab"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     background-image: linear-gradient(
       rgb(255 255 255 / calc(0.07 + var(--light) * 0.5)),
       transparent 60%
@@ -1068,16 +1079,16 @@
   .layout[data-layout="bento"]
     .card[data-cards="ticket"]:is([data-size="2x1"], [data-size="4x1"]) {
     &:not(
-        [data-kind="image"],
-        [data-kind="experience"],
-        [data-kind="audio"],
-        [data-kind="video"],
-        [data-kind="booking"],
-        [data-kind="countdown"],
-        [data-kind="copy"],
-        [data-kind="text"],
-        [data-widget="qr"]
-      ) {
+      [data-kind="image"],
+      [data-kind="experience"],
+      [data-kind="audio"],
+      [data-kind="video"],
+      [data-kind="booking"],
+      [data-kind="countdown"],
+      [data-kind="copy"],
+      [data-kind="text"],
+      [data-widget="qr"]
+    ) {
       --stub: 74px;
       --tear: calc(100% - var(--stub));
       padding-inline-end: calc(var(--stub) + 14px);
@@ -1148,10 +1159,8 @@
   }
 
   /* Nothing to tear off a page of text, and no room for it in a list. */
-  .layout[data-layout] .card[data-cards="ticket"]:is(
-      [data-kind="text"],
-      [data-widget="qr"]
-    ),
+  .layout[data-layout]
+    .card[data-cards="ticket"]:is([data-kind="text"], [data-widget="qr"]),
   .layout[data-layout="list"]
     .card[data-cards="ticket"]:is(
       [data-kind="video"],
@@ -1174,14 +1183,14 @@
 
 /* See `--glass` above: there is nothing sharp behind these to blur. */
 .page[data-cards]:is(
-  [data-background="plain"],
-  [data-background="glow"],
-  [data-background="aurora"],
-  [data-background="mesh"],
-  [data-background="photo"],
-  [data-background="orbs"]
-)
-:is(.card[data-cards], .socials, .actions .socialLink, .profile .socialLink) {
+    [data-background="plain"],
+    [data-background="glow"],
+    [data-background="aurora"],
+    [data-background="mesh"],
+    [data-background="photo"],
+    [data-background="orbs"]
+  )
+  :is(.card[data-cards], .socials, .actions .socialLink, .profile .socialLink) {
   backdrop-filter: none;
 }
 
@@ -1597,7 +1606,8 @@
       circle at 72% 82%,
       color-mix(in srgb, var(--lit) 60%, #ffffff) 0,
       transparent 30%
-    ), radial-gradient(circle at 36% 26%, var(--lit) 8%, var(--base) 72%);
+    ),
+    radial-gradient(circle at 36% 26%, var(--lit) 8%, var(--base) 72%);
   will-change: transform;
 }
 
@@ -1745,16 +1755,16 @@
 
 /* Words outside the cards get darker, or lighter, where the page has color. */
 .page:is(
-  [data-background="aurora"],
-  [data-background="mesh"],
-  [data-background="photo"],
-  [data-background="horizon"],
-  [data-background="ring"],
-  [data-background="tunnel"],
-  [data-background="orbit"],
-  [data-background="stars"]
-)
-:is(.bio, .sectionHeader p) {
+    [data-background="aurora"],
+    [data-background="mesh"],
+    [data-background="photo"],
+    [data-background="horizon"],
+    [data-background="ring"],
+    [data-background="tunnel"],
+    [data-background="orbit"],
+    [data-background="stars"]
+  )
+  :is(.bio, .sectionHeader p) {
   color: color-mix(in srgb, var(--bio-muted) 25%, var(--bio-text));
 }
 
@@ -2065,7 +2075,7 @@
 
 /* Big headers size the name so that its longest word fills the line. */
 .page:is([data-header="hero"], [data-header="portrait"], [data-header="poster"])
-.profile {
+  .profile {
   container-type: inline-size;
 }
 
@@ -2272,7 +2282,11 @@
   inline-size: 112px;
   aspect-ratio: 4 / 5;
   border: 1px solid var(--rule);
-  border-block-end-color: color-mix(in srgb, var(--bio-accent) 45%, transparent);
+  border-block-end-color: color-mix(
+    in srgb,
+    var(--bio-accent) 45%,
+    transparent
+  );
   border-radius: min(28px, var(--bio-radius));
   margin-block-end: 24px;
   background: var(--bio-surface);
@@ -2715,7 +2729,7 @@
 
 /* A dark screen, waiting to be played. */
 .layout[data-layout="bento"]
-.card[data-kind="video"]:not([data-filled="true"]) {
+  .card[data-kind="video"]:not([data-filled="true"]) {
   background-color: #0d0d10;
   background-image:
     radial-gradient(
@@ -2833,7 +2847,8 @@
       transparent 20% 50%,
       rgb(255 255 255 / 0.16) 58% 62%,
       transparent 70%
-    ), repeating-radial-gradient(circle, #17171a 0 2px, #26262b 3px 4px);
+    ),
+    repeating-radial-gradient(circle, #17171a 0 2px, #26262b 3px 4px);
   box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.6);
 }
 
@@ -3092,7 +3107,7 @@
 
 /* A screen shows the whole picture: what is left around it is dark glass. */
 .object:is([data-shape="screen"], [data-shape="laptop"], [data-shape="phone"])
-.face {
+  .face {
   &:has(> img) {
     background: #08080b;
   }
@@ -3160,7 +3175,8 @@
         transparent 18% 50%,
         rgb(255 255 255 / 0.2) 57% 60%,
         transparent 68%
-      ), radial-gradient(circle closest-side, transparent 46%, #131316 46.8%);
+      ),
+      radial-gradient(circle closest-side, transparent 46%, #131316 46.8%);
   }
 
   &::before {
@@ -3644,7 +3660,7 @@
 
   /* A poster needs the whole width. */
   .page[data-header="poster"]
-  .layout[data-layout="bento"][data-profile="side"] {
+    .layout[data-layout="bento"][data-profile="side"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3771,8 +3787,8 @@
   &:last-child::before,
   &[data-screen]::before,
   &:not(
-      :has(+ [data-kind="experience"][data-size="4x1"]:not([data-screen]))
-    )::before {
+    :has(+ [data-kind="experience"][data-size="4x1"]:not([data-screen]))
+  )::before {
     inset-block-end: 26px;
   }
 
@@ -3784,8 +3800,8 @@
   }
 
   &:not([data-screen]):has(
-      + [data-kind="experience"][data-size="4x1"]:not([data-screen])
-    ) {
+    + [data-kind="experience"][data-size="4x1"]:not([data-screen])
+  ) {
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }
@@ -3924,9 +3940,9 @@
 /* Interaction */
 
 .card:is([data-featured="true"], [data-effect="shine"]):not(
-    [data-kind="image"],
-    [data-kind="experience"]
-  )::after {
+  [data-kind="image"],
+  [data-kind="experience"]
+)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -4216,10 +4232,10 @@
 
 .page[data-bio-theme="frosted-glass"] {
   .card[data-cards="glass"]:not(
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     background-image:
       linear-gradient(
         rgb(255 255 255 / calc(0.1 + var(--light) * 0.35)),
@@ -4285,11 +4301,11 @@
   }
 
   .card:not(
-      [data-own],
-      [data-filled="true"],
-      [data-kind="image"],
-      [data-kind="video"]
-    ) {
+    [data-own],
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
     --corner: linear-gradient(var(--bio-accent), var(--bio-accent)) no-repeat;
     background:
       var(--corner) 0 0 / 14px 2px,
@@ -4393,11 +4409,11 @@
 
 /* Pearl: pink and blue light on every edge. */
 .page[data-bio-theme="pearl"]
-.card[data-cards="glass"]:not(
-  [data-filled="true"],
-  [data-kind="image"],
-  [data-kind="video"]
-) {
+  .card[data-cards="glass"]:not(
+    [data-filled="true"],
+    [data-kind="image"],
+    [data-kind="video"]
+  ) {
   --warm: oklch(from var(--bio-accent) l c h / calc(0.2 + var(--light) * 0.06));
   --cool: oklch(
     from var(--bio-accent) l c calc(h - 110) /
@@ -4768,7 +4784,8 @@ button.socialLink {
 }
 
 /* Clear of the bottom-right viewfinder corner on framed full photos. */
-.page[data-header="frame"]:not([data-photo="cutout"]) .frame
+.page[data-header="frame"]:not([data-photo="cutout"])
+  .frame
   .photoButton
   > span {
   inset: 14px 14px auto auto;
@@ -4979,7 +4996,8 @@ button.socialLink {
 
 /* Cards that hold many things. They are as tall as what they hold. */
 
-.page .layout[data-layout]
+.page
+  .layout[data-layout]
   .card:is(
     [data-kind="faq"],
     [data-kind="gallery"],
@@ -5008,7 +5026,8 @@ button.socialLink {
 }
 
 /* 2x2 list and carousel cards span two bento rows as bentoRows() expects. */
-.page .layout[data-layout="bento"]
+.page
+  .layout[data-layout="bento"]
   .card:is([data-kind="list"], [data-kind="carousel"])[data-size="2x2"] {
   grid-row: span 2;
   min-block-size: calc(var(--cell) * 2 + var(--gap));
@@ -5300,15 +5319,15 @@ button.socialLink {
 
 /* Keep the center quiet, even with a custom accent and transparent cards. */
 .page:is(
-  [data-background="cubes"],
-  [data-background="coil"],
-  [data-background="corona"],
-  [data-background="records"],
-  [data-background="tunnel"],
-  [data-background="lava"],
-  [data-background="crystals"]
-)
-.grain {
+    [data-background="cubes"],
+    [data-background="coil"],
+    [data-background="corona"],
+    [data-background="records"],
+    [data-background="tunnel"],
+    [data-background="lava"],
+    [data-background="crystals"]
+  )
+  .grain {
   background: linear-gradient(
     90deg,
     transparent,
@@ -5419,7 +5438,8 @@ button.socialLink {
       var(--bio-accent) 1.2% 15%,
       #191515 15.3% 17%,
       transparent 17.3%
-    ), repeating-radial-gradient(circle, #fff2 0 1px, transparent 1px 4px),
+    ),
+    repeating-radial-gradient(circle, #fff2 0 1px, transparent 1px 4px),
     repeating-conic-gradient(
       #101015,
       #49444a 18deg,
@@ -5768,21 +5788,21 @@ button.socialLink {
     }
 
     .card:not(
-        [data-size$="x0"],
-        [data-kind="image"],
-        [data-kind="experience"]
-      ) {
+      [data-size$="x0"],
+      [data-kind="image"],
+      [data-kind="experience"]
+    ) {
       --icon: clamp(42px, var(--cell) * 0.19, 60px);
       --pad: clamp(18px, var(--cell) * 0.075, 26px);
     }
 
     .card:not(
-        [data-size$="x0"],
-        [data-size="2x2"],
-        [data-size="4x1"],
-        [data-kind="image"],
-        [data-kind="experience"]
-      ) {
+      [data-size$="x0"],
+      [data-size="2x2"],
+      [data-size="4x1"],
+      [data-kind="image"],
+      [data-kind="experience"]
+    ) {
       .cardSubtitle {
         font-size: clamp(0.875rem, var(--cell) * 0.052, 1.0625rem);
       }
@@ -5832,7 +5852,8 @@ button.socialLink {
   .page[data-spacing="compact"]:not(
       [data-header="poster"],
       [data-header="frame"]
-    ) .layout[data-layout="bento"][data-profile="side"]
+    )
+    .layout[data-layout="bento"][data-profile="side"]
     .card:is([data-size="1x1"], [data-size="2x1"]):not(
       [data-cards="clear"],
       [data-kind="image"],
@@ -5854,7 +5875,8 @@ button.socialLink {
   .page[data-spacing="compact"]:not(
       [data-header="poster"],
       [data-header="frame"]
-    ) .layout[data-layout="bento"][data-profile="side"][data-tall]
+    )
+    .layout[data-layout="bento"][data-profile="side"][data-tall]
     .card[data-object][data-size="2x1"]:not([data-cards="ticket"]) {
     padding-block-start: calc(var(--room) + 12px);
 
@@ -5886,7 +5908,8 @@ button.socialLink {
 
 /* Thin strips: an icon, a line of words and the arrow, in half a row. */
 
-.page .layout[data-layout]
+.page
+  .layout[data-layout]
   .card[data-size$="x0"]:not([data-kind="experience"]) {
   --pad: 9px;
   flex-direction: row;
@@ -6005,7 +6028,11 @@ button.socialLink {
   --h2: oklch(from var(--bio-accent) 0.75 0.15 calc(h + 100));
   --h3: oklch(from var(--bio-accent) 0.75 0.15 calc(h + 210));
   --bio-card-border: color-mix(in oklch, var(--h2) 55%, transparent);
-  --bio-card-background: color-mix(in srgb, var(--bio-surface) 86%, transparent);
+  --bio-card-background: color-mix(
+    in srgb,
+    var(--bio-surface) 86%,
+    transparent
+  );
   --bio-card-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.2), 0 16px 34px -22px var(--h1);
   --bio-card-hover-shadow:
@@ -6103,8 +6130,8 @@ button.socialLink {
     inset 0 -4px 8px rgb(0 0 0 / 0.08), 0 8px 0 var(--side), 0 9px 0 1px
     rgb(0 0 0 / 0.2), 0 24px 28px -8px rgb(0 0 0 / 0.4);
   --bio-chip-shadow:
-    inset 0 2px 0 rgb(255 255 255 / calc(0.1 + var(--light) * 0.8)), 0 4px 0
-    var(--side);
+    inset 0 2px 0 rgb(255 255 255 / calc(0.1 + var(--light) * 0.8)),
+    0 4px 0 var(--side);
 }
 
 .page .card[data-cards="keycap"][data-filled="true"] {
@@ -6470,9 +6497,9 @@ button.socialLink {
     }
 
     .card[data-cards="holo"]:not(
-        [data-kind="image"],
-        [data-kind="experience"]
-      )::before {
+      [data-kind="image"],
+      [data-kind="experience"]
+    )::before {
       animation: foil 7s ease-in-out calc(var(--index, 0) * -0.7s) infinite
         alternate;
     }
@@ -6799,7 +6826,7 @@ button.socialLink {
 
 /* Blocks with their own drawing sit in the middle of their card. */
 .layout[data-layout="bento"]
-.card[data-widget]:not([data-kind="image"], [data-widget="location"]) {
+  .card[data-widget]:not([data-kind="image"], [data-widget="location"]) {
   justify-content: safe center;
   align-items: center;
   overflow-wrap: anywhere;
@@ -6876,7 +6903,7 @@ button.socialLink {
 
 /* Here it is over the globe. */
 .card[data-widget="location"]:is([data-size="1x2"], [data-size="2x2"])
-.globeHint {
+  .globeHint {
   margin: -6px;
   padding: 6px 9px;
   border-radius: 99px;
@@ -6884,10 +6911,8 @@ button.socialLink {
 }
 
 /* Only the arrows where there is no room for words. */
-.card[data-widget="location"]:is(
-    [data-size="1x1"],
-    [data-size="1x2"]
-  ) .globeHint
+.card[data-widget="location"]:is([data-size="1x1"], [data-size="1x2"])
+  .globeHint
   span {
   display: none;
 }
@@ -7121,10 +7146,10 @@ button.socialLink {
 
 /* No room for both sides: only the one that can be opened. */
 .card[data-widget="contributions"]:is([data-size="1x1"], [data-size="1x2"])
-:is(
-  .weeksView[aria-checked="false"] > span:first-child,
-  .weeksView[aria-checked="true"] > span:last-child
-) {
+  :is(
+    .weeksView[aria-checked="false"] > span:first-child,
+    .weeksView[aria-checked="true"] > span:last-child
+  ) {
   display: none;
 }
 
@@ -7186,11 +7211,11 @@ button.socialLink {
 :is(.page, .card)[data-cards="metal"] {
   --bio-card-border: color-mix(in srgb, var(--bio-text) 26%, transparent);
   --bio-card-shadow:
-    inset 0 1px 0 rgb(255 255 255 / calc(0.28 + var(--light) * 0.6)), inset 0
-    -1px 0 rgb(0 0 0 / 0.3), 0 14px 26px -18px rgb(0 0 0 / 0.7);
+    inset 0 1px 0 rgb(255 255 255 / calc(0.28 + var(--light) * 0.6)),
+    inset 0 -1px 0 rgb(0 0 0 / 0.3), 0 14px 26px -18px rgb(0 0 0 / 0.7);
   --bio-card-hover-shadow:
-    inset 0 1px 0 rgb(255 255 255 / calc(0.4 + var(--light) * 0.6)), inset 0
-    -1px 0 rgb(0 0 0 / 0.3), 0 22px 34px -18px rgb(0 0 0 / 0.7);
+    inset 0 1px 0 rgb(255 255 255 / calc(0.4 + var(--light) * 0.6)),
+    inset 0 -1px 0 rgb(0 0 0 / 0.3), 0 22px 34px -18px rgb(0 0 0 / 0.7);
 }
 
 .page
@@ -7428,7 +7453,8 @@ button.socialLink {
         ellipse at 30% 18%,
         rgb(255 255 255 / 0.42),
         transparent 42%
-      ), radial-gradient(ellipse, transparent 56%, rgb(0 0 0 / 0.5)),
+      ),
+      radial-gradient(ellipse, transparent 56%, rgb(0 0 0 / 0.5)),
       repeating-linear-gradient(rgb(0 0 0 / 0.2) 0 1px, transparent 1px 3px);
   }
 }
@@ -7725,10 +7751,10 @@ button.socialLink {
     }
 
     .card[data-cards="aurora"]:not(
-        [data-kind="image"],
-        [data-kind="experience"],
-        [data-filled="true"]
-      )::before {
+      [data-kind="image"],
+      [data-kind="experience"],
+      [data-filled="true"]
+    )::before {
       animation: turnLights 26s linear calc(var(--index, 0) * -3s) infinite;
     }
   }
